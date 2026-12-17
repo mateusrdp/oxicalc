@@ -4,9 +4,11 @@
 
 - Rust stable via [rustup](https://rustup.rs) (≥ 1.95 — Slint MSRV).
   CI uses stable.
+- Linux build: fontconfig development files must be present
+  (`libfontconfig-dev` on Debian/Ubuntu, `fontconfig-devel` on Fedora);
+  Slint's font stack needs them at build time.
 - Linux runtime: Wayland/X11 client libraries and `libxkbcommon` must be
-  present to open a window (standard on desktop distros). Building needs no
-  extra system packages.
+  present to open a window (standard on desktop distros).
 
 ## Daily commands
 
