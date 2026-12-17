@@ -1,0 +1,51 @@
+# Decision registry
+
+Each decision gets an ID, date, status, and rationale.
+Statuses: `proposed` | `accepted` | `superseded` (by D-xxx).
+
+## D-001 — License: GPL-3.0-or-later (accepted, 2026-12-18)
+
+The kickoff brief conflicted on licensing (GPL-2.0 in one section, GPL-3.0
+in the checklist, MPL-2.0 in the repo step). Product owner chose
+**GPL-3.0-or-later**. SPDX identifier: `GPL-3.0-or-later`.
+
+## D-002 — Stack: Rust + Slint (accepted, 2026-12-18)
+
+Native cross-platform desktop app with a keyboard-driven UI. Slint 1.19
+chosen for the declarative UI; Rust for the engine.
+
+## D-003 — Slint license: royalty-free option (accepted, 2026-12-18)
+
+Slint is dual-licensed (GPL-3.0-only or royalty-free commercial terms).
+We use the royalty-free option; the app itself remains GPL-3.0-or-later.
+F-Droid compatibility to be verified at the packaging milestone.
+
+## D-004 — Public repository (accepted, 2026-12-18)
+
+`https://github.com/mateusrdp/oxicalc`, created via `gh` CLI, no README at
+creation time.
+
+## D-005 — Branch model: bootstrap main once (accepted, 2026-12-18)
+
+Initial scaffold is committed to `main`, pushed once, and `main` is then
+locked with branch protection (PR required, CI check required). All work
+flows feature branch → PR → `develop`. Milestones merge to `main` with tags.
+
+## D-006 — One milestone per session + journal protocol (accepted, 2026-12-18)
+
+Each session implements exactly one milestone, ends with green gates, and
+writes a journal entry (≤ 30 lines) in `docs/journal/`. Session start reads
+the latest entry.
+
+## D-007 — Hand-rolled Pratt parser in oxicalc-core (accepted, 2026-12-18)
+
+A parser-generator or combinator crate (mel, pest, ...) was evaluated and
+rejected: the custom domain abstraction (D-008) and TI-84 percent semantics
+require full control over grammar and evaluation hooks. A hand-rolled Pratt
+parser (~300 lines) keeps `oxicalc-core` dependency-free.
+
+## D-008 — Evaluator generic over a numeric domain (accepted, 2026-12-18)
+
+The expression evaluator is generic over a `Domain` trait abstracting the
+numeric type. The float backend ships in v0.1; an exact/rational backend can
+be added later without rewriting tokenizer, parser, or evaluator.
