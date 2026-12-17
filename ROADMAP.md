@@ -1,34 +1,133 @@
 # Roadmap
 
-One milestone per session. Every milestone ends with green quality gates
-(`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`,
-`cargo test --all`), golden-file tests where math is involved, and a journal
-entry. `main` is tagged only at milestone completion.
+Feature and UI reference: **TI-84 Plus CE** — mode system, Y=/mode-menu
+mental model, MathPrint-style notation, ANS/memory behavior. Do not clone
+the 50-button layout literally; lean into the keyboard and big screen.
 
-## v0.1 — Core engine + Basic mode  ← current milestone
+Product priorities, in order: **(1) performance, (2) portability,
+(3) UI polish.** Every milestone keeps keystroke-to-render instant and
+core logic free of Linux-only or desktop-only assumptions.
 
-Scope:
+## Milestone rules
 
-- [ ] `oxicalc-core`: tokenizer
-- [ ] `oxicalc-core`: hand-rolled Pratt parser (zero deps — D-007)
-- [ ] `oxicalc-core`: evaluator generic over a numeric domain trait (D-008),
-      float backend first
-- [ ] Operators: `+`, `-`, `*`, `/`, `^`, `%`; unary minus; parentheses;
-      decimal literals
-- [ ] Constants: `pi`, `e`
-- [ ] TI-84 percent semantics
-- [ ] `oxicalc-app`: Basic mode UI — input line, result, history
-- [ ] Keyboard-driven interaction (no mouse-driven UI)
-- [ ] Config persistence: mode field, angle-unit field (round-trip tested)
-- [ ] Golden-file math tests
+- Implement **exactly one milestone per working session**. Do not start the
+  next until the user explicitly says so.
+- Every milestone ends with `cargo fmt --all --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo test --all` green;
+  commit in small steps; merge to `develop` via PR.
+- **Math correctness guardrail:** every milestone ships golden-file tests —
+  known-good expected outputs verified against TI-84 behavior, Wolfram, or
+  published tables. Never accept "looks right" for math.
+- `main` receives a milestone only when complete, followed by tag `vX.Y.Z`.
+- Context is scarce: read only `AGENTS.md`, this file, the milestone
+  section, and the specific files needed. Search/grep instead of dumping
+  whole files or trees into context.
 
-Explicitly out of scope for v0.1:
+Order is fixed, with one agreed exception: **v0.3's finance piece may be
+pulled earlier on request.**
 
-- Advanced functions (trig, logs, stats)
-- Graphing
-- Mouse-driven UI
+---
 
-## v0.2 and beyond — TBD
+## v0.1 — Core engine + Basic mode  (difficulty: easy) ← current milestone
 
-Later milestones will be detailed with the product owner at the end of the
-v0.1 session and recorded here with checkboxes before implementation begins.
+- [x] Cargo workspace (`oxicalc-core`, `oxicalc-app`), Slint wired up
+      (done in session 01 scaffold)
+- [ ] Core: tokenizer + Pratt parser + evaluator over a numeric-domain
+      trait; float backend (D-007, D-008)
+- [ ] Operations: `+ - * / ^ %`, unary minus, parentheses, decimals
+- [ ] Constants: `pi`, `e`. Percent semantics matching TI-84
+- [ ] App: Basic mode UI — input line, result display, keyboard-driven,
+      history scrollback (ANS recall). Degenerate-simple: one screen
+- [ ] Settings persistence (config file): mode field (only "basic" for
+      now), angle-unit field (unused until v0.2 but stored)
+- [ ] Golden tests for the engine; unit tests for config round-trip
+
+Out of scope: any advanced function, any graphing, mouse-driven UI.
+
+## v0.2 — Scientific mode + notation polish  (easy–moderate)
+
+- [ ] Scientific mode: sin/cos/tan (DEG/RAD toggle, TI-84 semantics incl.
+      trig of multiples of pi), asin/acos/atan, ln/log, exp, sqrt/nth root,
+      factorial, abs, round/int, min/max, nPr/nCr, 10^x, e^x
+- [ ] Fraction/decimal display toggle; scientific/engineering notation
+      formats (NORMAL/SCI/ENG like the TI-84)
+- [ ] Memory: ANS, STO/RCL to named variables, 27-letter-style variable
+      storage (simplified: a–Z single letters fine)
+- [ ] Mode menu with persistence of the selected mode
+
+## v0.3 — Statistics + numeric solver + Finance mode  (moderate)
+
+- [ ] Numeric solver: solve f(x)=g(x) for x (Newton/secant/bisection hybrid
+      with TI-84-like Solver UX)
+- [ ] Polynomials: roots up to reasonable degree
+- [ ] Statistics mode: enter/edit lists, 1-var stats (mean, median, sX, sY,
+      σx, σy, min/max, sum), linear + a few regressions, basic distributions
+      (normal CDF/pdf, binomial, Poisson, t) via `statrs`
+- [ ] **Finance mode (important):** TVM solver (N, I%, PV, PMT, FV, P/Y,
+      C/Y — solve any one), simple/compound interest quick tools. Pure
+      arithmetic, no new deps
+- [ ] Golden tests from published statistics/finance tables
+
+## v0.4 — Matrix mode  (moderate)
+
+- [ ] Matrix editor (dimensioned entry), `+ - * /`, transpose, determinant,
+      inverse, RREF, identity
+- [ ] Decide `nalgebra` vs in-core (v0.3-era dep policy applies)
+- [ ] Complex numbers only if already free from earlier milestones;
+      otherwise skip
+
+## v0.5 — Basic graphing  (moderate–hard) — deliberately scoped down
+
+- [ ] Y= style editor: up to 10 function slots (TI-84 style), enable/disable
+- [ ] Plot: rectangular functions only. Pan (drag), zoom in/out/reset,
+      standard window
+- [ ] Trace: cursor with coordinate readout
+- [ ] Table view: x/table generated from active functions with configurable
+      TblStart/ΔTbl
+
+Explicitly OUT: parametric, polar, sequences, inequalities, multiple
+styles, 3D. If any of these feel necessary, stop and ask the user.
+
+## v0.6 — Desktop packaging + distribution  (moderate, DevOps-heavy)
+
+Packaging, fully self-hosted, **no third-party services**:
+
+- [ ] **.deb** + apt repo: CI builds .deb, signs with a key stored in repo
+      secrets, publishes a static apt repo (Packages + Release files) to
+      GitHub Pages. One-time keygen documented in `docs/PACKAGING.md`
+- [ ] **.rpm** + dnf repo: `createrepo_c` in CI, static repo on the same
+      Pages site
+- [ ] **Flatpak**: build bundle in CI; publish a static flatpak repo on
+      Pages (custom remote, no flathub)
+- [ ] **AppImage**: built and attached to releases
+- [ ] GitHub Action **"Release"**: manual `workflow_dispatch` (optionally on
+      tag push to main) that takes whatever is on main, builds ALL artifacts
+      (deb, rpm, flatpak bundle+repo, AppImage), publishes them (Pages +
+      GitHub Release), and updates repo metadata. One button for the user
+- [ ] F-Droid prep: verify Slint license acceptability; document F-Droid
+      build metadata requirements in `docs/PACKAGING.md` for later
+
+## v0.7 — Mobile: Android + iOS  (hard)
+
+- [ ] Android: Slint Android shell, build signed (debug/self-signed) APK in
+      CI, publish APK to the release. This is the F-Droid candidate path
+- [ ] iOS: Slint iOS shell as an Xcode project; CI build (unsigned .app /
+      simulator artifact). Be honest in docs: App Store distribution needs
+      an Apple developer account (third party) — out of scope by design;
+      the project just must *build* and be ready to sideload/test
+- [ ] Mobile-specific UX pass: touch targets, keyboard handling, screen size
+      adaptation. Performance check on a low-end device profile
+
+## v0.8 — Exact arithmetic + algebraic solving  (hard) — last, by design
+
+- [ ] Enable the exact domain: rational backend via `rug`/`num-rational`
+      (exact integers, arbitrary precision), unit-aware exact fractions
+- [ ] Display exact results (a/b, with π kept symbolic where trivial)
+- [ ] Algebraic solving upgraded to exact where feasible (quadratic/cubic/
+      quartic closed forms, exact factorization of polynomials with rational
+      coefficients). Full CAS is explicitly OUT of scope
+- [ ] This milestone validates the v0.1 domain-trait design; if it requires
+      core rewrites, that is a design bug — document and fix the design
+
+> Note: kickoff §3 mentions "v0.9" for `rug`/`num-rational`; §5's v0.8 is
+> authoritative.

@@ -34,14 +34,44 @@ reason in `docs/DECISIONS.md`.
 ## Session protocol
 
 - Implement exactly **one milestone per session**; stop and hand control back
-  when the milestone is complete.
+  when the milestone is complete. Do not start the next milestone until the
+  user explicitly says so.
+- Context is scarce (128k window): read only `AGENTS.md`, `ROADMAP.md`, the
+  milestone's section, and the specific files needed. Use search/grep instead
+  of reading whole files or trees; never dump large files into context.
 - At session start: read the latest entry in `docs/journal/`.
-- At session end: write `docs/journal/YYYY-MM-DD-session-NN.md` (≤ 30 lines):
-  what was done, decisions made, next steps, open questions.
-- The **last action of every session**: emit a paste-ready **handoff prompt**
-  for the next session — the milestone to implement, pointers to the latest
-  journal entry and `ROADMAP.md`, open questions to resolve, and the quality
-  gates. Never end a session silently.
+- **Math correctness guardrail:** every milestone ships golden-file tests —
+  known-good expected outputs verified against TI-84 behavior, Wolfram, or
+  published tables. Never accept "looks right" for math.
+- At session end, in this order:
+  1. **Ask the user any open questions** (product, scope, decisions) before
+     ending — do not end a session with unresolved questions unasked.
+  2. **Refine and document the plan**: update `ROADMAP.md` (tick finished
+     items, sharpen the next milestone's spec with what was learned).
+  3. Write `docs/journal/NNN-<milestone>.md` (≤ 30 lines): what was done,
+     decisions made, what the next session must know. This journal is the
+     handoff mechanism across sessions.
+  4. **Commit the updated roadmap and plan** (roadmap + journal + any doc
+     changes).
+  5. Last action: emit a paste-ready **handoff prompt** for the next session
+     — the milestone to implement, pointers to the latest journal entry and
+     `ROADMAP.md`, resolved open questions, and the quality gates. Never end
+     a session silently.
+
+## UI design principles (every milestone)
+
+- Feel like a premium instrument, not a web form: dark/light themes,
+  consistent spacing, monospace or tabular numerals for results, clear
+  visual hierarchy between input line and result.
+- MathPrint ambition: display fractions, exponents and results in natural
+  notation as screen space allows (start simple in v0.1–v0.2: Unicode
+  superscripts + a/b strings; richer rendering later if cheap).
+- Keyboard-first on desktop (TI-84 key mapping as mnemonic where sensible);
+  touch-first on mobile.
+- No dialogs where an inline affordance works; mode switches reachable in
+  ≤ 2 interactions from anywhere.
+- Every milestone ends with a short self-review of UI consistency; note UI
+  debt in the journal entry rather than accumulating it silently.
 
 ## Scope discipline
 
