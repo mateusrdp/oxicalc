@@ -1,0 +1,15 @@
+[package]
+name = "oxicalc-app"
+description = "OxiCalc: TI-84-inspired calculator app (Slint UI)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+slint = { workspace = true }
+
+[build-dependencies]
+slint-build = { workspace = true }

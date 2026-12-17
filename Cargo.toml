@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["oxicalc-core", "oxicalc-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/mateusrdp/oxicalc"
+authors = ["Mat"]
+
+[workspace.dependencies]
+slint = "1.19"
+slint-build = "1.19"
