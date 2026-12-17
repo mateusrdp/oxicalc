@@ -28,4 +28,3 @@
 
 - F-Droid compatibility of the Slint royalty-free license: verify at the
   packaging milestone (v0.6).
-- Roadmap v0.2+: resolved — full roadmap restored from the kickoff prompt.
