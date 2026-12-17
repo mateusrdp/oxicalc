@@ -38,6 +38,10 @@ reason in `docs/DECISIONS.md`.
 - At session start: read the latest entry in `docs/journal/`.
 - At session end: write `docs/journal/YYYY-MM-DD-session-NN.md` (≤ 30 lines):
   what was done, decisions made, next steps, open questions.
+- The **last action of every session**: emit a paste-ready **handoff prompt**
+  for the next session — the milestone to implement, pointers to the latest
+  journal entry and `ROADMAP.md`, open questions to resolve, and the quality
+  gates. Never end a session silently.
 
 ## Scope discipline
 
