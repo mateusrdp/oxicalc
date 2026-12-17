@@ -3,11 +3,14 @@
 Each decision gets an ID, date, status, and rationale.
 Statuses: `proposed` | `accepted` | `superseded` (by D-xxx).
 
-## D-001 — License: GPL-3.0-or-later (accepted, 2026-12-18)
+## D-001 — License: GPL-3.0-or-later (accepted, 2026-12-18; reconfirmed same day)
 
-The kickoff brief conflicted on licensing (GPL-2.0 in one section, GPL-3.0
-in the checklist, MPL-2.0 in the repo step). Product owner chose
-**GPL-3.0-or-later**. SPDX identifier: `GPL-3.0-or-later`.
+The kickoff brief specifies MPL-2.0 (§2/§4/§7, paired with Slint's
+royalty-free option). The product owner chose **GPL-3.0-or-later** instead —
+confirmed at kickoff, then explicitly reconfirmed after the kickoff text was
+restored and the conflict was re-raised. SPDX identifier:
+`GPL-3.0-or-later`. Slint remains under its royalty-free option (D-003),
+which is compatible either way.
 
 ## D-002 — Stack: Rust + Slint (accepted, 2026-12-18)
 
