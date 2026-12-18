@@ -54,6 +54,8 @@ Out of scope: any advanced function, any graphing, mouse-driven UI.
 - [ ] Memory: ANS, STO/RCL to named variables, 27-letter-style variable
       storage (simplified: a–Z single letters fine)
 - [ ] Mode menu with persistence of the selected mode
+- [ ] `1E5`-style scientific-notation input (tokenizer + parser)
+- [ ] Implicit multiplication (`2π`, `2(3+4)`, `3 sin(30)`)
 
 Carry-overs from v0.1 (session 02):
 
@@ -68,8 +70,12 @@ Carry-overs from v0.1 (session 02):
 - The v0.1 UI is keyboard-only and was verified by build only (no
   slint-viewer in the dev environment); budget an on-device keyboard and
   visual pass here.
-- Pending user decision — do not scope until answered: `1E5`-style
-  scientific-notation input; implicit multiplication (`2π`, `2(3+4)`).
+- Input/depth limits are configurable via the TOML file (D-013); a
+  settings UI surface for them belongs with the v0.2 mode-menu work.
+
+Confirmed v0.2 scope (user decision, session 02): `1E5`-style
+scientific-notation input and implicit multiplication (`2π`, `2(3+4)`)
+are both IN v0.2.
 
 ## v0.3 — Statistics + numeric solver + Finance mode  (moderate)
 
