@@ -52,6 +52,18 @@ pub enum AngleUnit {
     Rad,
 }
 
+/// Bridge to the core's angle unit, which drives trig evaluation (Task 9).
+/// The core type has no serde derives (D-007), so the app keeps its own
+/// persisted enum and converts at the boundary.
+impl From<AngleUnit> for oxicalc_core::AngleUnit {
+    fn from(unit: AngleUnit) -> Self {
+        match unit {
+            AngleUnit::Deg => oxicalc_core::AngleUnit::Deg,
+            AngleUnit::Rad => oxicalc_core::AngleUnit::Rad,
+        }
+    }
+}
+
 /// Default cap on the input line length, in characters.
 pub const DEFAULT_MAX_INPUT_LENGTH: usize = 256;
 
@@ -332,5 +344,13 @@ mod tests {
         assert_eq!(cfg.mode, Mode::Basic);
         assert_eq!(cfg.notation, Notation::Normal);
         assert_eq!(cfg.number_format, NumberFormat::Float);
+    }
+
+    #[test]
+    fn angle_unit_mapping() {
+        // config::AngleUnit → core::AngleUnit drives trig evaluation (task 9).
+        use oxicalc_core::AngleUnit as CoreAngle;
+        assert_eq!(CoreAngle::from(AngleUnit::Deg), CoreAngle::Deg);
+        assert_eq!(CoreAngle::from(AngleUnit::Rad), CoreAngle::Rad);
     }
 }

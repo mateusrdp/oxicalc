@@ -6,10 +6,6 @@
 //! (history owns it). Identifiers are lowercased at lex time, so keys are
 //! stored lowercase and lookups normalize case.
 
-// Temporary until plan Task 9 wires STO/RCL into main.rs (D-015); remove
-// this allowance in the Task 9 commit.
-#![allow(dead_code)]
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -91,6 +87,17 @@ pub fn save(vars: &Variables, path: &Path) -> Result<(), VariablesError> {
     }
     let text = toml::to_string_pretty(vars).map_err(VariablesError::Ser)?;
     std::fs::write(path, text).map_err(VariablesError::Io)
+}
+
+/// Validate STO prompt text: a single ASCII letter, case-normalized to
+/// lowercase. Anything else (including the word "ans", which is a word and
+/// not a variable target — design call 7) yields `None`.
+pub fn parse_store_key(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) if c.is_ascii_alphabetic() => Some(c.to_ascii_lowercase()),
+        _ => None,
+    }
 }
 
 /// serde bridge: TOML has no char keys, so the map travels as string keys.
@@ -193,6 +200,19 @@ mod tests {
             vars.store('@', 1.0),
             Err(VariablesError::InvalidKey('@'))
         ));
+    }
+
+    #[test]
+    fn storing_rejects_non_letters() {
+        // The STO prompt passes user text; only a single ASCII letter is a
+        // valid target (design call 7: "ans" is a word and un-storable).
+        assert_eq!(parse_store_key("a"), Some('a'));
+        assert_eq!(parse_store_key("Z"), Some('z'));
+        assert_eq!(parse_store_key("ans"), None);
+        assert_eq!(parse_store_key("ab"), None);
+        assert_eq!(parse_store_key("1"), None);
+        assert_eq!(parse_store_key(""), None);
+        assert_eq!(parse_store_key("@"), None);
     }
 
     #[test]

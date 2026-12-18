@@ -2,7 +2,8 @@
 //
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
 // field), `result-text`, `history-text`, `status-text`, `max-input-length`;
-// callbacks `submit`, `recall-previous`, `recall-next`, `clear-input`.
+// callbacks `submit`, `recall-previous`, `recall-next`, `clear-input`,
+// `store-to-variable`.
 
 export component AppWindow inherits Window {
     title: "OxiCalc";
@@ -16,7 +17,7 @@ export component AppWindow inherits Window {
     in-out property <string> input-text <=> input-field.text;
     in property <string> result-text: "";
     in property <string> history-text: "";
-    in property <string> status-text: "BASIC  DEG";
+    in property <string> status-text: "BASIC  DEG  NORMAL";
     // Input cap (config `max_input_length`), set from Rust at startup.
     // Enforced while typing in `capture-key-pressed`; the Rust submit
     // handler re-checks it as a backstop for non-keyboard paste paths.
@@ -26,6 +27,9 @@ export component AppWindow inherits Window {
     callback recall-previous;
     callback recall-next;
     callback clear-input;
+    // STO target (design call 8). The inline prompt UI fires this; Task 11
+    // wires the keyboard shortcut.
+    callback store-to-variable(string);
 
     FocusScope {
         // The input field owns focus, so typing goes straight to it; the
