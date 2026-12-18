@@ -1,18 +1,49 @@
 //! Config persistence: TOML file in the platform config directory.
-//! v0.1 stores mode ("basic"), angle unit (unused until v0.2) and the
-//! input/depth limits (D-013).
+//! v0.1 stores mode ("basic"), angle unit and the input/depth limits
+//! (D-013). v0.2 adds `Mode::Scientific`, `notation` (NORMAL/SCI/ENG) and
+//! `number_format` (float/fraction); struct-level `#[serde(default)]` keeps
+//! v0.1 config files loadable.
 
 use std::path::{Path, PathBuf};
 
-/// Calculator mode. v0.1 ships Basic only.
+/// Calculator mode. v0.2 adds Scientific; Basic stays the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     #[default]
     Basic,
+    #[serde(rename = "scientific")]
+    Scientific,
 }
 
-/// Angle unit for trigonometry. Stored from v0.1; unused until v0.2.
+/// Result notation (TI-84 MODE: NORMAL / SCI / ENG).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Notation {
+    /// TI-84 FLOAT: fixed decimal within the display range, scientific
+    /// outside it (research item 1).
+    #[default]
+    Normal,
+    /// Scientific: `d.dddddddddE<exp>` (research item 1).
+    Sci,
+    /// Engineering: mantissa × 10^(3k) (research item 1).
+    Eng,
+}
+
+/// Number display format. `Frac` shows a display-layer rational
+/// approximation when one round-trips (design call: approximate at display);
+/// v0.8 may replace this with exact arithmetic.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NumberFormat {
+    /// Decimal floating-point rendering.
+    #[default]
+    Float,
+    /// Fraction rendering when the value round-trips, else float.
+    Frac,
+}
+
+/// Angle unit for trigonometry. Persisted since v0.1; drives trig in v0.2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AngleUnit {
@@ -30,6 +61,10 @@ pub const DEFAULT_MAX_INPUT_LENGTH: usize = 256;
 pub struct Config {
     pub mode: Mode,
     pub angle_unit: AngleUnit,
+    /// Result notation (v0.2).
+    pub notation: Notation,
+    /// Number display format (v0.2).
+    pub number_format: NumberFormat,
     /// Cap on the input line length, in characters (enforced while typing
     /// and re-checked at submit; D-013).
     pub max_input_length: usize,
@@ -42,6 +77,8 @@ impl Default for Config {
         Self {
             mode: Mode::Basic,
             angle_unit: AngleUnit::Deg,
+            notation: Notation::Normal,
+            number_format: NumberFormat::Float,
             max_input_length: DEFAULT_MAX_INPUT_LENGTH,
             max_expression_depth: oxicalc_core::DEFAULT_MAX_DEPTH,
         }
@@ -251,5 +288,49 @@ mod tests {
     fn config_dir_resolves_on_unix() {
         assert!(config_dir().is_some());
         assert!(config_path().is_some());
+    }
+
+    // --- v0.2 Task 6: scientific mode, notation, number format ---
+
+    #[test]
+    fn scientific_mode_round_trip() {
+        let cfg = Config {
+            mode: Mode::Scientific,
+            ..Config::default()
+        };
+        let text = toml::to_string(&cfg).unwrap();
+        assert!(text.contains("mode = \"scientific\""), "{text}");
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back, cfg);
+    }
+
+    #[test]
+    fn notation_and_format_defaults() {
+        let defaults = Config::default();
+        assert_eq!(defaults.notation, Notation::Normal);
+        assert_eq!(defaults.number_format, NumberFormat::Float);
+        // Non-default values round-trip through TOML.
+        let cfg = Config {
+            notation: Notation::Sci,
+            number_format: NumberFormat::Frac,
+            ..Config::default()
+        };
+        let text = toml::to_string(&cfg).unwrap();
+        assert!(text.contains("notation = \"sci\""), "{text}");
+        assert!(text.contains("number_format = \"frac\""), "{text}");
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back, cfg);
+    }
+
+    #[test]
+    fn v0_1_config_file_still_loads() {
+        // A config file predating the v0.2 fields still loads, with the new
+        // fields falling back to their defaults (struct-level serde default).
+        let text = "mode = \"basic\"\nangle_unit = \"deg\"\n\
+                    max_input_length = 256\nmax_expression_depth = 256\n";
+        let cfg: Config = toml::from_str(text).unwrap();
+        assert_eq!(cfg.mode, Mode::Basic);
+        assert_eq!(cfg.notation, Notation::Normal);
+        assert_eq!(cfg.number_format, NumberFormat::Float);
     }
 }
