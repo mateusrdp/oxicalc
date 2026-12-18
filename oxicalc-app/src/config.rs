@@ -1,5 +1,6 @@
 //! Config persistence: TOML file in the platform config directory.
-//! v0.1 stores mode ("basic") and angle unit (stored, unused until v0.2).
+//! v0.1 stores mode ("basic"), angle unit (unused until v0.2) and the
+//! input/depth limits (D-013).
 
 use std::path::{Path, PathBuf};
 
@@ -20,12 +21,20 @@ pub enum AngleUnit {
     Rad,
 }
 
+/// Default cap on the input line length, in characters.
+pub const DEFAULT_MAX_INPUT_LENGTH: usize = 256;
+
 /// Persisted application configuration.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub mode: Mode,
     pub angle_unit: AngleUnit,
+    /// Cap on the input line length, in characters (enforced while typing
+    /// and re-checked at submit; D-013).
+    pub max_input_length: usize,
+    /// Cap on expression nesting depth, passed to the core parser (D-013).
+    pub max_expression_depth: usize,
 }
 
 impl Default for Config {
@@ -33,6 +42,8 @@ impl Default for Config {
         Self {
             mode: Mode::Basic,
             angle_unit: AngleUnit::Deg,
+            max_input_length: DEFAULT_MAX_INPUT_LENGTH,
+            max_expression_depth: oxicalc_core::DEFAULT_MAX_DEPTH,
         }
     }
 }
@@ -142,6 +153,7 @@ mod tests {
         let cfg = Config {
             mode: Mode::Basic,
             angle_unit: AngleUnit::Rad,
+            ..Config::default()
         };
         let text = toml::to_string(&cfg).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
@@ -155,7 +167,8 @@ mod tests {
             cfg,
             Config {
                 mode: Mode::Basic,
-                angle_unit: AngleUnit::Rad
+                angle_unit: AngleUnit::Rad,
+                ..Config::default()
             }
         );
     }
@@ -167,10 +180,41 @@ mod tests {
         let cfg = Config {
             mode: Mode::Basic,
             angle_unit: AngleUnit::Rad,
+            ..Config::default()
         };
         save(&cfg, &path).unwrap();
         assert_eq!(load(&path).unwrap(), cfg);
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn limit_fields_serialize_with_defaults() {
+        let text = toml::to_string(&Config::default()).unwrap();
+        assert!(text.contains("max_input_length = 256"), "{text}");
+        assert!(text.contains("max_expression_depth = 256"), "{text}");
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back, Config::default());
+    }
+
+    #[test]
+    fn custom_limits_round_trip() {
+        let cfg = Config {
+            max_input_length: 64,
+            max_expression_depth: 32,
+            ..Config::default()
+        };
+        let text = toml::to_string(&cfg).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back, cfg);
+    }
+
+    #[test]
+    fn config_without_limit_fields_uses_defaults() {
+        // A config file predating the limit fields still loads.
+        let cfg: Config = toml::from_str("mode = \"basic\"\nangle_unit = \"deg\"\n").unwrap();
+        let defaults = Config::default();
+        assert_eq!(cfg.max_input_length, defaults.max_input_length);
+        assert_eq!(cfg.max_expression_depth, defaults.max_expression_depth);
     }
 
     #[test]

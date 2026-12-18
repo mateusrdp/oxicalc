@@ -1,8 +1,8 @@
 // OxiCalc — Basic mode: one keyboard-driven screen.
 //
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
-// field), `result-text`, `history-text`, `status-text`; callbacks `submit`,
-// `recall-previous`, `recall-next`, `clear-input`.
+// field), `result-text`, `history-text`, `status-text`, `max-input-length`;
+// callbacks `submit`, `recall-previous`, `recall-next`, `clear-input`.
 
 export component AppWindow inherits Window {
     title: "OxiCalc";
@@ -17,6 +17,10 @@ export component AppWindow inherits Window {
     in property <string> result-text: "";
     in property <string> history-text: "";
     in property <string> status-text: "BASIC  DEG";
+    // Input cap (config `max_input_length`), set from Rust at startup.
+    // Enforced while typing in `capture-key-pressed`; the Rust submit
+    // handler re-checks it as a backstop for non-keyboard paste paths.
+    in property <int> max-input-length: 256;
 
     callback submit;
     callback recall-previous;
@@ -44,6 +48,30 @@ export component AppWindow inherits Window {
             if (event.text == Key.Escape) {
                 root.clear-input();
                 return accept;
+            }
+            // Input cap: at the limit, only navigation keys and editing
+            // shortcuts get through; plain characters and paste are consumed
+            // so the line can never grow past the cap (D-013).
+            if (root.input-text.character-count >= root.max-input-length) {
+                if (event.text == Key.Backspace || event.text == Key.Delete
+                        || event.text == Key.LeftArrow
+                        || event.text == Key.RightArrow || event.text == Key.Home
+                        || event.text == Key.End) {
+                    return reject; // navigation still works at the cap
+                }
+                if (event.text == Key.Insert) {
+                    return accept; // Shift+Insert pastes; consume at the cap
+                }
+                if (event.modifiers.control || event.modifiers.meta) {
+                    // Editing shortcuts (Ctrl/Cmd+A, C, X, Z, Y) pass; only
+                    // paste (Ctrl/Cmd+V) is consumed at the cap. On macOS
+                    // Slint maps Command to `control` and Control to `meta`.
+                    if (event.text == "v" || event.text == "V") {
+                        return accept;
+                    }
+                    return reject;
+                }
+                return accept; // plain characters are consumed at the cap
             }
             return reject;
         }

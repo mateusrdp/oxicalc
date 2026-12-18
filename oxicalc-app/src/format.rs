@@ -37,13 +37,15 @@ pub fn format_result(v: f64) -> String {
 /// Map a [`CalcError`] to the TI-84-style message shown on the result line.
 ///
 /// The TI-84 funnels most malformed input into `ERR:SYNTAX`; unknown names
-/// map to `ERR:UNDEFINED`. The mapping is recorded in `docs/journal/`.
+/// map to `ERR:UNDEFINED`; the configurable depth limit gets its own message
+/// (D-013). The mapping is recorded in `docs/journal/`.
 pub fn err_message(err: &CalcError) -> String {
     match err {
         CalcError::DivideByZero => "ERR: DIVIDE BY 0".into(),
         CalcError::UnknownIdentifier { .. } | CalcError::UnsupportedConstant { .. } => {
             "ERR: UNDEFINED".into()
         }
+        CalcError::ExpressionTooDeep { .. } => "ERR: EXPRESSION TOO DEEP".into(),
         CalcError::EmptyExpression
         | CalcError::InvalidCharacter { .. }
         | CalcError::InvalidNumber { .. }
@@ -156,6 +158,16 @@ mod tests {
                 position: 2
             }),
             "ERR: SYNTAX"
+        );
+    }
+
+    #[test]
+    fn too_deep_has_dedicated_message() {
+        // The depth limit is configurable, so hitting it is not a syntax
+        // error; it gets its own message.
+        assert_eq!(
+            err_message(&CalcError::ExpressionTooDeep { depth: 256 }),
+            "ERR: EXPRESSION TOO DEEP"
         );
     }
 }

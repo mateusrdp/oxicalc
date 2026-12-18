@@ -24,6 +24,10 @@ fn main() -> Result<(), slint::PlatformError> {
         .into(),
     );
 
+    // Input cap for the UI's typing enforcement, clamped for the int
+    // property; the Rust submit handler re-checks with usize semantics.
+    ui.set_max_input_length(cfg.max_input_length.min(i32::MAX as usize) as i32);
+
     // Shared across the UI callbacks; Rc<RefCell> so each callback owns a
     // handle (Slint stores each callback as an independent closure).
     let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
@@ -44,15 +48,23 @@ fn main() -> Result<(), slint::PlatformError> {
             if input.is_empty() {
                 return; // TI-84: Enter on an empty line is a no-op.
             }
+            // Backstop for the UI's typing cap: non-keyboard paste paths
+            // (e.g. middle-click) can still exceed `max_input_length`.
+            if input.chars().count() > cfg.max_input_length {
+                ui.set_result_text("ERR: INPUT TOO LONG".into());
+                return;
+            }
             // Identifiers are lowercased at lex time, so `ans`/`ANS` both hit.
             let ans = history.borrow().ans();
-            let outcome =
-                oxicalc_core::evaluate_with_vars(
-                    &input,
-                    |name| {
-                        if name == "ans" { ans } else { None }
-                    },
-                );
+            let outcome = oxicalc_core::evaluate_with_vars_and_limits(
+                &input,
+                |name| {
+                    if name == "ans" { ans } else { None }
+                },
+                oxicalc_core::Limits {
+                    max_depth: cfg.max_expression_depth,
+                },
+            );
             match outcome {
                 Ok(value) => {
                     ui.set_result_text(format::format_result(value).into());
