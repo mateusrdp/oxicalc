@@ -1,10 +1,15 @@
-// OxiCalc — one keyboard-driven screen with a mode menu overlay.
+import { Button } from "std-widgets.slint";
+
+// OxiCalc — one keyboard-driven screen with a mode menu overlay and a
+// scientific keypad strip.
 //
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
 // field), `result-text`, `history-text`, `status-text`, `max-input-length`,
-// `mode-menu-open`/`menu-rows`/`menu-selected` (Task 10); callbacks
-// `submit`, `recall-previous`, `recall-next`, `clear-input`,
-// `store-to-variable`, and the `toggle-mode-menu`/`menu-*` navigation set.
+// `mode-menu-open`/`menu-rows`/`menu-selected` (Task 10), `scientific-mode`
+// (Task 11); callbacks `submit`, `recall-previous`, `recall-next`,
+// `clear-input`, `store-to-variable`, `insert-token`, and the
+// `toggle-mode-menu`/`menu-*` navigation set. The STO prompt (`stopping`)
+// and the keypad are view-owned state.
 
 export component AppWindow inherits Window {
     title: "OxiCalc";
@@ -31,6 +36,13 @@ export component AppWindow inherits Window {
     in property <[string]> menu-rows: [];
     in property <int> menu-selected: 0;
 
+    // Scientific keypad strip (Task 11): shown only when the mode is
+    // Scientific; Rust keeps it in sync with the config.
+    in property <bool> scientific-mode: false;
+    // STO inline prompt (Task 11): view-owned modal state (no Rust state
+    // needed). A letter stores via `store-to-variable`; Esc cancels.
+    property <bool> stopping: false;
+
     callback submit;
     callback recall-previous;
     callback recall-next;
@@ -46,6 +58,9 @@ export component AppWindow inherits Window {
     callback menu-cancel;
     callback menu-digit(string);
     callback menu-backspace;
+    // Keypad token insertion (Task 11): Rust appends the token to the input
+    // line (all-or-nothing against the input cap).
+    callback insert-token(string);
 
     FocusScope {
         // The input field owns focus, so typing goes straight to it; the
@@ -53,6 +68,23 @@ export component AppWindow inherits Window {
         forward-focus: input-field;
 
         capture-key-pressed(event) => {
+            // STO prompt is modal while active (Task 11): a letter stores the
+            // last result under that variable, Esc cancels, and every other
+            // key is consumed so the prompt simply waits for one letter.
+            if (root.stopping) {
+                if (event.text == Key.Escape) {
+                    root.stopping = false;
+                    return accept;
+                }
+                if (event.text.character-count == 1
+                        && ((event.text >= "a" && event.text <= "z")
+                            || (event.text >= "A" && event.text <= "Z"))) {
+                    root.store-to-variable(event.text);
+                    root.stopping = false;
+                    return accept;
+                }
+                return accept; // non-letters ignored while the prompt waits
+            }
             // Ctrl+M toggles the mode menu. On macOS Slint maps Command to
             // `control` (journal 002), so this covers Cmd+M too.
             if (event.modifiers.control && (event.text == "m" || event.text == "M")) {
@@ -99,6 +131,12 @@ export component AppWindow inherits Window {
                     }
                     return accept;
                 }
+                return accept;
+            }
+            // Ctrl+S opens the STO inline prompt (works in both modes; the
+            // keypad's STO button does the same in Scientific mode).
+            if (event.modifiers.control && (event.text == "s" || event.text == "S")) {
+                root.stopping = true;
                 return accept;
             }
             if (event.text == Key.Return) {
@@ -189,6 +227,15 @@ export component AppWindow inherits Window {
                 horizontal-alignment: right;
             }
 
+            // STO inline prompt (Task 11): shown while `stopping`. Type one
+            // letter (a–Z) to store the last result under it; Esc cancels.
+            if root.stopping: Text {
+                text: "STO→  type a letter (Esc cancels)";
+                color: #f9e2af;
+                font-family: "monospace";
+                font-size: 14px;
+            }
+
             // Input line.
             Rectangle {
                 height: 44px;
@@ -203,6 +250,68 @@ export component AppWindow inherits Window {
                     color: #cdd6f4;
                     font-family: "monospace";
                     font-size: 20px;
+                }
+            }
+
+            // Scientific keypad strip (Task 11): compact function buttons
+            // that insert their token at the END of the input line (no
+            // cursor-position insert in v0.2; journal notes the debt). Hidden
+            // in Basic mode. Buttons size to content; the visual/keyboard
+            // pass is the user's (build-verified only).
+            if root.scientific-mode: VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    for tok in ["sin(", "cos(", "tan(", "asin(", "acos(", "atan("]: Button {
+                        text: tok;
+                        clicked => {
+                            root.insert-token(tok);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for tok in ["ln(", "log(", "exp(", "10^("]: Button {
+                        text: tok;
+                        clicked => {
+                            root.insert-token(tok);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for tok in ["sqrt(", "^", "nPr", "nCr", "!", "nthroot("]: Button {
+                        text: tok;
+                        clicked => {
+                            root.insert-token(tok);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        // STO opens the inline prompt; it is not a token.
+                        text: "STO";
+                        clicked => {
+                            root.stopping = true;
+                        }
+                    }
+                    Button {
+                        text: "ans";
+                        clicked => {
+                            root.insert-token("ans");
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for tok in ["(", ")", ","]: Button {
+                        text: tok;
+                        clicked => {
+                            root.insert-token(tok);
+                        }
+                    }
                 }
             }
         }

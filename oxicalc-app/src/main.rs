@@ -20,6 +20,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
 
     ui.set_status_text(status_text(&cfg.borrow()).into());
+    // Scientific keypad strip visibility (Task 11); kept in sync when the
+    // mode menu cycles the mode.
+    ui.set_scientific_mode(cfg.borrow().mode == config::Mode::Scientific);
 
     // Input cap for the UI's typing enforcement, clamped for the int
     // property; the Rust submit handler re-checks with usize semantics.
@@ -158,6 +161,22 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // Scientific keypad strip (Task 11): insert a token at the end of the
+    // input line, all-or-nothing against the input cap. The strip is shown
+    // only in Scientific mode (the view gates it on `scientific-mode`).
+    ui.on_insert_token({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        move |token| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let current = ui.get_input_text().to_string();
+            let next = insert_token(&current, token.as_str(), cfg.borrow().max_input_length);
+            ui.set_input_text(next.into());
+        }
+    });
+
     // ---- Mode menu (Task 10) ------------------------------------------------
     // The view is display-only; every callback mutates the RefCell state,
     // persists config changes immediately, and refreshes what it touched.
@@ -228,6 +247,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 // a fluid activity); every change persists immediately.
                 save_config(&cfg.borrow());
                 ui.set_status_text(status_text(&cfg.borrow()).into());
+                // Mode row changes toggle the scientific keypad strip (Task 11).
+                ui.set_scientific_mode(cfg.borrow().mode == config::Mode::Scientific);
                 refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
             }
         }
@@ -510,6 +531,19 @@ fn parse_menu_number(buf: &str) -> Option<usize> {
     Some(n.clamp(1, MENU_MAX_NUMBER))
 }
 
+/// Append a keypad `token` to `current` for the scientific strip (Task 11).
+/// v0.2 inserts at the end (no cursor-position insert; journal notes the
+/// debt). All-or-nothing against the input cap: a token that would push the
+/// line past `max_len` is not inserted at all, so no half-tokens appear.
+/// Pure for unit testing.
+fn insert_token(current: &str, token: &str, max_len: usize) -> String {
+    if current.chars().count() + token.chars().count() <= max_len {
+        format!("{current}{token}")
+    } else {
+        current.to_string()
+    }
+}
+
 /// Persist the config after a menu change; failure warns, never crashes
 /// (the in-memory value stays authoritative until the next restart).
 fn save_config(cfg: &config::Config) {
@@ -640,5 +674,19 @@ mod tests {
         // The digit cap keeps buffers ≤ 6 digits, so "0" is the only
         // below-range case; it clamps up to 1 (a 0-length cap is unusable).
         assert_eq!(parse_menu_number("0"), Some(1));
+    }
+
+    #[test]
+    fn insert_token_appends_within_cap() {
+        // Keypad insertion appends at the end (v0.2: no cursor-position
+        // insert; journal notes the debt).
+        assert_eq!(insert_token("2+", "sin(", 256), "2+sin(");
+        assert_eq!(insert_token("", "sqrt(", 256), "sqrt(");
+        // All-or-nothing against the input cap: a token that would push the
+        // line past the limit is not inserted at all (no half-tokens).
+        assert_eq!(insert_token("12345", "!", 5), "12345");
+        assert_eq!(insert_token("1234", "!", 5), "1234!");
+        // A zero cap (defensive; config clamps to ≥1) rejects everything.
+        assert_eq!(insert_token("", "x", 0), "");
     }
 }
