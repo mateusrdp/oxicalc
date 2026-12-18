@@ -67,9 +67,38 @@ fn infix(token: &Token) -> Option<(BinOp, u8, u8)> {
 /// Binding power of postfix `%`.
 const PERCENT_LBP: u8 = 4;
 
+/// Default cap on parser recursion depth (see [`Limits`]).
+pub const DEFAULT_MAX_DEPTH: usize = 256;
+
+/// Parser limits. v0.1 has a single limit: expression nesting depth.
+///
+/// Depth counts nested `parse_expr` frames: parenthesised sub-expressions,
+/// unary-minus chains and right-associative `^` chains each nest one frame
+/// per level, so the guard bounds stack usage regardless of input size.
+/// Flat operator chains (`1+1+1+...`) iterate within one frame and are
+/// unaffected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Maximum parser recursion depth. Expressions nesting deeper are
+    /// rejected with [`CalcError::ExpressionTooDeep`].
+    pub max_depth: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_depth: DEFAULT_MAX_DEPTH,
+        }
+    }
+}
+
 struct Parser<'a> {
     tokens: &'a [(Token, usize)],
     pos: usize,
+    /// Current `parse_expr` recursion depth.
+    depth: usize,
+    /// Depth cap, from [`Limits`].
+    max_depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -78,6 +107,19 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_expr(&mut self, min_bp: u8) -> Result<Expr, CalcError> {
+        // Depth guard (D-013): every recursive descent — parenthesised
+        // sub-expressions, unary chains, right-associative `^` chains —
+        // enters here, so one check covers all of them.
+        if self.depth >= self.max_depth {
+            return Err(CalcError::ExpressionTooDeep { depth: self.depth });
+        }
+        self.depth += 1;
+        let result = self.parse_expr_inner(min_bp);
+        self.depth -= 1;
+        result
+    }
+
+    fn parse_expr_inner(&mut self, min_bp: u8) -> Result<Expr, CalcError> {
         let mut lhs = self.parse_prefix()?;
         while let Some((token, _)) = self.peek() {
             if matches!(token, Token::Percent) {
@@ -150,8 +192,13 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// Parse `input` into an expression tree.
+/// Parse `input` into an expression tree with the default limits.
 pub fn parse(input: &str) -> Result<Expr, CalcError> {
+    parse_with_limits(input, Limits::default())
+}
+
+/// Parse `input` into an expression tree, enforcing `limits`.
+pub fn parse_with_limits(input: &str, limits: Limits) -> Result<Expr, CalcError> {
     let tokens = tokenize_with_positions(input)?;
     if tokens.is_empty() {
         return Err(CalcError::EmptyExpression);
@@ -159,6 +206,8 @@ pub fn parse(input: &str) -> Result<Expr, CalcError> {
     let mut parser = Parser {
         tokens: &tokens,
         pos: 0,
+        depth: 0,
+        max_depth: limits.max_depth,
     };
     let expr = parser.parse_expr(0)?;
     if let Some((token, position)) = parser.peek() {
@@ -304,5 +353,62 @@ mod tests {
                 position: 0
             })
         );
+    }
+
+    #[test]
+    fn depth_limit_rejects_nested_parens() {
+        // A `max_depth` of 2 allows the top-level frame plus one nesting
+        // level; a second nesting level is rejected.
+        let limits = Limits { max_depth: 2 };
+        assert!(parse_with_limits("(1)", limits).is_ok());
+        assert_eq!(
+            parse_with_limits("((1))", limits),
+            Err(CalcError::ExpressionTooDeep { depth: 2 })
+        );
+    }
+
+    #[test]
+    fn depth_limit_rejects_long_pow_chains() {
+        // Right-associative `^` nests one parser frame per operand, so a
+        // 302-operand chain overflows the default limit.
+        let mut chain = String::from("2");
+        for _ in 0..301 {
+            chain.push_str("^2");
+        }
+        assert!(matches!(
+            parse_with_limits(&chain, Limits::default()),
+            Err(CalcError::ExpressionTooDeep {
+                depth: DEFAULT_MAX_DEPTH
+            })
+        ));
+        // A chain within the limit still parses.
+        let mut ok_chain = String::from("2");
+        for _ in 0..100 {
+            ok_chain.push_str("^2");
+        }
+        assert!(parse_with_limits(&ok_chain, Limits::default()).is_ok());
+    }
+
+    #[test]
+    fn depth_limit_rejects_unary_chains() {
+        // Each unary minus nests one parser frame via its operand.
+        let deep = format!("{}1", "-".repeat(300));
+        assert!(matches!(
+            parse_with_limits(&deep, Limits { max_depth: 100 }),
+            Err(CalcError::ExpressionTooDeep { .. })
+        ));
+        let shallow = format!("{}1", "-".repeat(50));
+        assert!(parse_with_limits(&shallow, Limits { max_depth: 100 }).is_ok());
+    }
+
+    #[test]
+    fn depth_guard_does_not_punish_flat_expressions() {
+        // Left-associative chains iterate within one frame, so breadth is
+        // not bounded by the depth guard (input length is capped by the app).
+        let mut input = String::from("1");
+        for _ in 0..500 {
+            input.push_str("+1");
+        }
+        assert!(parse_with_limits(&input, Limits::default()).is_ok());
     }
 }

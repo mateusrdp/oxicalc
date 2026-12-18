@@ -127,4 +127,24 @@ mod tests {
             42.0
         );
     }
+
+    #[test]
+    fn convenience_api_with_limits() {
+        // Within the limit: normal evaluation through the full pipeline.
+        assert_eq!(
+            crate::evaluate_with_vars_and_limits(
+                "2+ans",
+                |name| { if name == "ans" { Some(3.0) } else { None } },
+                crate::Limits { max_depth: 64 }
+            )
+            .unwrap(),
+            5.0
+        );
+        // Over the limit: rejected before evaluation.
+        let deep = format!("{}1", "-".repeat(300));
+        assert!(matches!(
+            crate::evaluate_with_vars_and_limits(&deep, |_| None, crate::Limits::default()),
+            Err(CalcError::ExpressionTooDeep { .. })
+        ));
+    }
 }

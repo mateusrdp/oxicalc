@@ -21,6 +21,10 @@ pub enum CalcError {
     DivideByZero,
     /// A domain declined to provide a constant (e.g. exact domains and `pi`).
     UnsupportedConstant { name: &'static str },
+    /// Expression nesting exceeded the parser's configured depth limit
+    /// (see `parser::Limits`); `depth` is the depth reached when the limit
+    /// was hit.
+    ExpressionTooDeep { depth: usize },
 }
 
 impl fmt::Display for CalcError {
@@ -42,6 +46,7 @@ impl fmt::Display for CalcError {
             }
             Self::DivideByZero => write!(f, "divide by zero"),
             Self::UnsupportedConstant { name } => write!(f, "unsupported constant '{name}'"),
+            Self::ExpressionTooDeep { depth } => write!(f, "expression too deep (depth {depth})"),
         }
     }
 }

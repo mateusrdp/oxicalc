@@ -13,7 +13,7 @@ mod tokenizer;
 pub use domain::{Domain, FloatDomain};
 pub use error::CalcError;
 pub use eval::eval;
-pub use parser::{BinOp, Expr, parse};
+pub use parser::{BinOp, DEFAULT_MAX_DEPTH, Expr, Limits, parse, parse_with_limits};
 pub use tokenizer::{Token, tokenize};
 
 /// Evaluate `input` in the float domain with no variables.
@@ -27,6 +27,16 @@ pub fn evaluate_with_vars(
     input: &str,
     vars: impl Fn(&str) -> Option<f64>,
 ) -> Result<f64, CalcError> {
-    let expr = parse(input)?;
+    evaluate_with_vars_and_limits(input, vars, Limits::default())
+}
+
+/// Like [`evaluate_with_vars`], but enforcing parser `limits` (the app wires
+/// its configured depth limit through here; see [`Limits`]).
+pub fn evaluate_with_vars_and_limits(
+    input: &str,
+    vars: impl Fn(&str) -> Option<f64>,
+    limits: Limits,
+) -> Result<f64, CalcError> {
+    let expr = parse_with_limits(input, limits)?;
     eval::<FloatDomain, _>(&expr, vars)
 }
