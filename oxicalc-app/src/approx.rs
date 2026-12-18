@@ -3,10 +3,11 @@
 //!
 //! Continued-fraction convergents give the best rational approximation of an
 //! f64 within a denominator cap. The caller accepts a fraction only when it
-//! round-trips to the original value within [`ROUND_TRIP_TOL`], so
-//! irrationals (π, e, √2) stay decimal — matching TI-84 behaviour (research
-//! §8 ruling: tolerance tightened from the plan's 1e-12 to 1e-14; at 1e-14
-//! π/e/√2 all stay decimal while every simple rational keeps converting).
+//! round-trips to the original value within [`ROUND_TRIP_TOL`], so values
+//! whose best in-cap fraction is too far off (e.g. √2) stay decimal.
+//! Tolerance 1e-12 is the user's session-close decision (2026-12-19, D-016):
+//! the TI-84 is inspiration only — prefer the most precise form, so π and e
+//! display as their best in-cap fractions while simple rationals convert too.
 
 /// Denominator cap for fraction display (research §8 deviates from the TI's
 /// 9999 cap per the approved approximate-at-display design call).
@@ -14,7 +15,8 @@ pub const MAX_DENOM: u64 = 1_000_000;
 
 /// Relative round-trip tolerance: a fraction (a, b) is only shown when
 /// `a as f64 / b as f64` is within this relative error of the value.
-pub const ROUND_TRIP_TOL: f64 = 1e-14;
+/// 1e-12 per the user's session-close decision (D-016).
+pub const ROUND_TRIP_TOL: f64 = 1e-12;
 
 /// Best rational approximation of `v` with denominator ≤ `max_denom`, via
 /// continued-fraction convergents.
@@ -73,8 +75,9 @@ pub fn rational_approx(v: f64, max_denom: u64) -> Option<(i64, u64)> {
 }
 
 /// [`rational_approx`] restricted to fractions that round-trip to `v` within
-/// [`ROUND_TRIP_TOL`] (relative). `None` for irrationals, zero, non-finite
-/// values and magnitudes that cannot be represented.
+/// [`ROUND_TRIP_TOL`] (relative). `None` when the best in-cap fraction does
+/// not round-trip (e.g. √2 at 1e-12), plus zero, non-finite values and
+/// magnitudes that cannot be represented.
 pub fn faithful_fraction(v: f64) -> Option<(i64, u64)> {
     let (a, b) = rational_approx(v, MAX_DENOM)?;
     let q = a as f64 / b as f64;
@@ -130,11 +133,19 @@ mod tests {
     }
 
     #[test]
-    fn faithful_fraction_rejects_irrationals() {
-        // At the 1e-14 round-trip tolerance (research §8 ruling), π, e and √2
-        // all stay decimal even though in-cap fractions exist for them.
-        assert_eq!(faithful_fraction(std::f64::consts::PI), None);
-        assert_eq!(faithful_fraction(std::f64::consts::E), None);
+    fn faithful_fraction_tolerance_gate() {
+        // At the 1e-12 round-trip tolerance (user decision, session close),
+        // π and e convert to their best in-cap fractions while √2's best
+        // (rel err 1.13e-12, research §8) exceeds the tolerance and stays
+        // decimal.
+        assert_eq!(
+            faithful_fraction(std::f64::consts::PI),
+            Some((1146408, 364913))
+        );
+        assert_eq!(
+            faithful_fraction(std::f64::consts::E),
+            Some((1084483, 398959))
+        );
         assert_eq!(faithful_fraction(std::f64::consts::SQRT_2), None);
         // Simple rationals pass.
         assert_eq!(faithful_fraction(1.0 / 3.0), Some((1, 3)));

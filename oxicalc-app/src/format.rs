@@ -254,9 +254,12 @@ mod tests {
         assert_eq!(f(-0.25), "-1/4");
         // Denominator 1 prints as a plain integer, as on the TI-84.
         assert_eq!(f(10.0), "10");
-        // Irrationals stay decimal at the 1e-14 tolerance, falling back to
-        // the chosen notation.
-        assert_eq!(f(std::f64::consts::PI), "3.141592654");
+        // At the 1e-12 tolerance (user decision, D-016) π and e convert to
+        // their best in-cap fractions — more precise than the 10-digit
+        // decimal — while √2's best in-cap fraction (rel err 1.13e-12,
+        // research §8) exceeds the tolerance and stays decimal.
+        assert_eq!(f(std::f64::consts::PI), "1146408/364913");
+        assert_eq!(f(std::f64::consts::E), "1084483/398959");
         assert_eq!(f(std::f64::consts::SQRT_2), "1.414213562");
         // Un-representable magnitudes fall back too (auto-SCI in NORMAL).
         assert_eq!(f(1e20), "1E20");
@@ -266,9 +269,9 @@ mod tests {
     #[test]
     fn frac_falls_back_to_chosen_notation() {
         // Frac only replaces the decimal rendering; the notation still
-        // governs the fallback.
+        // governs the fallback (√2 keeps its decimal at 1e-12).
         let f = |v| format_result_with(v, Notation::Sci, NumberFormat::Frac);
-        assert_eq!(f(std::f64::consts::PI), "3.141592654E0");
+        assert_eq!(f(std::f64::consts::SQRT_2), "1.414213562E0");
         assert_eq!(f(1.0 / 3.0), "1/3");
     }
 
