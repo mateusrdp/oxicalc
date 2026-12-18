@@ -1,9 +1,10 @@
-// OxiCalc — Basic mode: one keyboard-driven screen.
+// OxiCalc — one keyboard-driven screen with a mode menu overlay.
 //
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
-// field), `result-text`, `history-text`, `status-text`, `max-input-length`;
-// callbacks `submit`, `recall-previous`, `recall-next`, `clear-input`,
-// `store-to-variable`.
+// field), `result-text`, `history-text`, `status-text`, `max-input-length`,
+// `mode-menu-open`/`menu-rows`/`menu-selected` (Task 10); callbacks
+// `submit`, `recall-previous`, `recall-next`, `clear-input`,
+// `store-to-variable`, and the `toggle-mode-menu`/`menu-*` navigation set.
 
 export component AppWindow inherits Window {
     title: "OxiCalc";
@@ -23,6 +24,13 @@ export component AppWindow inherits Window {
     // handler re-checks it as a backstop for non-keyboard paste paths.
     in property <int> max-input-length: 256;
 
+    // Mode menu (Task 10): display-only. Rust owns all state (open,
+    // selected row, numeric edit buffer) and renders the rows from the
+    // config; every change persists immediately.
+    in property <bool> mode-menu-open: false;
+    in property <[string]> menu-rows: [];
+    in property <int> menu-selected: 0;
+
     callback submit;
     callback recall-previous;
     callback recall-next;
@@ -30,6 +38,14 @@ export component AppWindow inherits Window {
     // STO target (design call 8). The inline prompt UI fires this; Task 11
     // wires the keyboard shortcut.
     callback store-to-variable(string);
+    // Mode menu navigation (Task 10); fired from `capture-key-pressed`.
+    callback toggle-mode-menu;
+    callback menu-move(int);
+    callback menu-cycle(int);
+    callback menu-confirm;
+    callback menu-cancel;
+    callback menu-digit(string);
+    callback menu-backspace;
 
     FocusScope {
         // The input field owns focus, so typing goes straight to it; the
@@ -37,6 +53,54 @@ export component AppWindow inherits Window {
         forward-focus: input-field;
 
         capture-key-pressed(event) => {
+            // Ctrl+M toggles the mode menu. On macOS Slint maps Command to
+            // `control` (journal 002), so this covers Cmd+M too.
+            if (event.modifiers.control && (event.text == "m" || event.text == "M")) {
+                root.toggle-mode-menu();
+                return accept;
+            }
+            // While the menu is open it owns the keyboard: navigation,
+            // enum cycling, numeric editing; everything else is consumed.
+            if (root.mode-menu-open) {
+                if (event.text == Key.UpArrow) {
+                    root.menu-move(-1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.menu-move(1);
+                    return accept;
+                }
+                if (event.text == Key.LeftArrow) {
+                    root.menu-cycle(-1);
+                    return accept;
+                }
+                if (event.text == Key.RightArrow) {
+                    root.menu-cycle(1);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
+                    root.menu-confirm();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.menu-cancel();
+                    return accept;
+                }
+                if (event.text == Key.Backspace) {
+                    root.menu-backspace();
+                    return accept;
+                }
+                if (event.text.character-count == 1) {
+                    if (event.text == "0" || event.text == "1" || event.text == "2"
+                            || event.text == "3" || event.text == "4" || event.text == "5"
+                            || event.text == "6" || event.text == "7" || event.text == "8"
+                            || event.text == "9") {
+                        root.menu-digit(event.text);
+                    }
+                    return accept;
+                }
+                return accept;
+            }
             if (event.text == Key.Return) {
                 root.submit();
                 return accept;
@@ -84,8 +148,7 @@ export component AppWindow inherits Window {
             padding: 16px;
             spacing: 10px;
 
-            // Status line: mode and angle unit (the angle unit is stored from
-            // v0.1; it starts affecting results in v0.2).
+            // Status line: mode, angle unit, notation (Task 9).
             Text {
                 text: root.status-text;
                 color: #9399b2;
@@ -141,6 +204,45 @@ export component AppWindow inherits Window {
                     font-family: "monospace";
                     font-size: 20px;
                 }
+            }
+        }
+    }
+
+    // Mode menu overlay (Task 10). Display-only: Rust renders `menu-rows`
+    // and `menu-selected`; the FocusScope capture handler above intercepts
+    // the keys while `mode-menu-open` is true, so the input field never
+    // sees them and focus does not move.
+    if root.mode-menu-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #11111bee;
+
+        VerticalLayout {
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            Text {
+                text: "MODE";
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+
+            for row[i] in root.menu-rows: Text {
+                text: i == root.menu-selected ? "> " + row : "  " + row;
+                color: i == root.menu-selected ? #cdd6f4 : #9399b2;
+                font-family: "monospace";
+                font-size: 16px;
+            }
+
+            Text {
+                text: "Up/Down move   Left/Right change   Enter edit   Esc close";
+                color: #585b70;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
             }
         }
     }

@@ -10,17 +10,20 @@ mod variables;
 slint::include_modules!();
 
 fn main() -> Result<(), slint::PlatformError> {
-    let cfg = load_config();
+    // Config mutates from the mode menu (Task 10), so it lives behind a
+    // RefCell every callback borrows per invocation — a captured copy would
+    // go stale.
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(load_config()));
     // Named variables (a–Z) load next to the config; a corrupt file warns
     // and starts empty, never fatal.
     let variables = std::rc::Rc::new(std::cell::RefCell::new(load_variables()));
     let ui = AppWindow::new()?;
 
-    ui.set_status_text(status_text(&cfg).into());
+    ui.set_status_text(status_text(&cfg.borrow()).into());
 
     // Input cap for the UI's typing enforcement, clamped for the int
     // property; the Rust submit handler re-checks with usize semantics.
-    ui.set_max_input_length(cfg.max_input_length.min(i32::MAX as usize) as i32);
+    ui.set_max_input_length(cfg.borrow().max_input_length.min(i32::MAX as usize) as i32);
 
     // Shared across the UI callbacks; Rc<RefCell> so each callback owns a
     // handle (Slint stores each callback as an independent closure).
@@ -28,6 +31,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // The last successful result, for STO (Task 9). Errors leave it
     // untouched, TI-84-style: only a computed value is ever storable.
     let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    // Mode menu state (Task 10): the view is display-only, Rust owns this.
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
 
     // Slint stores callbacks on the component itself, so they capture a weak
     // handle: a strong capture would be a reference cycle that leaks the
@@ -39,10 +44,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let history = history.clone();
         let variables = variables.clone();
         let last_value = last_value.clone();
+        let cfg = cfg.clone();
         move || {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
+            let cfg = cfg.borrow();
             let input = ui.get_input_text().trim().to_string();
             if input.is_empty() {
                 return; // TI-84: Enter on an empty line is a no-op.
@@ -151,6 +158,187 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
 
+    // ---- Mode menu (Task 10) ------------------------------------------------
+    // The view is display-only; every callback mutates the RefCell state,
+    // persists config changes immediately, and refreshes what it touched.
+
+    ui.on_toggle_mode_menu({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let menu = menu.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut m = menu.borrow_mut();
+            m.open = !m.open;
+            if m.open {
+                // Always open at the first row, out of any stale edit.
+                m.selected = 0;
+                m.editing = None;
+            }
+            let open = m.open;
+            drop(m);
+            ui.set_mode_menu_open(open);
+            if open {
+                refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+            }
+        }
+    });
+
+    ui.on_menu_move({
+        let weak = weak.clone();
+        let menu = menu.clone();
+        move |delta: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut m = menu.borrow_mut();
+            if m.editing.is_some() {
+                return; // arrows do not move the selection mid-edit
+            }
+            m.selected = (m.selected as i32 + delta).rem_euclid(MENU_ROWS as i32) as usize;
+            let selected = m.selected;
+            drop(m);
+            ui.set_menu_selected(selected as i32);
+        }
+    });
+
+    ui.on_menu_cycle({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let menu = menu.clone();
+        move |delta: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let row = {
+                let m = menu.borrow();
+                if m.editing.is_some() {
+                    return; // numeric rows are edited with digits, not cycled
+                }
+                m.selected
+            };
+            let changed = {
+                let mut c = cfg.borrow_mut();
+                menu_cycle(&mut c, row, delta)
+            };
+            if changed {
+                // Enum rows keep the menu open (design call 10: cycling is
+                // a fluid activity); every change persists immediately.
+                save_config(&cfg.borrow());
+                ui.set_status_text(status_text(&cfg.borrow()).into());
+                refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+            }
+        }
+    });
+
+    ui.on_menu_confirm({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let menu = menu.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut m = menu.borrow_mut();
+            if let Some(buf) = m.editing.take() {
+                let row = m.selected;
+                drop(m);
+                match parse_menu_number(&buf) {
+                    Some(n) => {
+                        {
+                            let mut c = cfg.borrow_mut();
+                            match row {
+                                4 => c.max_input_length = n,
+                                5 => c.max_expression_depth = n,
+                                _ => {}
+                            }
+                        }
+                        save_config(&cfg.borrow());
+                        ui.set_status_text(status_text(&cfg.borrow()).into());
+                        ui.set_max_input_length(
+                            cfg.borrow().max_input_length.min(i32::MAX as usize) as i32,
+                        );
+                        // A confirmed number completes the edit: close the
+                        // menu (enum rows keep it open; Esc always closes).
+                        menu.borrow_mut().open = false;
+                        ui.set_mode_menu_open(false);
+                    }
+                    // Empty buffer: cancel the edit, keep the menu open.
+                    None => refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow()),
+                }
+            } else if m.selected >= MENU_FIRST_NUMERIC_ROW {
+                // Enter on a numeric row starts the edit with an empty
+                // buffer: the first digit typed replaces the value.
+                m.editing = Some(String::new());
+                drop(m);
+                refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+            }
+            // Enter on an enum row: no-op — Left/Right apply immediately.
+        }
+    });
+
+    ui.on_menu_cancel({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let menu = menu.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut m = menu.borrow_mut();
+            if m.editing.is_some() {
+                // Esc cancels the edit first (plan Task 10: "Esc closes
+                // when not editing").
+                m.editing = None;
+                drop(m);
+                refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+            } else {
+                m.open = false;
+                drop(m);
+                ui.set_mode_menu_open(false);
+            }
+        }
+    });
+
+    ui.on_menu_digit({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let menu = menu.clone();
+        move |digit: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut m = menu.borrow_mut();
+            if let Some(buf) = m.editing.as_mut() {
+                if buf.chars().count() < MENU_DIGIT_CAP {
+                    buf.push_str(digit.as_str());
+                }
+                drop(m);
+                refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+            }
+            // Digits outside an edit are ignored: Enter starts it.
+        }
+    });
+
+    ui.on_menu_backspace({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let menu = menu.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut m = menu.borrow_mut();
+            if let Some(buf) = m.editing.as_mut() {
+                buf.pop();
+                drop(m);
+                refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+            }
+        }
+    });
+
     ui.run()
 }
 
@@ -189,6 +377,155 @@ fn status_text(cfg: &config::Config) -> String {
             config::Notation::Eng => "ENG",
         }
     )
+}
+
+/// Number of rows in the mode menu (Task 10).
+const MENU_ROWS: usize = 6;
+/// Rows at or above this index are numeric (edited with digits); the rows
+/// below are enums (cycled with Left/Right).
+const MENU_FIRST_NUMERIC_ROW: usize = 4;
+/// Digits accepted in one numeric edit buffer (keeps parsing trivially in
+/// range; the TI-84's own numeric mode entries are similarly short).
+const MENU_DIGIT_CAP: usize = 6;
+/// Upper clamp for confirmed numeric menu values.
+const MENU_MAX_NUMBER: usize = 999_999;
+
+/// Mode menu state (Task 10). The UI is display-only: Rust owns this state,
+/// renders the rows into Slint properties, and persists every change.
+#[derive(Default)]
+struct MenuState {
+    open: bool,
+    /// Selected row index, `0..MENU_ROWS`.
+    selected: usize,
+    /// Numeric edit buffer while a numeric row is being edited. `None`
+    /// unless the selected row is numeric and Enter started an edit.
+    editing: Option<String>,
+}
+
+/// Cycle a two-value enum by `delta` (-1/+1), wrapping.
+fn cycle_two<T: PartialEq>(cur: T, delta: i32, first: T, second: T) -> T {
+    let idx = if cur == first { 0 } else { 1 };
+    if (idx + delta).rem_euclid(2) == 0 {
+        first
+    } else {
+        second
+    }
+}
+
+/// Cycle a three-value enum by `delta` (-1/+1), wrapping.
+fn cycle_three<T: PartialEq + Clone>(cur: T, delta: i32, items: [T; 3]) -> T {
+    let idx = items.iter().position(|x| *x == cur).unwrap_or(0);
+    items[(idx as i32 + delta).rem_euclid(3) as usize].clone()
+}
+
+/// Apply a Left/Right cycle to the selected menu row. Enum rows always
+/// change (they wrap); numeric rows are edited with digits, never cycled.
+/// Returns whether the config changed, so callers know to persist.
+fn menu_cycle(cfg: &mut config::Config, row: usize, delta: i32) -> bool {
+    use config::{AngleUnit, Mode, Notation, NumberFormat};
+    match row {
+        0 => {
+            cfg.mode = cycle_two(cfg.mode, delta, Mode::Basic, Mode::Scientific);
+            true
+        }
+        1 => {
+            cfg.angle_unit = cycle_two(cfg.angle_unit, delta, AngleUnit::Deg, AngleUnit::Rad);
+            true
+        }
+        2 => {
+            cfg.number_format = cycle_two(
+                cfg.number_format,
+                delta,
+                NumberFormat::Float,
+                NumberFormat::Frac,
+            );
+            true
+        }
+        3 => {
+            cfg.notation = cycle_three(
+                cfg.notation,
+                delta,
+                [Notation::Normal, Notation::Sci, Notation::Eng],
+            );
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Render the six menu rows from the config. While `editing` is `Some`, the
+/// given numeric row shows its buffer plus a cursor instead of its value.
+fn menu_rows(cfg: &config::Config, editing: Option<(usize, &str)>) -> Vec<String> {
+    use config::{AngleUnit, Mode, Notation, NumberFormat};
+    let labels = [
+        "Mode",
+        "Angle",
+        "Number",
+        "Notation",
+        "Max input length",
+        "Max expression depth",
+    ];
+    let mut values = vec![
+        match cfg.mode {
+            Mode::Basic => "Basic",
+            Mode::Scientific => "Scientific",
+        }
+        .to_string(),
+        match cfg.angle_unit {
+            AngleUnit::Deg => "Deg",
+            AngleUnit::Rad => "Rad",
+        }
+        .to_string(),
+        match cfg.number_format {
+            NumberFormat::Float => "Float",
+            NumberFormat::Frac => "Frac",
+        }
+        .to_string(),
+        match cfg.notation {
+            Notation::Normal => "Normal",
+            Notation::Sci => "Sci",
+            Notation::Eng => "Eng",
+        }
+        .to_string(),
+        cfg.max_input_length.to_string(),
+        cfg.max_expression_depth.to_string(),
+    ];
+    if let Some((row, buf)) = editing
+        && row < values.len()
+    {
+        values[row] = format!("{buf}|");
+    }
+    labels
+        .iter()
+        .zip(values)
+        .map(|(label, value)| format!("{label}: {value}"))
+        .collect()
+}
+
+/// Parse a confirmed numeric edit buffer. The UI only sends digits (capped
+/// at [`MENU_DIGIT_CAP`]), so parse failures mean "cancel the edit" and the
+/// clamp guards the unusable 0. Pure for unit testing.
+fn parse_menu_number(buf: &str) -> Option<usize> {
+    let n: usize = buf.parse().ok()?;
+    Some(n.clamp(1, MENU_MAX_NUMBER))
+}
+
+/// Persist the config after a menu change; failure warns, never crashes
+/// (the in-memory value stays authoritative until the next restart).
+fn save_config(cfg: &config::Config) {
+    if let Some(path) = config::config_path()
+        && let Err(e) = config::save(cfg, &path)
+    {
+        eprintln!("oxicalc: could not save config: {e}");
+    }
+}
+
+/// Push the menu's current state into the Slint view (rows + selection).
+fn refresh_menu_view(ui: &AppWindow, cfg: &config::Config, menu: &MenuState) {
+    let rows = menu_rows(cfg, menu.editing.as_deref().map(|b| (menu.selected, b)));
+    let shared: Vec<slint::SharedString> = rows.iter().map(|s| s.as_str().into()).collect();
+    ui.set_menu_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
+    ui.set_menu_selected(menu.selected as i32);
 }
 
 /// Load the config from the platform path, creating the file with defaults
@@ -232,5 +569,76 @@ mod tests {
             ..config::Config::default()
         };
         assert_eq!(status_text(&cfg), "SCIENTIFIC  RAD  ENG");
+    }
+
+    #[test]
+    fn menu_cycle_wraps_enum_rows() {
+        let mut cfg = config::Config::default(); // Basic, Deg, Float, Normal
+        let before = cfg;
+        // Numeric rows never cycle.
+        assert!(!menu_cycle(&mut cfg, 4, 1));
+        assert!(!menu_cycle(&mut cfg, 5, -1));
+        assert_eq!(cfg, before);
+        // Mode: two values, wrapping in both directions.
+        assert!(menu_cycle(&mut cfg, 0, 1));
+        assert_eq!(cfg.mode, config::Mode::Scientific);
+        assert!(menu_cycle(&mut cfg, 0, 1));
+        assert_eq!(cfg.mode, config::Mode::Basic);
+        assert!(menu_cycle(&mut cfg, 0, -1));
+        assert_eq!(cfg.mode, config::Mode::Scientific);
+        // Angle and Number: same two-value behavior.
+        assert!(menu_cycle(&mut cfg, 1, 1));
+        assert_eq!(cfg.angle_unit, config::AngleUnit::Rad);
+        assert!(menu_cycle(&mut cfg, 2, -1));
+        assert_eq!(cfg.number_format, config::NumberFormat::Frac);
+        // Notation: three values, wrapping.
+        assert!(menu_cycle(&mut cfg, 3, 1));
+        assert_eq!(cfg.notation, config::Notation::Sci);
+        assert!(menu_cycle(&mut cfg, 3, 1));
+        assert_eq!(cfg.notation, config::Notation::Eng);
+        assert!(menu_cycle(&mut cfg, 3, 1));
+        assert_eq!(cfg.notation, config::Notation::Normal);
+        assert!(menu_cycle(&mut cfg, 3, -1));
+        assert_eq!(cfg.notation, config::Notation::Eng);
+    }
+
+    #[test]
+    fn menu_rows_render_values_and_edit_buffer() {
+        let cfg = config::Config::default();
+        let rows = menu_rows(&cfg, None);
+        assert_eq!(rows[0], "Mode: Basic");
+        assert_eq!(rows[1], "Angle: Deg");
+        assert_eq!(rows[2], "Number: Float");
+        assert_eq!(rows[3], "Notation: Normal");
+        assert_eq!(
+            rows[4],
+            format!("Max input length: {}", cfg.max_input_length)
+        );
+        assert_eq!(
+            rows[5],
+            format!("Max expression depth: {}", cfg.max_expression_depth)
+        );
+        // Editing replaces the value with the buffer plus a cursor.
+        let rows = menu_rows(&cfg, Some((4, "51")));
+        assert_eq!(rows[4], "Max input length: 51|");
+        assert_eq!(
+            rows[5],
+            format!("Max expression depth: {}", cfg.max_expression_depth)
+        );
+    }
+
+    #[test]
+    fn menu_number_parsing_clamps() {
+        assert_eq!(parse_menu_number("512"), Some(512));
+        assert_eq!(parse_menu_number("1"), Some(1));
+        assert_eq!(parse_menu_number("999999"), Some(999999));
+        // Empty buffer (Enter with nothing typed) cancels the edit.
+        assert_eq!(parse_menu_number(""), None);
+        // Defensive: the UI only sends digits, but a corrupt buffer must
+        // not panic or store garbage.
+        assert_eq!(parse_menu_number("12x"), None);
+        // The digit cap keeps buffers ≤ 6 digits, so "0" is the only
+        // below-range case; it clamps up to 1 (a 0-length cap is unusable).
+        assert_eq!(parse_menu_number("0"), Some(1));
     }
 }
