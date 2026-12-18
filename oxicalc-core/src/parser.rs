@@ -126,6 +126,11 @@ impl<'a> Parser<'a> {
                 if PERCENT_LBP < min_bp {
                     break;
                 }
+                // Postfix `%` applies to the result so far, so chained
+                // percents nest: `50%%` is (50/100)/100 = 0.005 (D-014).
+                // The TI-84's behaviour for repeated percents is not
+                // documented and was not verified; kept as-is pending a
+                // citable reference.
                 self.pos += 1;
                 lhs = Expr::Percent(Box::new(lhs));
                 continue;
