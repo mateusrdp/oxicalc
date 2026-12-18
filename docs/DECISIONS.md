@@ -52,3 +52,83 @@ parser (~300 lines) keeps `oxicalc-core` dependency-free.
 The expression evaluator is generic over a `Domain` trait abstracting the
 numeric type. The float backend ships in v0.1; an exact/rational backend can
 be added later without rewriting tokenizer, parser, or evaluator.
+
+## D-009 — Config stack: serde + toml, platform config dir (accepted, amended by D-012, 2026-12-18)
+
+Config persistence uses `serde` (derive) + `toml`, written to
+`<config dir>/oxicalc/config.toml` (XDG on Linux, `~/Library/Application
+Support` on macOS, `%APPDATA%` on Windows). Hand-rolling TOML parsing was
+rejected: format-compatibility and maintenance cost outweigh two permissive
+deps (policy rule 2 satisfied: justified here and in `DEPENDENCIES.md`).
+Config-path logic lives in `oxicalc-app`, never in `oxicalc-core` (D-007).
+v0.1 stores `mode` ("basic") and `angle_unit` (default `deg`; consumed in
+v0.2). A missing config file loads as defaults; corrupt content is an error,
+not a silent reset. (Error handling amended by D-012: v0.1 actually falls
+back to defaults with a warning.)
+
+## D-010 — TI-84 expression semantics adopted in v0.1 (accepted, 2026-12-18)
+
+The v0.1 engine reproduces TI-84 Plus expression semantics, verified during
+implementation (golden tests cite the reference behavior):
+
+- `%` is a literal postfix operator meaning `/100`, and binds tighter than
+  `^` (TI-84: `4^50%` = 2, `200+10%` = 200.1).
+- `^` is right-associative (`2^3^2` = 512); `*` and `/` are left-associative
+  (`8/2*4` = 16); unary minus binds looser than `^` (`-2^2` = -4).
+- `0^0` = 1; division by zero is an error, not infinity.
+- Error display mapping: DivideByZero → "ERR: DIVIDE BY 0"; unknown
+  identifier or unsupported constant → "ERR: UNDEFINED" (a real TI-84
+  string); any other parse/eval failure → "ERR: SYNTAX"; NaN result →
+  "ERR: NONREAL ANS"; overflow → "ERR: OVERFLOW".
+- Identifiers are lowercased at lex time, so `ANS`, `Ans`, and `ans` all
+  resolve to the same variable.
+
+## D-011 — v0.1 display format: 10 decimal places, not TI-84 significant digits (accepted, 2026-12-18)
+
+`format_result` renders fixed-point with up to 10 decimal places (trailing
+zeros and a dangling dot trimmed) and auto-falls back to `{:.9e}` at
+|v| >= 1e10 or |v| < 1e-9. The TI-84 FLOAT mode instead shows 10
+*significant digits* — e.g. the TI-84 renders `123456.789123456` as
+`123456.7891`, where v0.1 shows all ten decimal places. The deviation is
+deliberate for v0.1: the milestone plan specified `{:.10}`, and ROADMAP v0.2
+owns display notation (NORMAL/SCI/ENG modes, fraction/decimal toggle). Do
+not "fix" this ad hoc in later milestones; fold it into the v0.2 notation
+work instead.
+
+## D-012 — Corrupt config falls back to defaults with a warning (accepted, 2026-12-18)
+
+Amends D-009. `load_config` treats an unreadable or unparseable config file
+as "no config": it prints a warning to stderr and runs with defaults
+instead of aborting. This is a deliberate v0.1 simplification (review
+finding M1): a broken config file should not brick the calculator, and v0.1
+has no settings UI to repair it interactively. Revisit once v0.2 adds a
+settings surface, where a corrupt file can be surfaced and rewritten.
+
+## D-013 — Configurable input-length and parser-depth limits (accepted, 2026-12-18)
+
+Review finding M3 (unbounded parser recursion) is fixed on both sides, with
+the caps parameterised in user-accessible settings. v0.1 has no settings UI,
+so the user-accessible surface is the TOML config file
+(`max_input_length`, `max_expression_depth`; both default 256, forward-
+compatible via `#[serde(default)]`).
+
+- Core: `parser::Limits { max_depth }` + `parse_with_limits`; every
+  recursive descent enters `parse_expr`, so one depth check bounds stack
+  usage for parenthesised, unary and right-associative `^` chains. Flat
+  chains (`1+1+1+...`) iterate in one frame and are bounded by the input
+  length cap instead. Exceeding the limit yields
+  `CalcError::ExpressionTooDeep { depth }`.
+- App: typing is capped by key interception in `capture-key-pressed`
+  (navigation keys pass; plain characters and paste are consumed at the
+  cap), with a submit-time backstop for non-keyboard paste paths
+  (`ERR: INPUT TOO LONG`). Depth errors map to `ERR: EXPRESSION TOO DEEP`.
+- Configured values are used as-is, without clamping: 0 is pathological
+  but the user's responsibility (documented here, not enforced).
+
+## D-014 — Nested percent (`50%%`) is accepted as repeated /100 (accepted, 2026-12-18)
+
+Review finding M4: the parser applies postfix `%` repeatedly, so `50%%`
+evaluates to 0.005. The TI-84's behaviour for repeated percents is not
+documented in any citable source found during review, so the behaviour is
+kept (simpler than rejecting) and documented in `parser.rs` and here,
+flagged for review once a citable reference is available.

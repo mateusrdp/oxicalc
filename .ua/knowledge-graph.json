@@ -1,0 +1,2515 @@
+{
+  "version": "1.0.0",
+  "project": {
+    "name": "OxiCalc",
+    "languages": [
+      "json",
+      "markdown",
+      "rust",
+      "slint",
+      "toml",
+      "yaml"
+    ],
+    "frameworks": [
+      "GitHub Actions",
+      "Slint",
+      "serde"
+    ],
+    "description": "A native, keyboard-driven desktop calculator app inspired by the TI-84 series, written in Rust with the Slint UI framework. The workspace pairs a dependency-free expression engine (oxicalc-core: tokenizer, parser, evaluator) with a Slint-based app shell (oxicalc-app).",
+    "analyzedAt": "2026-12-18T06:36:36.443Z",
+    "gitCommitHash": "f726a246a8c5728ed5e4e24b666aaa539abe45c5"
+  },
+  "nodes": [
+    {
+      "id": "file:oxicalc-core/src/lib.rs",
+      "type": "file",
+      "name": "lib.rs",
+      "filePath": "oxicalc-core/src/lib.rs",
+      "summary": "Crate root of the dependency-free oxicalc-core expression engine: declares the five internal modules, re-exports their public surface, and provides the evaluate/evaluate_with_vars/evaluate_with_vars_and_limits convenience API over the tokenize → parse → eval pipeline.",
+      "tags": [
+        "entry-point",
+        "barrel",
+        "facade",
+        "expression-engine"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-core/src/domain.rs",
+      "type": "file",
+      "name": "domain.rs",
+      "filePath": "oxicalc-core/src/domain.rs",
+      "summary": "Defines the Domain trait (D-008: the evaluator computes in any numeric domain, never a hardcoded float) and its v0.1 float backend FloatDomain with IEEE 754 semantics and TI-84-style divide-by-zero and postfix-percent behavior.",
+      "tags": [
+        "numeric-domain",
+        "abstraction",
+        "trait",
+        "float-backend"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Domain-generic design via an associated type Domain::Value: the evaluator only ever sees the abstract value, so a future exact/rational backend drops in without touching parser or evaluator."
+    },
+    {
+      "id": "file:oxicalc-core/src/error.rs",
+      "type": "file",
+      "name": "error.rs",
+      "filePath": "oxicalc-core/src/error.rs",
+      "summary": "Declares CalcError, the single enum covering every failure mode of tokenize → parse → eval (lexical, syntactic, identifier, divide-by-zero, unsupported constant, depth-limit), plus its Display and Error implementations.",
+      "tags": [
+        "error-handling",
+        "type-definition",
+        "enum"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-core/src/eval.rs",
+      "type": "file",
+      "name": "eval.rs",
+      "filePath": "oxicalc-core/src/eval.rs",
+      "summary": "Domain-generic evaluator that walks an Expr tree in any Domain, resolving identifiers as constants (pi, e) via the domain first and then through a vars hook (the app supplies ans), mapping division by zero to CalcError::DivideByZero.",
+      "tags": [
+        "evaluator",
+        "tree-walk",
+        "generic",
+        "interpreter",
+        "tested"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "file:oxicalc-core/src/parser.rs",
+      "type": "file",
+      "name": "parser.rs",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "summary": "Pratt parser turning tokens into an Expr tree with TI-84 precedence and associativity (+ - lowest left-assoc, * / left-assoc, ^ right-assoc, postfix % tightest, unary minus looser than ^), plus a recursion-depth guard (D-013) configured via Limits.",
+      "tags": [
+        "parser",
+        "pratt-parser",
+        "ast",
+        "precedence",
+        "tested"
+      ],
+      "complexity": "complex",
+      "languageNotes": "Precedence-climbing via infix() returning (BinOp, lbp, rbp) pairs: left-associative ops use rbp = lbp + 1, right-associative ^ uses rbp = lbp; postfix % is folded in the Pratt loop with PERCENT_LBP = 4."
+    },
+    {
+      "id": "file:oxicalc-core/src/tokenizer.rs",
+      "type": "file",
+      "name": "tokenizer.rs",
+      "filePath": "oxicalc-core/src/tokenizer.rs",
+      "summary": "Lexer converting input text into a positioned token stream: numeric literals are kept as source text (D-008, domain-generic), identifiers are lowercased at lex time, and malformed input yields byte-offset-positioned CalcError variants.",
+      "tags": [
+        "tokenizer",
+        "lexer",
+        "scanner",
+        "lexical-analysis",
+        "tested"
+      ],
+      "complexity": "complex"
+    },
+    {
+      "id": "class:oxicalc-core/src/domain.rs:Domain",
+      "type": "class",
+      "name": "Domain",
+      "filePath": "oxicalc-core/src/domain.rs",
+      "lineRange": [
+        9,
+        42
+      ],
+      "summary": "Trait defining a numeric domain the evaluator can compute in: associated Value type plus literal parsing, optional constants (pi, e), unary/binary arithmetic, division returning None on zero divisor, and TI-84 postfix-percent semantics.",
+      "tags": [
+        "trait",
+        "abstraction",
+        "numeric-domain"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-core/src/domain.rs:FloatDomain",
+      "type": "class",
+      "name": "FloatDomain",
+      "filePath": "oxicalc-core/src/domain.rs",
+      "lineRange": [
+        45,
+        45
+      ],
+      "summary": "The float backend of the Domain trait: f64 values with IEEE 754 semantics; any zero divisor (including -0.0) maps to None so the engine reports TI-84 ERR:DIVIDE BY 0 instead of yielding inf/NaN.",
+      "tags": [
+        "numeric-domain",
+        "float",
+        "impl"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-core/src/error.rs:CalcError",
+      "type": "class",
+      "name": "CalcError",
+      "filePath": "oxicalc-core/src/error.rs",
+      "lineRange": [
+        7,
+        28
+      ],
+      "summary": "Error enum with nine variants covering the whole pipeline: EmptyExpression, positioned InvalidCharacter/InvalidNumber/Unexpected/UnknownIdentifier, UnexpectedEnd, DivideByZero, UnsupportedConstant, and ExpressionTooDeep.",
+      "tags": [
+        "error-handling",
+        "type-definition",
+        "enum"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-core/src/parser.rs:BinOp",
+      "type": "class",
+      "name": "BinOp",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        13,
+        24
+      ],
+      "summary": "Binary operator enum (Add, Sub, Mul, Div, Pow) carried by Expr::Bin nodes in the expression tree.",
+      "tags": [
+        "type-definition",
+        "enum",
+        "ast"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-core/src/parser.rs:Expr",
+      "type": "class",
+      "name": "Expr",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        29,
+        47
+      ],
+      "summary": "Expression tree AST with Number (kept as source text so any numeric domain can interpret it, D-008), Ident (already lowercased), Neg, Percent, and Bin variants.",
+      "tags": [
+        "ast",
+        "type-definition",
+        "enum",
+        "expression-tree"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-core/src/parser.rs:Limits",
+      "type": "class",
+      "name": "Limits",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        81,
+        85
+      ],
+      "summary": "Parser limit configuration holding a single max_depth nesting cap (default DEFAULT_MAX_DEPTH = 256); expressions nesting deeper are rejected with CalcError::ExpressionTooDeep.",
+      "tags": [
+        "configuration",
+        "limits",
+        "type-definition"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-core/src/parser.rs:Parser",
+      "type": "class",
+      "name": "Parser",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        95,
+        102
+      ],
+      "summary": "Private Pratt-parser state machine over a positioned token slice: tracks cursor position and recursion depth against max_depth, with peek, depth-guarded parse_expr, the Pratt loop parse_expr_inner, and prefix handling in parse_prefix.",
+      "tags": [
+        "parser",
+        "state-machine",
+        "pratt-parser"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:oxicalc-core/src/tokenizer.rs:Token",
+      "type": "class",
+      "name": "Token",
+      "filePath": "oxicalc-core/src/tokenizer.rs",
+      "lineRange": [
+        11,
+        32
+      ],
+      "summary": "Lexical token enum: Number (kept as source text), lowercased Ident, and the + - * / ^ % ( ) operator/parenthesis variants; its describe() method renders source text for error messages.",
+      "tags": [
+        "tokenizer",
+        "type-definition",
+        "enum",
+        "lexer"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/error.rs:fmt",
+      "type": "function",
+      "name": "fmt",
+      "filePath": "oxicalc-core/src/error.rs",
+      "lineRange": [
+        31,
+        51
+      ],
+      "summary": "Display implementation for CalcError: renders each of the nine variants as a human-readable message, including byte positions for lexical and syntactic errors.",
+      "tags": [
+        "error-handling",
+        "formatting",
+        "display-impl"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/eval.rs:eval",
+      "type": "function",
+      "name": "eval",
+      "filePath": "oxicalc-core/src/eval.rs",
+      "lineRange": [
+        11,
+        16
+      ],
+      "summary": "Public evaluator entry point: evaluates an Expr in domain D, resolving identifiers through a vars closure; delegates to eval_dyn so the recursive closure type does not grow per level.",
+      "tags": [
+        "evaluator",
+        "entry-point",
+        "generic"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/eval.rs:eval_dyn",
+      "type": "function",
+      "name": "eval_dyn",
+      "filePath": "oxicalc-core/src/eval.rs",
+      "lineRange": [
+        20,
+        57
+      ],
+      "summary": "Recursive tree walk evaluating Number/Ident/Neg/Percent/Bin nodes in domain D: constants pi/e come from the domain, other names from the vars hook, and Bin::Div maps a None result to CalcError::DivideByZero.",
+      "tags": [
+        "evaluator",
+        "recursion",
+        "tree-walk"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-core/src/lib.rs:evaluate",
+      "type": "function",
+      "name": "evaluate",
+      "filePath": "oxicalc-core/src/lib.rs",
+      "lineRange": [
+        20,
+        22
+      ],
+      "summary": "Convenience API: evaluates input in the float domain with no variables available.",
+      "tags": [
+        "facade",
+        "convenience-api",
+        "entry-point"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/lib.rs:evaluate_with_vars",
+      "type": "function",
+      "name": "evaluate_with_vars",
+      "filePath": "oxicalc-core/src/lib.rs",
+      "lineRange": [
+        26,
+        31
+      ],
+      "summary": "Evaluates input in the float domain, resolving identifiers through a vars closure (the app supplies ans here), using default parser limits.",
+      "tags": [
+        "facade",
+        "convenience-api"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/lib.rs:evaluate_with_vars_and_limits",
+      "type": "function",
+      "name": "evaluate_with_vars_and_limits",
+      "filePath": "oxicalc-core/src/lib.rs",
+      "lineRange": [
+        35,
+        42
+      ],
+      "summary": "Full pipeline entry: parses input under the given Limits via parse_with_limits, then evaluates the tree in FloatDomain; the app wires its configured depth limit through here.",
+      "tags": [
+        "facade",
+        "pipeline",
+        "entry-point"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/parser.rs:infix",
+      "type": "function",
+      "name": "infix",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        56,
+        65
+      ],
+      "summary": "Maps infix operator tokens to (BinOp, left binding power, right binding power); left-associative ops use rbp = lbp + 1 while right-associative ^ uses rbp = lbp.",
+      "tags": [
+        "parser",
+        "precedence",
+        "helper"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/parser.rs:parse_expr",
+      "type": "function",
+      "name": "parse_expr",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        109,
+        120
+      ],
+      "summary": "Depth-guarded recursive descent (D-013): increments and decrements the recursion counter around parse_expr_inner, rejecting expressions that exceed max_depth with CalcError::ExpressionTooDeep.",
+      "tags": [
+        "parser",
+        "recursion",
+        "depth-guard"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/parser.rs:parse_expr_inner",
+      "type": "function",
+      "name": "parse_expr_inner",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        122,
+        153
+      ],
+      "summary": "Core Pratt loop: parses a prefix operand, then folds infix operators by binding power, wrapping the accumulated lhs in nested Percent nodes for chained postfix % (50%% nests, D-014).",
+      "tags": [
+        "parser",
+        "pratt-parser",
+        "precedence"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-core/src/parser.rs:parse_prefix",
+      "type": "function",
+      "name": "parse_prefix",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        155,
+        197
+      ],
+      "summary": "Prefix parser handling Number/Ident literals, unary minus (with UNARY_MINUS_OPERAND_MIN_BP so ^ binds inside, -2^2 = -4), parenthesised sub-expressions, and positioned Unexpected/UnexpectedEnd errors.",
+      "tags": [
+        "parser",
+        "pratt-parser",
+        "recursive-descent"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-core/src/parser.rs:parse",
+      "type": "function",
+      "name": "parse",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        201,
+        203
+      ],
+      "summary": "Parses input into an expression tree using the default Limits.",
+      "tags": [
+        "parser",
+        "entry-point",
+        "facade"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/parser.rs:parse_with_limits",
+      "type": "function",
+      "name": "parse_with_limits",
+      "filePath": "oxicalc-core/src/parser.rs",
+      "lineRange": [
+        206,
+        225
+      ],
+      "summary": "Tokenizes input with byte positions, runs the Pratt parser under the depth limit, and rejects empty input and trailing unconsumed tokens with positioned errors.",
+      "tags": [
+        "parser",
+        "pipeline",
+        "validation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/tokenizer.rs:describe",
+      "type": "function",
+      "name": "describe",
+      "filePath": "oxicalc-core/src/tokenizer.rs",
+      "lineRange": [
+        36,
+        48
+      ],
+      "summary": "Renders the source text a Token represents for error messages: literal text for Number/Ident, the operator or parenthesis symbol otherwise.",
+      "tags": [
+        "tokenizer",
+        "formatting",
+        "error-handling"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/tokenizer.rs:tokenize",
+      "type": "function",
+      "name": "tokenize",
+      "filePath": "oxicalc-core/src/tokenizer.rs",
+      "lineRange": [
+        52,
+        57
+      ],
+      "summary": "Splits input into a plain token stream, discarding the byte positions carried by tokenize_with_positions.",
+      "tags": [
+        "tokenizer",
+        "facade",
+        "convenience-api"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-core/src/tokenizer.rs:tokenize_with_positions",
+      "type": "function",
+      "name": "tokenize_with_positions",
+      "filePath": "oxicalc-core/src/tokenizer.rs",
+      "lineRange": [
+        61,
+        104
+      ],
+      "summary": "Main lexer loop: skips whitespace, scans numbers and lowercased identifiers, maps operator characters to Token variants, and reports InvalidCharacter/InvalidNumber with byte offsets.",
+      "tags": [
+        "tokenizer",
+        "lexer",
+        "scanner"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-core/src/tokenizer.rs:scan_number",
+      "type": "function",
+      "name": "scan_number",
+      "filePath": "oxicalc-core/src/tokenizer.rs",
+      "lineRange": [
+        108,
+        132
+      ],
+      "summary": "Scans a numeric literal from a start offset, validating the shape (digits required, at most one dot) and returning the token plus the byte index just past the literal.",
+      "tags": [
+        "tokenizer",
+        "lexical-analysis",
+        "validation"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-app/src/config.rs",
+      "type": "file",
+      "name": "config.rs",
+      "filePath": "oxicalc-app/src/config.rs",
+      "summary": "Persists application settings (mode, angle unit, input/depth limits) as a TOML file in the platform-specific config directory, using serde defaults so missing fields fall back gracefully; a large inline test module covers serialization round-trips and error paths.",
+      "tags": [
+        "configuration",
+        "persistence",
+        "serialization",
+        "toml"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Uses derive(serde) with #[serde(default)] and #[serde(rename_all = \"lowercase\")] for forward-compatible TOML; platform config-dir resolution branches on APPDATA/macOS/XDG env vars."
+    },
+    {
+      "id": "class:oxicalc-app/src/config.rs:Mode",
+      "type": "class",
+      "name": "Mode",
+      "filePath": "oxicalc-app/src/config.rs",
+      "lineRange": [
+        10,
+        13
+      ],
+      "summary": "Calculator mode enum; v0.1 ships Basic only, serialized to lowercase TOML with Basic as the default variant.",
+      "tags": [
+        "type-definition",
+        "configuration",
+        "serialization"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-app/src/config.rs:AngleUnit",
+      "type": "class",
+      "name": "AngleUnit",
+      "filePath": "oxicalc-app/src/config.rs",
+      "lineRange": [
+        18,
+        22
+      ],
+      "summary": "Angle unit for trigonometry (Deg/Rad); stored from v0.1 and surfaced in the status bar, but unused by the engine until v0.2.",
+      "tags": [
+        "type-definition",
+        "configuration",
+        "serialization"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-app/src/config.rs:Config",
+      "type": "class",
+      "name": "Config",
+      "filePath": "oxicalc-app/src/config.rs",
+      "lineRange": [
+        30,
+        38
+      ],
+      "summary": "Persisted application configuration struct holding mode, angle_unit, max_input_length and max_expression_depth, with a Default impl and serde defaults for backward-compatible TOML files.",
+      "tags": [
+        "data-model",
+        "configuration",
+        "serialization"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-app/src/config.rs:ConfigError",
+      "type": "class",
+      "name": "ConfigError",
+      "filePath": "oxicalc-app/src/config.rs",
+      "lineRange": [
+        53,
+        57
+      ],
+      "summary": "Error enum for config persistence covering I/O failures, TOML parse errors, and serialization errors, with a Display implementation.",
+      "tags": [
+        "error-handling",
+        "configuration",
+        "type-definition"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/config.rs:config_dir",
+      "type": "function",
+      "name": "config_dir",
+      "filePath": "oxicalc-app/src/config.rs",
+      "lineRange": [
+        74,
+        94
+      ],
+      "summary": "Resolves the platform-specific config directory: %APPDATA% on Windows, ~/Library/Application Support on macOS, and $XDG_CONFIG_HOME (or ~/.config) elsewhere.",
+      "tags": [
+        "utility",
+        "platform-specific",
+        "filesystem"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/config.rs:config_path",
+      "type": "function",
+      "name": "config_path",
+      "filePath": "oxicalc-app/src/config.rs",
+      "lineRange": [
+        97,
+        99
+      ],
+      "summary": "Builds the full path to the config.toml file inside the platform config directory, returning None when no home directory can be determined.",
+      "tags": [
+        "utility",
+        "filesystem",
+        "configuration"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/config.rs:load",
+      "type": "function",
+      "name": "load",
+      "filePath": "oxicalc-app/src/config.rs",
+      "lineRange": [
+        103,
+        109
+      ],
+      "summary": "Reads and parses the TOML config file, returning default config when the file does not exist and a ConfigError on I/O or parse failure.",
+      "tags": [
+        "persistence",
+        "deserialization",
+        "configuration"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/config.rs:save",
+      "type": "function",
+      "name": "save",
+      "filePath": "oxicalc-app/src/config.rs",
+      "lineRange": [
+        112,
+        118
+      ],
+      "summary": "Serializes the config to pretty-printed TOML and writes it to disk, creating missing parent directories first.",
+      "tags": [
+        "persistence",
+        "serialization",
+        "configuration"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-app/src/format.rs",
+      "type": "file",
+      "name": "format.rs",
+      "filePath": "oxicalc-app/src/format.rs",
+      "summary": "Renders computed values and core errors as TI-84-style display strings: fixed-point with 10 decimal places (decision D-011), scientific notation for extreme magnitudes, and ERR: messages for non-real results and CalcError variants.",
+      "tags": [
+        "utility",
+        "formatting",
+        "display",
+        "error-handling"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-app/src/format.rs:format_result",
+      "type": "function",
+      "name": "format_result",
+      "filePath": "oxicalc-app/src/format.rs",
+      "lineRange": [
+        18,
+        35
+      ],
+      "summary": "Formats an f64 for the result line and history: NaN becomes ERR: NONREAL ANS, infinity becomes ERR: OVERFLOW, zero prints as 0; otherwise fixed-point or scientific notation is chosen by magnitude and trailing zeros are trimmed.",
+      "tags": [
+        "formatting",
+        "utility",
+        "numeric"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/format.rs:err_message",
+      "type": "function",
+      "name": "err_message",
+      "filePath": "oxicalc-app/src/format.rs",
+      "lineRange": [
+        42,
+        55
+      ],
+      "summary": "Maps a CalcError variant to its TI-84-style message: DivideByZero to ERR: DIVIDE BY 0, unknown identifiers/constants to ERR: UNDEFINED, ExpressionTooDeep to ERR: EXPRESSION TOO DEEP (D-013), and all other malformed-input errors to ERR: SYNTAX.",
+      "tags": [
+        "error-handling",
+        "formatting",
+        "mapping"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/format.rs:trim_scientific",
+      "type": "function",
+      "name": "trim_scientific",
+      "filePath": "oxicalc-app/src/format.rs",
+      "lineRange": [
+        66,
+        75
+      ],
+      "summary": "Formats a value in scientific notation ({:.9e}) with trailing zeros and a dangling dot trimmed from the mantissa, keeping extreme magnitudes readable.",
+      "tags": [
+        "formatting",
+        "utility",
+        "numeric"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-app/src/history.rs",
+      "type": "file",
+      "name": "history.rs",
+      "filePath": "oxicalc-app/src/history.rs",
+      "summary": "Manages session history with TI-84-style ANS storage and readline-like Up/Down arrow recall of previously submitted expressions, including boundary no-ops and recall-cursor reset on new submissions.",
+      "tags": [
+        "state-management",
+        "history",
+        "data-model",
+        "navigation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "class:oxicalc-app/src/history.rs:Entry",
+      "type": "class",
+      "name": "Entry",
+      "filePath": "oxicalc-app/src/history.rs",
+      "lineRange": [
+        7,
+        10
+      ],
+      "summary": "One submitted expression and its formatted result string, the unit stored in the history scrollback.",
+      "tags": [
+        "data-model",
+        "type-definition",
+        "history"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "class:oxicalc-app/src/history.rs:History",
+      "type": "class",
+      "name": "History",
+      "filePath": "oxicalc-app/src/history.rs",
+      "lineRange": [
+        28,
+        32
+      ],
+      "summary": "Session history container holding submitted entries, the last ANS value, and the arrow-key recall cursor position; exposes push, ANS access, recall navigation, and history-text rendering.",
+      "tags": [
+        "data-model",
+        "state-management",
+        "history"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/history.rs:new",
+      "type": "function",
+      "name": "new",
+      "filePath": "oxicalc-app/src/history.rs",
+      "lineRange": [
+        35,
+        37
+      ],
+      "summary": "Creates an empty History by delegating to the Default impl.",
+      "tags": [
+        "constructor",
+        "history",
+        "factory"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/history.rs:push",
+      "type": "function",
+      "name": "push",
+      "filePath": "oxicalc-app/src/history.rs",
+      "lineRange": [
+        41,
+        48
+      ],
+      "summary": "Appends an entry with the expression's formatted result (via format::format_result), records the numeric result as ANS, and resets the recall cursor.",
+      "tags": [
+        "history",
+        "mutation",
+        "state-management"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/history.rs:ans",
+      "type": "function",
+      "name": "ans",
+      "filePath": "oxicalc-app/src/history.rs",
+      "lineRange": [
+        52,
+        54
+      ],
+      "summary": "Returns the most recent numeric result as Option<f64>, the TI-84 ANS variable that main.rs feeds back into evaluation.",
+      "tags": [
+        "accessor",
+        "history",
+        "state-management"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/history.rs:recall_prev",
+      "type": "function",
+      "name": "recall_prev",
+      "filePath": "oxicalc-app/src/history.rs",
+      "lineRange": [
+        58,
+        74
+      ],
+      "summary": "Moves the recall cursor toward older entries (Up arrow), returning the recalled expression or None at the oldest boundary or on empty history.",
+      "tags": [
+        "navigation",
+        "history",
+        "recall"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/history.rs:recall_next",
+      "type": "function",
+      "name": "recall_next",
+      "filePath": "oxicalc-app/src/history.rs",
+      "lineRange": [
+        79,
+        91
+      ],
+      "summary": "Moves the recall cursor toward newer entries (Down arrow); moving past the newest entry clears recall so Up restarts from the newest entry.",
+      "tags": [
+        "navigation",
+        "history",
+        "recall"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "function:oxicalc-app/src/history.rs:history_text",
+      "type": "function",
+      "name": "history_text",
+      "filePath": "oxicalc-app/src/history.rs",
+      "lineRange": [
+        96,
+        102
+      ],
+      "summary": "Renders all entries as 'expr\\n= result' lines joined together for the UI's history pane.",
+      "tags": [
+        "formatting",
+        "history",
+        "display"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-app/src/main.rs",
+      "type": "file",
+      "name": "main.rs",
+      "filePath": "oxicalc-app/src/main.rs",
+      "summary": "Application entry point: loads TOML config, builds the Slint AppWindow, and wires UI callbacks (submit, recall previous/next, clear input) to the oxicalc-core evaluator and a shared Rc<RefCell<History>> buffer.",
+      "tags": [
+        "entry-point",
+        "event-handler",
+        "ui-integration",
+        "slint"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Callbacks capture a weak Slint component handle (ui.as_weak()) to avoid reference cycles, and share History via Rc<RefCell> because Slint stores each callback as an independent closure."
+    },
+    {
+      "id": "function:oxicalc-app/src/main.rs:main",
+      "type": "function",
+      "name": "main",
+      "filePath": "oxicalc-app/src/main.rs",
+      "lineRange": [
+        10,
+        119
+      ],
+      "summary": "Bootstraps the app: loads config, creates the AppWindow, sets status text and input cap, registers on_submit/on_recall_previous/on_recall_next/on_clear_input callbacks that evaluate expressions through oxicalc-core and update the result, input, and history panes, then runs the Slint event loop.",
+      "tags": [
+        "entry-point",
+        "event-handler",
+        "bootstrap"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-app/src/main.rs:load_config",
+      "type": "function",
+      "name": "load_config",
+      "filePath": "oxicalc-app/src/main.rs",
+      "lineRange": [
+        123,
+        142
+      ],
+      "summary": "Loads the persisted config from the platform config path, falling back to defaults when the file is missing or unreadable, and writes the default file on first run.",
+      "tags": [
+        "configuration",
+        "bootstrap",
+        "persistence"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "pipeline:.github/workflows/ci.yml",
+      "type": "pipeline",
+      "name": "ci.yml",
+      "filePath": ".github/workflows/ci.yml",
+      "summary": "GitHub Actions workflow enforcing the repository's quality gates — cargo fmt --check, clippy with -D warnings, and cargo test --all — on every push and pull request targeting the develop and main branches.",
+      "tags": [
+        "ci-cd",
+        "infrastructure",
+        "quality-gates",
+        "rust"
+      ],
+      "complexity": "simple",
+      "languageNotes": "Single-job workflow using Swatinem/rust-cache for dependency caching; installs libfontconfig-dev because Slint UI builds require it on Linux runners."
+    },
+    {
+      "id": "step:.github/workflows/ci.yml:check",
+      "type": "step",
+      "name": "check",
+      "filePath": ".github/workflows/ci.yml",
+      "summary": "The sole CI job: checks out the code on ubuntu-latest, installs libfontconfig-dev for Slint, sets up the stable Rust toolchain with rustfmt and clippy components, enables cargo caching, then runs the format, clippy, and test quality gates.",
+      "tags": [
+        "ci-cd",
+        "quality-gates",
+        "rust"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "step:.github/workflows/ci.yml:format",
+      "type": "step",
+      "name": "format",
+      "filePath": ".github/workflows/ci.yml",
+      "summary": "Runs cargo fmt --all --check to enforce rustfmt formatting across the workspace, failing the build on any unformatted code.",
+      "tags": [
+        "ci-cd",
+        "formatting",
+        "quality-gates"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "step:.github/workflows/ci.yml:clippy",
+      "type": "step",
+      "name": "clippy",
+      "filePath": ".github/workflows/ci.yml",
+      "summary": "Runs cargo clippy --all-targets -- -D warnings, treating every Clippy lint and warning as an error across all workspace targets.",
+      "tags": [
+        "ci-cd",
+        "linting",
+        "quality-gates"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "step:.github/workflows/ci.yml:test",
+      "type": "step",
+      "name": "test",
+      "filePath": ".github/workflows/ci.yml",
+      "summary": "Runs cargo test --all, executing the full workspace test suite including the golden-file math tests in oxicalc-core/tests/golden.rs.",
+      "tags": [
+        "ci-cd",
+        "testing",
+        "quality-gates"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:AGENTS.md",
+      "type": "document",
+      "name": "AGENTS.md",
+      "filePath": "AGENTS.md",
+      "summary": "Repository conventions for coding agents and contributors: quality gates (fmt/clippy/test), branch model, commit style, session protocol, UI design principles, scope discipline, and documentation rules.",
+      "tags": [
+        "documentation",
+        "conventions",
+        "contributing",
+        "development",
+        "process"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "config:Cargo.toml",
+      "type": "config",
+      "name": "Cargo.toml",
+      "filePath": "Cargo.toml",
+      "summary": "Root Cargo workspace manifest defining members (oxicalc-core, oxicalc-app), shared package metadata (version 0.1.0, edition 2024, rust-version 1.95, GPL-3.0-or-later), and shared dependencies (slint, slint-build, serde, toml).",
+      "tags": [
+        "configuration",
+        "build-system",
+        "cargo",
+        "workspace",
+        "rust"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:README.md",
+      "type": "document",
+      "name": "README.md",
+      "filePath": "README.md",
+      "summary": "Project overview for OxiCalc, a native keyboard-driven TI-84-inspired desktop calculator written in Rust with Slint. Covers build/run/test commands and links to supplementary documentation.",
+      "tags": [
+        "documentation",
+        "entry-point",
+        "overview",
+        "build-instructions"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:ROADMAP.md",
+      "type": "document",
+      "name": "ROADMAP.md",
+      "filePath": "ROADMAP.md",
+      "summary": "Milestone roadmap planning OxiCalc from v0.1 (core engine + Basic mode) through v0.8 (exact arithmetic + algebraic solving), with milestone rules, quality gates, per-version scope, and explicit out-of-scope lists.",
+      "tags": [
+        "documentation",
+        "planning",
+        "roadmap",
+        "milestones",
+        "project-management"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "document:docs/DECISIONS.md",
+      "type": "document",
+      "name": "DECISIONS.md",
+      "filePath": "docs/DECISIONS.md",
+      "summary": "Decision registry with 14 accepted architectural decisions (D-001..D-014) covering licensing (GPL-3.0-or-later, Slint royalty-free), the Rust + Slint stack, branch model, the hand-rolled Pratt parser and Domain-generic evaluator in oxicalc-core, TI-84 expression semantics, display format deviations, and config persistence/error handling in oxicalc-app.",
+      "tags": [
+        "documentation",
+        "decision-registry",
+        "architecture",
+        "governance"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Each entry carries an ID, date, status, and rationale; later decisions formally amend earlier ones (D-012 amends D-009), making this a versioned decision log rather than a flat list."
+    },
+    {
+      "id": "document:docs/DEPENDENCIES.md",
+      "type": "document",
+      "name": "DEPENDENCIES.md",
+      "filePath": "docs/DEPENDENCIES.md",
+      "summary": "Dependency policy and v0.1 inventory: five rules (std first, few justified dependencies, oxicalc-core purity, license review, single UI stack) plus a table listing slint, slint-build, serde, and toml as oxicalc-app-only dependencies, with oxicalc-core dependency-free by design.",
+      "tags": [
+        "documentation",
+        "dependency-management",
+        "policy",
+        "inventory"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/RUNBOOK.md",
+      "type": "document",
+      "name": "RUNBOOK.md",
+      "filePath": "docs/RUNBOOK.md",
+      "summary": "Operations runbook covering prerequisites (rustup with Slint MSRV, fontconfig, Wayland/X11 libraries), daily build/run/test/format/lint commands, CI behavior on develop/main, milestone release tagging, and Linux troubleshooting for window and Slint version issues.",
+      "tags": [
+        "documentation",
+        "runbook",
+        "operations",
+        "build-system"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/journal/001-kickoff-scaffold.md",
+      "type": "document",
+      "name": "001-kickoff-scaffold.md",
+      "filePath": "docs/journal/001-kickoff-scaffold.md",
+      "summary": "Session 01 journal recording the kickoff: toolchain and repo verification, cargo workspace scaffold (dependency-free oxicalc-core, Slint oxicalc-app), decisions D-001..D-008, ROADMAP.md/AGENTS.md setup, green CI, and the plan for the v0.1 core engine.",
+      "tags": [
+        "documentation",
+        "journal",
+        "session-handoff",
+        "scaffold"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "document:docs/journal/002-v0.1.md",
+      "type": "document",
+      "name": "002-v0.1.md",
+      "filePath": "docs/journal/002-v0.1.md",
+      "summary": "Session 02 journal for milestone v0.1: tokenizer, Pratt parser, domain-generic evaluator, golden tests, TOML config persistence, and the keyboard-driven Basic-mode UI, plus handoff notes on Domain genericity (D-008), input limits (D-013), and Slint pitfalls for session 03.",
+      "tags": [
+        "documentation",
+        "journal",
+        "session-handoff",
+        "milestone"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "config:oxicalc-app/Cargo.toml",
+      "type": "config",
+      "name": "Cargo.toml",
+      "filePath": "oxicalc-app/Cargo.toml",
+      "summary": "Crate manifest for the OxiCalc UI app: inherits workspace metadata and depends on slint, serde, toml, and the path-local oxicalc-core engine, with slint-build as a build dependency for compiling the Slint UI.",
+      "tags": [
+        "configuration",
+        "cargo",
+        "build-system",
+        "dependency-manifest"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-app/build.rs",
+      "type": "file",
+      "name": "build.rs",
+      "filePath": "oxicalc-app/build.rs",
+      "summary": "Three-line build script that invokes slint-build to compile ui/app.slint into Rust code at build time.",
+      "tags": [
+        "build-system",
+        "slint",
+        "codegen"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-app/ui/app.slint",
+      "type": "file",
+      "name": "app.slint",
+      "filePath": "oxicalc-app/ui/app.slint",
+      "summary": "Slint definition of the Basic-mode screen: status line, auto-scrolling history scrollback, large right-aligned result display, and a monospace input field. The surface is driven from Rust via five properties and four callbacks, with a capture-key-pressed handler intercepting Enter/arrows/Escape and enforcing the input-length cap.",
+      "tags": [
+        "component",
+        "ui",
+        "slint",
+        "event-handler",
+        "keyboard"
+      ],
+      "complexity": "moderate",
+      "languageNotes": "Declarative Slint UI: in-out properties with two-way bindings (<=>), callbacks invoked from Rust, and key interception via capture-key-pressed — no imperative UI code."
+    },
+    {
+      "id": "class:oxicalc-app/ui/app.slint:AppWindow",
+      "type": "class",
+      "name": "AppWindow",
+      "filePath": "oxicalc-app/ui/app.slint",
+      "lineRange": [
+        7,
+        148
+      ],
+      "summary": "Exported Slint component (inherits Window) that is the entire Basic-mode screen: five properties bridge Rust state (two-way input-text plus result-text, history-text, status-text, max-input-length), four callbacks (submit, recall-previous, recall-next, clear-input) are raised by the capture-key-pressed handler for Enter/Up/Down/Escape, and a changed-history-text handler auto-scrolls the scrollback.",
+      "tags": [
+        "component",
+        "ui",
+        "slint",
+        "event-handler"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "config:oxicalc-core/Cargo.toml",
+      "type": "config",
+      "name": "Cargo.toml",
+      "filePath": "oxicalc-core/Cargo.toml",
+      "summary": "Crate manifest for the OxiCalc expression engine: inherits workspace metadata and declares no dependencies by design (D-007/D-008), keeping the core free of UI and platform concerns.",
+      "tags": [
+        "configuration",
+        "cargo",
+        "build-system",
+        "dependency-manifest"
+      ],
+      "complexity": "simple"
+    },
+    {
+      "id": "file:oxicalc-core/tests/golden.rs",
+      "type": "file",
+      "name": "golden.rs",
+      "filePath": "oxicalc-core/tests/golden.rs",
+      "summary": "Golden-file math test suite implementing the repo's math-correctness guardrail: 28 cited expressions (TI-84 behavior, Wolfram Alpha, IEEE 754, published tables) verified under four comparison policies (bitwise Exact, 1e-9 tolerance Value, NaN, exact CalcError), plus an ANS recall test through the evaluate_with_vars hook.",
+      "tags": [
+        "test",
+        "math",
+        "golden-file",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-core/tests/golden.rs:golden_table",
+      "type": "function",
+      "name": "golden_table",
+      "filePath": "oxicalc-core/tests/golden.rs",
+      "lineRange": [
+        25,
+        154
+      ],
+      "summary": "Builds the golden table of (expression, expected outcome, cited source) triples covering operator precedence and associativity, TI-84 percent semantics, constants, NaN results, and exact CalcError contracts.",
+      "tags": [
+        "test",
+        "golden-file",
+        "data-table",
+        "math"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-core/tests/golden.rs:golden_values",
+      "type": "function",
+      "name": "golden_values",
+      "filePath": "oxicalc-core/tests/golden.rs",
+      "lineRange": [
+        157,
+        190
+      ],
+      "summary": "Main #[test] that runs every golden-table entry through evaluate() and asserts under its comparison policy: bitwise equality (Exact), 1e-9 absolute tolerance (Value), NaN (NaN), or exact CalcError match (Err), with the cited source in every failure message.",
+      "tags": [
+        "test",
+        "golden-file",
+        "math",
+        "validation"
+      ],
+      "complexity": "moderate"
+    },
+    {
+      "id": "function:oxicalc-core/tests/golden.rs:ans_recall_via_variable_hook",
+      "type": "function",
+      "name": "ans_recall_via_variable_hook",
+      "filePath": "oxicalc-core/tests/golden.rs",
+      "lineRange": [
+        193,
+        204
+      ],
+      "summary": "Verifies TI-84-style ANS memory: evaluate_with_vars supplies ans = 41.0 through the variable-lookup hook, and the expression 'ans+1' must evaluate to 42.0.",
+      "tags": [
+        "test",
+        "ans-memory",
+        "variable-hook"
+      ],
+      "complexity": "simple"
+    }
+  ],
+  "edges": [
+    {
+      "source": "file:oxicalc-core/src/eval.rs",
+      "target": "file:oxicalc-core/src/domain.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/eval.rs",
+      "target": "file:oxicalc-core/src/error.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/eval.rs",
+      "target": "file:oxicalc-core/src/parser.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "file:oxicalc-core/src/domain.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "file:oxicalc-core/src/error.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "file:oxicalc-core/src/eval.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "file:oxicalc-core/src/parser.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "file:oxicalc-core/src/tokenizer.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "file:oxicalc-core/src/error.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "file:oxicalc-core/src/tokenizer.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "file:oxicalc-core/src/error.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-core/src/domain.rs",
+      "target": "class:oxicalc-core/src/domain.rs:Domain",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/domain.rs",
+      "target": "class:oxicalc-core/src/domain.rs:FloatDomain",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/error.rs",
+      "target": "class:oxicalc-core/src/error.rs:CalcError",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/error.rs",
+      "target": "function:oxicalc-core/src/error.rs:fmt",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/eval.rs",
+      "target": "function:oxicalc-core/src/eval.rs:eval",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/eval.rs",
+      "target": "function:oxicalc-core/src/eval.rs:eval_dyn",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "function:oxicalc-core/src/lib.rs:evaluate",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "function:oxicalc-core/src/lib.rs:evaluate_with_vars",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "function:oxicalc-core/src/lib.rs:evaluate_with_vars_and_limits",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "class:oxicalc-core/src/parser.rs:BinOp",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "class:oxicalc-core/src/parser.rs:Expr",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "class:oxicalc-core/src/parser.rs:Limits",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "class:oxicalc-core/src/parser.rs:Parser",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "function:oxicalc-core/src/parser.rs:infix",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "function:oxicalc-core/src/parser.rs:parse_expr",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "function:oxicalc-core/src/parser.rs:parse_expr_inner",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "function:oxicalc-core/src/parser.rs:parse_prefix",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "function:oxicalc-core/src/parser.rs:parse",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "function:oxicalc-core/src/parser.rs:parse_with_limits",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "class:oxicalc-core/src/tokenizer.rs:Token",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "function:oxicalc-core/src/tokenizer.rs:describe",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "function:oxicalc-core/src/tokenizer.rs:tokenize",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "function:oxicalc-core/src/tokenizer.rs:tokenize_with_positions",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "function:oxicalc-core/src/tokenizer.rs:scan_number",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/domain.rs",
+      "target": "class:oxicalc-core/src/domain.rs:Domain",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/domain.rs",
+      "target": "class:oxicalc-core/src/domain.rs:FloatDomain",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/error.rs",
+      "target": "class:oxicalc-core/src/error.rs:CalcError",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/eval.rs",
+      "target": "function:oxicalc-core/src/eval.rs:eval",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "function:oxicalc-core/src/lib.rs:evaluate",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "function:oxicalc-core/src/lib.rs:evaluate_with_vars",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/lib.rs",
+      "target": "function:oxicalc-core/src/lib.rs:evaluate_with_vars_and_limits",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "class:oxicalc-core/src/parser.rs:BinOp",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "class:oxicalc-core/src/parser.rs:Expr",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "class:oxicalc-core/src/parser.rs:Limits",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "function:oxicalc-core/src/parser.rs:parse",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "function:oxicalc-core/src/parser.rs:parse_with_limits",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "class:oxicalc-core/src/tokenizer.rs:Token",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "function:oxicalc-core/src/tokenizer.rs:describe",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "function:oxicalc-core/src/tokenizer.rs:tokenize",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "function:oxicalc-core/src/tokenizer.rs:tokenize_with_positions",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-core/src/lib.rs:evaluate_with_vars_and_limits",
+      "target": "function:oxicalc-core/src/parser.rs:parse_with_limits",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-core/src/lib.rs:evaluate_with_vars_and_limits",
+      "target": "function:oxicalc-core/src/eval.rs:eval",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-core/src/parser.rs:parse_with_limits",
+      "target": "function:oxicalc-core/src/tokenizer.rs:tokenize_with_positions",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "class:oxicalc-app/src/config.rs:Mode",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "class:oxicalc-app/src/config.rs:AngleUnit",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "class:oxicalc-app/src/config.rs:Config",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "class:oxicalc-app/src/config.rs:ConfigError",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "function:oxicalc-app/src/config.rs:config_dir",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "function:oxicalc-app/src/config.rs:config_path",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "function:oxicalc-app/src/config.rs:load",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "function:oxicalc-app/src/config.rs:save",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/format.rs",
+      "target": "function:oxicalc-app/src/format.rs:format_result",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/format.rs",
+      "target": "function:oxicalc-app/src/format.rs:err_message",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/format.rs",
+      "target": "function:oxicalc-app/src/format.rs:trim_scientific",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "class:oxicalc-app/src/history.rs:Entry",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "class:oxicalc-app/src/history.rs:History",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:new",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:push",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:ans",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:recall_prev",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:recall_next",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:history_text",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/main.rs",
+      "target": "function:oxicalc-app/src/main.rs:main",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/main.rs",
+      "target": "function:oxicalc-app/src/main.rs:load_config",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "class:oxicalc-app/src/config.rs:Mode",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "class:oxicalc-app/src/config.rs:AngleUnit",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "class:oxicalc-app/src/config.rs:Config",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "class:oxicalc-app/src/config.rs:ConfigError",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "function:oxicalc-app/src/config.rs:config_dir",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "function:oxicalc-app/src/config.rs:config_path",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "function:oxicalc-app/src/config.rs:load",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/config.rs",
+      "target": "function:oxicalc-app/src/config.rs:save",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/format.rs",
+      "target": "function:oxicalc-app/src/format.rs:format_result",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/format.rs",
+      "target": "function:oxicalc-app/src/format.rs:err_message",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "class:oxicalc-app/src/history.rs:Entry",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "class:oxicalc-app/src/history.rs:History",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:new",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:push",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:ans",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:recall_prev",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:recall_next",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "function:oxicalc-app/src/history.rs:history_text",
+      "type": "exports",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "file:oxicalc-app/src/history.rs",
+      "target": "file:oxicalc-app/src/format.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-app/src/main.rs",
+      "target": "file:oxicalc-app/src/config.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-app/src/main.rs",
+      "target": "file:oxicalc-app/src/format.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "file:oxicalc-app/src/main.rs",
+      "target": "file:oxicalc-app/src/history.rs",
+      "type": "imports",
+      "direction": "forward",
+      "weight": 0.7
+    },
+    {
+      "source": "function:oxicalc-app/src/history.rs:push",
+      "target": "function:oxicalc-app/src/format.rs:format_result",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:main",
+      "target": "function:oxicalc-app/src/format.rs:format_result",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:main",
+      "target": "function:oxicalc-app/src/format.rs:err_message",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:main",
+      "target": "function:oxicalc-app/src/history.rs:new",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:main",
+      "target": "function:oxicalc-app/src/history.rs:ans",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:main",
+      "target": "function:oxicalc-app/src/history.rs:push",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:main",
+      "target": "function:oxicalc-app/src/history.rs:history_text",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:main",
+      "target": "function:oxicalc-app/src/history.rs:recall_prev",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:main",
+      "target": "function:oxicalc-app/src/history.rs:recall_next",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:load_config",
+      "target": "function:oxicalc-app/src/config.rs:config_path",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:load_config",
+      "target": "function:oxicalc-app/src/config.rs:load",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "function:oxicalc-app/src/main.rs:load_config",
+      "target": "function:oxicalc-app/src/config.rs:save",
+      "type": "calls",
+      "direction": "forward",
+      "weight": 0.8
+    },
+    {
+      "source": "pipeline:.github/workflows/ci.yml",
+      "target": "step:.github/workflows/ci.yml:check",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "step:.github/workflows/ci.yml:check",
+      "target": "step:.github/workflows/ci.yml:format",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "step:.github/workflows/ci.yml:check",
+      "target": "step:.github/workflows/ci.yml:clippy",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "step:.github/workflows/ci.yml:check",
+      "target": "step:.github/workflows/ci.yml:test",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "pipeline:.github/workflows/ci.yml",
+      "target": "file:oxicalc-core/tests/golden.rs",
+      "type": "triggers",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "pipeline:.github/workflows/ci.yml",
+      "target": "config:Cargo.toml",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "pipeline:.github/workflows/ci.yml",
+      "target": "config:oxicalc-core/Cargo.toml",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "pipeline:.github/workflows/ci.yml",
+      "target": "config:oxicalc-app/Cargo.toml",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:Cargo.toml",
+      "target": "config:oxicalc-core/Cargo.toml",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:Cargo.toml",
+      "target": "config:oxicalc-app/Cargo.toml",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:README.md",
+      "target": "file:oxicalc-app/src/main.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "file:oxicalc-core/src/lib.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:AGENTS.md",
+      "target": "file:oxicalc-core/src/lib.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:ROADMAP.md",
+      "target": "file:oxicalc-core/src/lib.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:ROADMAP.md",
+      "target": "file:oxicalc-app/src/main.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "document:ROADMAP.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:README.md",
+      "target": "document:AGENTS.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:AGENTS.md",
+      "target": "document:ROADMAP.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/DECISIONS.md",
+      "target": "file:oxicalc-core/src/lib.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/DECISIONS.md",
+      "target": "file:oxicalc-app/src/config.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/DECISIONS.md",
+      "target": "file:oxicalc-core/src/parser.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/DEPENDENCIES.md",
+      "target": "config:oxicalc-core/Cargo.toml",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/DEPENDENCIES.md",
+      "target": "config:oxicalc-app/Cargo.toml",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/DEPENDENCIES.md",
+      "target": "document:docs/DECISIONS.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/DECISIONS.md",
+      "target": "document:docs/DEPENDENCIES.md",
+      "type": "related",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/RUNBOOK.md",
+      "target": "config:Cargo.toml",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/RUNBOOK.md",
+      "target": "pipeline:.github/workflows/ci.yml",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:oxicalc-core/tests/golden.rs",
+      "target": "function:oxicalc-core/tests/golden.rs:golden_table",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/tests/golden.rs",
+      "target": "function:oxicalc-core/tests/golden.rs:golden_values",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/tests/golden.rs",
+      "target": "function:oxicalc-core/tests/golden.rs:ans_recall_via_variable_hook",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-app/ui/app.slint",
+      "target": "class:oxicalc-app/ui/app.slint:AppWindow",
+      "type": "contains",
+      "direction": "forward",
+      "weight": 1
+    },
+    {
+      "source": "file:oxicalc-core/src/parser.rs",
+      "target": "file:oxicalc-core/tests/golden.rs",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:oxicalc-core/src/eval.rs",
+      "target": "file:oxicalc-core/tests/golden.rs",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "file:oxicalc-core/src/tokenizer.rs",
+      "target": "file:oxicalc-core/tests/golden.rs",
+      "type": "tested_by",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "config:oxicalc-app/Cargo.toml",
+      "target": "file:oxicalc-app/src/main.rs",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "config:oxicalc-core/Cargo.toml",
+      "target": "file:oxicalc-core/src/lib.rs",
+      "type": "configures",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:oxicalc-app/build.rs",
+      "target": "file:oxicalc-app/ui/app.slint",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "file:oxicalc-app/src/main.rs",
+      "target": "file:oxicalc-app/ui/app.slint",
+      "type": "depends_on",
+      "direction": "forward",
+      "weight": 0.6
+    },
+    {
+      "source": "document:docs/journal/001-kickoff-scaffold.md",
+      "target": "document:ROADMAP.md",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/journal/001-kickoff-scaffold.md",
+      "target": "document:AGENTS.md",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/journal/001-kickoff-scaffold.md",
+      "target": "document:docs/DECISIONS.md",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    },
+    {
+      "source": "document:docs/journal/002-v0.1.md",
+      "target": "file:oxicalc-core/tests/golden.rs",
+      "type": "documents",
+      "direction": "forward",
+      "weight": 0.5
+    }
+  ],
+  "layers": [
+    {
+      "id": "layer:ui",
+      "name": "UI Shell",
+      "description": "The Slint desktop shell of oxicalc-app: main.rs loads TOML config and wires keyboard/UI callbacks to the oxicalc-core evaluator, ui/app.slint defines the Basic-mode screen with its five properties and four callbacks, and build.rs compiles the Slint definition at build time.",
+      "nodeIds": [
+        "file:oxicalc-app/src/main.rs",
+        "file:oxicalc-app/ui/app.slint",
+        "file:oxicalc-app/build.rs"
+      ]
+    },
+    {
+      "id": "layer:app-support",
+      "name": "Application Support",
+      "description": "Support modules backing the app shell: TOML settings persistence with serde defaults (config.rs), TI-84-style fixed-point/scientific and ERR: result rendering (format.rs), and ANS history scrollback with arrow-key recall (history.rs).",
+      "nodeIds": [
+        "file:oxicalc-app/src/config.rs",
+        "file:oxicalc-app/src/format.rs",
+        "file:oxicalc-app/src/history.rs"
+      ]
+    },
+    {
+      "id": "layer:core-engine",
+      "name": "Core Engine",
+      "description": "The dependency-free oxicalc-core expression engine: tokenizer, Pratt parser with TI-84 precedence and depth limits, domain-generic evaluator over the Domain trait abstraction, the CalcError enum, and the lib.rs facade exposing evaluate/evaluate_with_vars APIs.",
+      "nodeIds": [
+        "file:oxicalc-core/src/lib.rs",
+        "file:oxicalc-core/src/tokenizer.rs",
+        "file:oxicalc-core/src/parser.rs",
+        "file:oxicalc-core/src/eval.rs",
+        "file:oxicalc-core/src/domain.rs",
+        "file:oxicalc-core/src/error.rs"
+      ]
+    },
+    {
+      "id": "layer:test",
+      "name": "Golden-File Tests",
+      "description": "The math-correctness guardrail suite: 28 cited expressions (TI-84 behavior, Wolfram, IEEE 754, published tables) verified under bitwise and tolerance comparison policies, plus ANS recall through the evaluate_with_vars hook, triggered by CI on every push.",
+      "nodeIds": [
+        "file:oxicalc-core/tests/golden.rs"
+      ]
+    },
+    {
+      "id": "layer:build-ci",
+      "name": "Build & CI",
+      "description": "Cargo workspace manifests defining members, shared metadata, and per-crate dependencies (including oxicalc-core's zero-dependency policy), plus the GitHub Actions workflow enforcing the fmt/clippy/test quality gates on develop and main.",
+      "nodeIds": [
+        "config:Cargo.toml",
+        "config:oxicalc-core/Cargo.toml",
+        "config:oxicalc-app/Cargo.toml",
+        "pipeline:.github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "layer:documentation",
+      "name": "Documentation",
+      "description": "Project documentation: README overview and build instructions, the v0.1-v0.8 milestone ROADMAP, AGENTS.md contributor conventions, the D-001..D-014 decision registry, dependency policy, operations runbook, and per-session handoff journals.",
+      "nodeIds": [
+        "document:README.md",
+        "document:ROADMAP.md",
+        "document:AGENTS.md",
+        "document:docs/DECISIONS.md",
+        "document:docs/DEPENDENCIES.md",
+        "document:docs/RUNBOOK.md",
+        "document:docs/journal/001-kickoff-scaffold.md",
+        "document:docs/journal/002-v0.1.md"
+      ]
+    }
+  ],
+  "tour": [
+    {
+      "order": 1,
+      "title": "Project Overview",
+      "description": "OxiCalc is a native, keyboard-driven desktop calculator inspired by the TI-84 series, written in Rust with the Slint UI framework. The README gives the build/run/test commands and links the supplementary docs, while ROADMAP.md lays out the plan from v0.1 (core engine + Basic mode — the current milestone) through v0.8 (exact arithmetic + algebraic solving), with explicit scope and out-of-scope lists per version. Together they frame the two-crate architecture this tour follows: a dependency-free expression engine and a Slint app shell.",
+      "nodeIds": [
+        "document:README.md",
+        "document:ROADMAP.md"
+      ]
+    },
+    {
+      "order": 2,
+      "title": "Workspace and Dependency Policy",
+      "description": "The root Cargo.toml defines a two-member workspace — oxicalc-core (the engine) and oxicalc-app (the UI) — with shared metadata (version 0.1.0, edition 2024, rust-version 1.95, GPL-3.0-or-later). The per-crate manifests make the key architectural boundary visible: oxicalc-core declares zero dependencies by design (decisions D-007/D-008), while oxicalc-app alone pulls in slint, serde, and toml. DEPENDENCIES.md codifies this as policy: std first, few justified dependencies, core purity, license review, and a single UI stack.",
+      "nodeIds": [
+        "config:Cargo.toml",
+        "config:oxicalc-core/Cargo.toml",
+        "config:oxicalc-app/Cargo.toml",
+        "document:docs/DEPENDENCIES.md"
+      ],
+      "languageLesson": "Cargo workspaces let multiple crates share one lockfile, target directory, and inherited package metadata via workspace inheritance. Declaring dependencies per crate rather than globally lets the manifests themselves enforce architectural rules — here, keeping the engine crate dependency-free."
+    },
+    {
+      "order": 3,
+      "title": "Tokenizer and Error Contract",
+      "description": "The core engine's pipeline starts in tokenizer.rs, a lexer that turns input text into a positioned token stream: numeric literals are kept as source text rather than parsed to floats (keeping the lexer domain-generic, D-008), identifiers are lowercased at lex time, and malformed input yields errors carrying byte offsets. Its companion error.rs declares CalcError, the single enum covering every failure mode across tokenize → parse → eval — lexical, syntactic, identifier, divide-by-zero, unsupported constant, and depth-limit — with Display and Error implementations. This one-enum contract is what lets every later stage report failures uniformly.",
+      "nodeIds": [
+        "file:oxicalc-core/src/tokenizer.rs",
+        "file:oxicalc-core/src/error.rs"
+      ],
+      "languageLesson": "Rust codebases commonly model failures as a single enum of variants rather than string messages: each CalcError variant is a distinct, matchable case, and implementing Display plus std::error::Error makes it both human-readable and composable with the ? operator."
+    },
+    {
+      "order": 4,
+      "title": "Pratt Parser and TI-84 Precedence",
+      "description": "parser.rs consumes the token stream from Step 3 and builds an Expr tree using a hand-rolled Pratt (top-down operator precedence) parser that encodes TI-84 semantics precisely: + and - are lowest and left-associative, * and / are left-associative, ^ is right-associative, postfix % binds tightest, and unary minus sits looser than ^. It also carries a recursion-depth guard (D-013) configured through Limits, so pathological input fails with a CalcError instead of blowing the stack.",
+      "nodeIds": [
+        "file:oxicalc-core/src/parser.rs"
+      ],
+      "languageLesson": "Pratt parsing assigns each operator a binding power (and optionally a right-binding power) instead of enumerating grammar rules; associativity and precedence — including unusual cases like right-associative ^ and postfix % — fall out of those numbers, making the precedence table easy to audit against a reference device."
+    },
+    {
+      "order": 5,
+      "title": "Domain Trait and Evaluator",
+      "description": "eval.rs walks the Expr tree from Step 4, but it is generic over a Domain trait (domain.rs) rather than hardcoded to f64 — decision D-008. The trait abstracts the numeric domain so an exact-arithmetic backend can drop in later (a ROADMAP v0.8 goal); today's backend, FloatDomain, implements IEEE 754 semantics with TI-84-style divide-by-zero and postfix-percent behavior. Identifier resolution tries domain constants (pi, e) first and then a vars hook — the mechanism the app later uses to supply ANS.",
+      "nodeIds": [
+        "file:oxicalc-core/src/eval.rs",
+        "file:oxicalc-core/src/domain.rs"
+      ],
+      "languageLesson": "Rust generics over traits (here, eval generic over Domain) are monomorphized at compile time: one evaluator body compiles into specialized code per domain with zero dynamic dispatch. That is how a codebase keeps a single implementation while leaving room for a second numeric backend."
+    },
+    {
+      "order": 6,
+      "title": "Engine Public API",
+      "description": "lib.rs is the crate root and the engine's facade — one of the graph's two highest-fan-in nodes, alongside the test suite. It declares the five internal modules from Steps 3–5, re-exports their public surface, and wraps the tokenize → parse → eval pipeline in three convenience functions: evaluate, evaluate_with_vars (adding the vars hook for ANS), and evaluate_with_vars_and_limits (adding input/depth limits). Everything oxicalc-app does with the engine goes through this small API.",
+      "nodeIds": [
+        "file:oxicalc-core/src/lib.rs"
+      ],
+      "languageLesson": "A lib.rs that declares modules with pub mod and re-exports them with pub use creates a deliberate public API surface: internals stay private, and consumers depend on a stable facade rather than on module paths."
+    },
+    {
+      "order": 7,
+      "title": "Golden-File Math Tests",
+      "description": "golden.rs implements the repo's math-correctness guardrail: 28 expressions whose expected outputs are cited against TI-84 behavior, Wolfram Alpha, IEEE 754, or published tables. Each case is verified under one of four comparison policies — bitwise Exact, Value with 1e-9 tolerance, NaN, or exact CalcError — because floating-point results cannot always be compared naively. A final test exercises ANS recall through the evaluate_with_vars hook from Step 6, and the tokenizer, parser, and evaluator all carry tested_by edges to this suite.",
+      "nodeIds": [
+        "file:oxicalc-core/tests/golden.rs"
+      ],
+      "languageLesson": "Testing floating-point math requires explicit comparison policies: bitwise equality for exactly representable results, tolerance-based comparison where rounding is expected, and dedicated cases for NaN and error values. Citing an external authority (TI-84, Wolfram, published tables) for each expected value turns the suite into a specification, not just a regression check."
+    },
+    {
+      "order": 8,
+      "title": "App Entry Point",
+      "description": "main.rs is the application entry point and the wiring hub of the UI shell: it loads TOML config via config.rs, builds the Slint AppWindow, and connects UI callbacks — submit, recall previous/next, clear input — to the oxicalc-core evaluate API and a shared Rc<RefCell<History>> buffer. Results flow back through format.rs rendering, and the submit path stores ANS for recall. A breadth-first traversal from this node reaches exactly the three support modules covered in Step 9, making it the best map of the app layer.",
+      "nodeIds": [
+        "file:oxicalc-app/src/main.rs"
+      ],
+      "languageLesson": "Rc<RefCell<T>> is Rust's single-threaded shared-mutability pattern: Rc shares ownership while RefCell permits mutation with runtime borrow checks. It is the idiomatic choice for UI state shared between callbacks on one thread, where Send/Sync bounds are not required."
+    },
+    {
+      "order": 9,
+      "title": "Support Modules",
+      "description": "The three modules main.rs imports (Step 8) form the app-support layer. config.rs persists settings (mode, angle unit, input/depth limits) as a TOML file in the platform-specific config directory, using serde defaults so missing fields fall back gracefully. format.rs renders values and core errors as TI-84-style display strings: fixed-point with 10 decimal places (D-011), scientific notation for extreme magnitudes, and ERR: messages for non-real results and CalcError variants. history.rs manages session history with TI-84-style ANS storage and readline-like Up/Down arrow recall, including boundary no-ops and recall-cursor reset on new submissions.",
+      "nodeIds": [
+        "file:oxicalc-app/src/config.rs",
+        "file:oxicalc-app/src/format.rs",
+        "file:oxicalc-app/src/history.rs"
+      ],
+      "languageLesson": "Serde's #[serde(default)] on struct fields lets deserialization fill missing TOML keys from each field's Default impl, so config files stay compatible as fields are added or removed — a missing key degrades to a default instead of a parse error."
+    },
+    {
+      "order": 10,
+      "title": "Slint Screen and Build Codegen",
+      "description": "ui/app.slint declares the Basic-mode screen in Slint, a declarative UI markup language: a status line, auto-scrolling history scrollback, a large right-aligned result display, and a monospace input field. The surface is driven from Rust through five properties and four callbacks, with a capture-key-pressed handler intercepting Enter/arrows/Escape and enforcing the input-length cap. build.rs closes the loop — a three-line script that invokes slint-build to compile app.slint into Rust code at build time, which main.rs then consumes.",
+      "nodeIds": [
+        "file:oxicalc-app/ui/app.slint",
+        "file:oxicalc-app/build.rs"
+      ],
+      "languageLesson": "Slint separates UI definition (.slint) from logic (Rust): the UI exposes properties and callbacks that the host program binds to, and a build script (slint-build) generates Rust types from the markup before compilation. Declarative layout stays out of imperative code while the bridge remains type-checked."
+    },
+    {
+      "order": 11,
+      "title": "Quality Gates and Decision Registry",
+      "description": "The project's conventions are enforced, not just documented. ci.yml runs cargo fmt --check, clippy with -D warnings, and cargo test --all on every push and pull request targeting develop and main — the same gates AGENTS.md requires before any commit or merge. RUNBOOK.md covers local prerequisites (Slint MSRV, fontconfig, Wayland/X11 libraries), daily commands, and milestone release tagging. DECISIONS.md is the registry behind the D-numbers used throughout this tour (D-007/D-008 core purity, D-010 TI-84 semantics, D-011 display format, D-013 limits): 14 accepted decisions with rationale, from licensing to the hand-rolled Pratt parser.",
+      "nodeIds": [
+        "pipeline:.github/workflows/ci.yml",
+        "document:AGENTS.md",
+        "document:docs/RUNBOOK.md",
+        "document:docs/DECISIONS.md"
+      ],
+      "languageLesson": "GitHub Actions workflows express quality gates as code: on: triggers fire jobs on pushes/PRs, and each step runs one gate (format, lint, test) so a violation fails the build visibly. Encoding AGENTS.md rules in CI means conventions are enforced mechanically rather than by memory."
+    }
+  ]
+}

@@ -1,16 +1,148 @@
-// Placeholder window for the repository scaffold.
-// The Basic-mode UI (input line, result, history) replaces this in v0.1.
+// OxiCalc — Basic mode: one keyboard-driven screen.
+//
+// Surface driven from Rust (main.rs): `input-text` (two-way with the input
+// field), `result-text`, `history-text`, `status-text`, `max-input-length`;
+// callbacks `submit`, `recall-previous`, `recall-next`, `clear-input`.
+
 export component AppWindow inherits Window {
     title: "OxiCalc";
-    width: 400px;
-    height: 300px;
+    preferred-width: 420px;
+    preferred-height: 620px;
     background: #1e1e2e;
 
-    Text {
-        text: "OxiCalc — scaffold";
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        color: #cdd6f4;
-        font-size: 20px;
+    // Two-way link with the input field: typing updates `input-text` for Rust;
+    // Rust-side recall/clear updates the field. Two-way bindings intercept
+    // Rust-side sets and stay alive (i-slint-core properties/two_way_binding.rs).
+    in-out property <string> input-text <=> input-field.text;
+    in property <string> result-text: "";
+    in property <string> history-text: "";
+    in property <string> status-text: "BASIC  DEG";
+    // Input cap (config `max_input_length`), set from Rust at startup.
+    // Enforced while typing in `capture-key-pressed`; the Rust submit
+    // handler re-checks it as a backstop for non-keyboard paste paths.
+    in property <int> max-input-length: 256;
+
+    callback submit;
+    callback recall-previous;
+    callback recall-next;
+    callback clear-input;
+
+    FocusScope {
+        // The input field owns focus, so typing goes straight to it; the
+        // capture-key-pressed handler intercepts calculator keys first.
+        forward-focus: input-field;
+
+        capture-key-pressed(event) => {
+            if (event.text == Key.Return) {
+                root.submit();
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.recall-previous();
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.recall-next();
+                return accept;
+            }
+            if (event.text == Key.Escape) {
+                root.clear-input();
+                return accept;
+            }
+            // Input cap: at the limit, only navigation keys and editing
+            // shortcuts get through; plain characters and paste are consumed
+            // so the line can never grow past the cap (D-013).
+            if (root.input-text.character-count >= root.max-input-length) {
+                if (event.text == Key.Backspace || event.text == Key.Delete
+                        || event.text == Key.LeftArrow
+                        || event.text == Key.RightArrow || event.text == Key.Home
+                        || event.text == Key.End) {
+                    return reject; // navigation still works at the cap
+                }
+                if (event.text == Key.Insert) {
+                    return accept; // Shift+Insert pastes; consume at the cap
+                }
+                if (event.modifiers.control || event.modifiers.meta) {
+                    // Editing shortcuts (Ctrl/Cmd+A, C, X, Z, Y) pass; only
+                    // paste (Ctrl/Cmd+V) is consumed at the cap. On macOS
+                    // Slint maps Command to `control` and Control to `meta`.
+                    if (event.text == "v" || event.text == "V") {
+                        return accept;
+                    }
+                    return reject;
+                }
+                return accept; // plain characters are consumed at the cap
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+
+            // Status line: mode and angle unit (the angle unit is stored from
+            // v0.1; it starts affecting results in v0.2).
+            Text {
+                text: root.status-text;
+                color: #9399b2;
+                font-family: "monospace";
+                font-size: 13px;
+            }
+
+            // History scrollback; auto-scrolls to the newest entry (see the
+            // `changed history-text` handler at the bottom).
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+
+                flick := Flickable {
+                    // Keyboard-only in v0.1: no drag panning.
+                    interactive: false;
+                    width: parent.width;
+                    height: parent.height;
+                    content-height: hist-text.preferred-height;
+
+                    hist-text := Text {
+                        text: root.history-text;
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 14px;
+                        width: parent.width;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // Result line: large, right-aligned, monospace (tabular numerals).
+            Text {
+                text: root.result-text;
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 32px;
+                horizontal-alignment: right;
+            }
+
+            // Input line.
+            Rectangle {
+                height: 44px;
+                border-radius: 8px;
+                background: #313244;
+
+                input-field := TextInput {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 20px;
+                }
+            }
+        }
+    }
+
+    // Auto-scroll: keep the newest history entry visible.
+    changed history-text => {
+        flick.content-y = min(0px, flick.height - flick.content-height);
     }
 }

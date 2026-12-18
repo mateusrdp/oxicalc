@@ -32,15 +32,15 @@ pulled earlier on request.**
 
 - [x] Cargo workspace (`oxicalc-core`, `oxicalc-app`), Slint wired up
       (done in session 01 scaffold)
-- [ ] Core: tokenizer + Pratt parser + evaluator over a numeric-domain
+- [x] Core: tokenizer + Pratt parser + evaluator over a numeric-domain
       trait; float backend (D-007, D-008)
-- [ ] Operations: `+ - * / ^ %`, unary minus, parentheses, decimals
-- [ ] Constants: `pi`, `e`. Percent semantics matching TI-84
-- [ ] App: Basic mode UI — input line, result display, keyboard-driven,
+- [x] Operations: `+ - * / ^ %`, unary minus, parentheses, decimals
+- [x] Constants: `pi`, `e`. Percent semantics matching TI-84 (D-010)
+- [x] App: Basic mode UI — input line, result display, keyboard-driven,
       history scrollback (ANS recall). Degenerate-simple: one screen
-- [ ] Settings persistence (config file): mode field (only "basic" for
+- [x] Settings persistence (config file): mode field (only "basic" for
       now), angle-unit field (unused until v0.2 but stored)
-- [ ] Golden tests for the engine; unit tests for config round-trip
+- [x] Golden tests for the engine; unit tests for config round-trip
 
 Out of scope: any advanced function, any graphing, mouse-driven UI.
 
@@ -54,6 +54,28 @@ Out of scope: any advanced function, any graphing, mouse-driven UI.
 - [ ] Memory: ANS, STO/RCL to named variables, 27-letter-style variable
       storage (simplified: a–Z single letters fine)
 - [ ] Mode menu with persistence of the selected mode
+- [ ] `1E5`-style scientific-notation input (tokenizer + parser)
+- [ ] Implicit multiplication (`2π`, `2(3+4)`, `3 sin(30)`)
+
+Carry-overs from v0.1 (session 02):
+
+- ANS already resolves through the evaluator's single-variable hook
+  (`evaluate_with_vars`); STO/RCL should generalize that hook into a named
+  variable map rather than add a second mechanism.
+- Angle unit is stored in config (`deg`/`rad`, D-009) but unused until the
+  trig functions land; the DEG/RAD toggle consumes it then.
+- `format_result` already auto-falls back to scientific notation at
+  |v| >= 1e10 or |v| < 1e-9; NORMAL/SCI/ENG display modes formalize this
+  instead of replacing it.
+- The v0.1 UI is keyboard-only and was verified by build only (no
+  slint-viewer in the dev environment); budget an on-device keyboard and
+  visual pass here.
+- Input/depth limits are configurable via the TOML file (D-013); a
+  settings UI surface for them belongs with the v0.2 mode-menu work.
+
+Confirmed v0.2 scope (user decision, session 02): `1E5`-style
+scientific-notation input and implicit multiplication (`2π`, `2(3+4)`)
+are both IN v0.2.
 
 ## v0.3 — Statistics + numeric solver + Finance mode  (moderate)
 

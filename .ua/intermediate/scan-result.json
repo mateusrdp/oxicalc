@@ -1,0 +1,220 @@
+{
+  "name": "OxiCalc",
+  "description": "A native, keyboard-driven desktop calculator app inspired by the TI-84 series, written in Rust with the Slint UI framework. The workspace pairs a dependency-free expression engine (oxicalc-core: tokenizer, parser, evaluator) with a Slint-based app shell (oxicalc-app).",
+  "languages": [
+    "json",
+    "markdown",
+    "rust",
+    "slint",
+    "toml",
+    "yaml"
+  ],
+  "frameworks": [
+    "GitHub Actions",
+    "Slint",
+    "serde"
+  ],
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "language": "yaml",
+      "sizeLines": 29,
+      "fileCategory": "infra"
+    },
+    {
+      "path": "AGENTS.md",
+      "language": "markdown",
+      "sizeLines": 90,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "Cargo.toml",
+      "language": "toml",
+      "sizeLines": 17,
+      "fileCategory": "config"
+    },
+    {
+      "path": "README.md",
+      "language": "markdown",
+      "sizeLines": 34,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "ROADMAP.md",
+      "language": "markdown",
+      "sizeLines": 155,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "language": "markdown",
+      "sizeLines": 134,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/DEPENDENCIES.md",
+      "language": "markdown",
+      "sizeLines": 23,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/RUNBOOK.md",
+      "language": "markdown",
+      "sizeLines": 41,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/journal/001-kickoff-scaffold.md",
+      "language": "markdown",
+      "sizeLines": 30,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/journal/002-v0.1.md",
+      "language": "markdown",
+      "sizeLines": 27,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "oxicalc-app/Cargo.toml",
+      "language": "toml",
+      "sizeLines": 18,
+      "fileCategory": "config"
+    },
+    {
+      "path": "oxicalc-app/build.rs",
+      "language": "rust",
+      "sizeLines": 3,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/config.rs",
+      "language": "rust",
+      "sizeLines": 255,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/format.rs",
+      "language": "rust",
+      "sizeLines": 173,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/history.rs",
+      "language": "rust",
+      "sizeLines": 168,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/main.rs",
+      "language": "rust",
+      "sizeLines": 142,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/ui/app.slint",
+      "language": "slint",
+      "sizeLines": 148,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-core/Cargo.toml",
+      "language": "toml",
+      "sizeLines": 12,
+      "fileCategory": "config"
+    },
+    {
+      "path": "oxicalc-core/src/domain.rs",
+      "language": "rust",
+      "sizeLines": 147,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-core/src/error.rs",
+      "language": "rust",
+      "sizeLines": 54,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-core/src/eval.rs",
+      "language": "rust",
+      "sizeLines": 150,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-core/src/lib.rs",
+      "language": "rust",
+      "sizeLines": 42,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-core/src/parser.rs",
+      "language": "rust",
+      "sizeLines": 419,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-core/src/tokenizer.rs",
+      "language": "rust",
+      "sizeLines": 255,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-core/tests/golden.rs",
+      "language": "rust",
+      "sizeLines": 204,
+      "fileCategory": "code"
+    }
+  ],
+  "totalFiles": 25,
+  "filteredByIgnore": 0,
+  "estimatedComplexity": "small",
+  "importMap": {
+    ".github/workflows/ci.yml": [],
+    "AGENTS.md": [],
+    "Cargo.toml": [],
+    "README.md": [],
+    "ROADMAP.md": [],
+    "docs/DECISIONS.md": [],
+    "docs/DEPENDENCIES.md": [],
+    "docs/RUNBOOK.md": [],
+    "docs/journal/001-kickoff-scaffold.md": [],
+    "docs/journal/002-v0.1.md": [],
+    "oxicalc-app/Cargo.toml": [],
+    "oxicalc-app/build.rs": [],
+    "oxicalc-app/src/config.rs": [],
+    "oxicalc-app/src/format.rs": [],
+    "oxicalc-app/src/history.rs": [
+      "oxicalc-app/src/format.rs"
+    ],
+    "oxicalc-app/src/main.rs": [
+      "oxicalc-app/src/config.rs",
+      "oxicalc-app/src/format.rs",
+      "oxicalc-app/src/history.rs"
+    ],
+    "oxicalc-app/ui/app.slint": [],
+    "oxicalc-core/Cargo.toml": [],
+    "oxicalc-core/src/domain.rs": [],
+    "oxicalc-core/src/error.rs": [],
+    "oxicalc-core/src/eval.rs": [
+      "oxicalc-core/src/domain.rs",
+      "oxicalc-core/src/error.rs",
+      "oxicalc-core/src/parser.rs"
+    ],
+    "oxicalc-core/src/lib.rs": [
+      "oxicalc-core/src/domain.rs",
+      "oxicalc-core/src/error.rs",
+      "oxicalc-core/src/eval.rs",
+      "oxicalc-core/src/parser.rs",
+      "oxicalc-core/src/tokenizer.rs"
+    ],
+    "oxicalc-core/src/parser.rs": [
+      "oxicalc-core/src/error.rs",
+      "oxicalc-core/src/tokenizer.rs"
+    ],
+    "oxicalc-core/src/tokenizer.rs": [
+      "oxicalc-core/src/error.rs"
+    ],
+    "oxicalc-core/tests/golden.rs": []
+  }
+}
