@@ -81,3 +81,15 @@ implementation (golden tests cite the reference behavior):
   "ERR: NONREAL ANS"; overflow → "ERR: OVERFLOW".
 - Identifiers are lowercased at lex time, so `ANS`, `Ans`, and `ans` all
   resolve to the same variable.
+
+## D-011 — v0.1 display format: 10 decimal places, not TI-84 significant digits (accepted, 2026-12-18)
+
+`format_result` renders fixed-point with up to 10 decimal places (trailing
+zeros and a dangling dot trimmed) and auto-falls back to `{:.9e}` at
+|v| >= 1e10 or |v| < 1e-9. The TI-84 FLOAT mode instead shows 10
+*significant digits* — e.g. the TI-84 renders `123456.789123456` as
+`123456.7891`, where v0.1 shows all ten decimal places. The deviation is
+deliberate for v0.1: the milestone plan specified `{:.10}`, and ROADMAP v0.2
+owns display notation (NORMAL/SCI/ENG modes, fraction/decimal toggle). Do
+not "fix" this ad hoc in later milestones; fold it into the v0.2 notation
+work instead.

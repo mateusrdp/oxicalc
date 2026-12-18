@@ -2,7 +2,11 @@
 
 use oxicalc_core::CalcError;
 
-/// Format a computed value for the result line and history, TI-84 style.
+/// Format a computed value for the result line and history.
+///
+/// Deliberate v0.1 deviation (D-011): fixed-point below uses 10 *decimal
+/// places*, not the TI-84's 10 *significant digits*; full notation
+/// fidelity (NORMAL/SCI/ENG, fraction display) is v0.2 scope.
 ///
 /// - `NaN` → `ERR: NONREAL ANS`; ±infinity → `ERR: OVERFLOW` (the float
 ///   backend's way of saying the TI-84 would refuse a non-real or overflowed
