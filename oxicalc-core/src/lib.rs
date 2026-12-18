@@ -4,6 +4,12 @@
 //! fills this crate with the tokenizer, Pratt parser, and domain-generic
 //! evaluator for Basic mode; see `ROADMAP.md`.
 
+mod error;
+mod tokenizer;
+
+pub use error::CalcError;
+pub use tokenizer::{Token, tokenize};
+
 /// Placeholder test proving the test harness is wired up.
 /// Replaced by golden-file math tests in v0.1.
 #[test]
