@@ -64,3 +64,20 @@ Config-path logic lives in `oxicalc-app`, never in `oxicalc-core` (D-007).
 v0.1 stores `mode` ("basic") and `angle_unit` (default `deg`; consumed in
 v0.2). A missing config file loads as defaults; corrupt content is an error,
 not a silent reset.
+
+## D-010 — TI-84 expression semantics adopted in v0.1 (accepted, 2026-12-18)
+
+The v0.1 engine reproduces TI-84 Plus expression semantics, verified during
+implementation (golden tests cite the reference behavior):
+
+- `%` is a literal postfix operator meaning `/100`, and binds tighter than
+  `^` (TI-84: `4^50%` = 2, `200+10%` = 200.1).
+- `^` is right-associative (`2^3^2` = 512); `*` and `/` are left-associative
+  (`8/2*4` = 16); unary minus binds looser than `^` (`-2^2` = -4).
+- `0^0` = 1; division by zero is an error, not infinity.
+- Error display mapping: DivideByZero → "ERR: DIVIDE BY 0"; unknown
+  identifier or unsupported constant → "ERR: UNDEFINED" (a real TI-84
+  string); any other parse/eval failure → "ERR: SYNTAX"; NaN result →
+  "ERR: NONREAL ANS"; overflow → "ERR: OVERFLOW".
+- Identifiers are lowercased at lex time, so `ANS`, `Ans`, and `ans` all
+  resolve to the same variable.
