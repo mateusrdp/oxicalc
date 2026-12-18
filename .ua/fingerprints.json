@@ -1,0 +1,1134 @@
+{
+  "version": "1.0.0",
+  "gitCommitHash": "f726a246a8c5728ed5e4e24b666aaa539abe45c5",
+  "generatedAt": "2026-12-18T06:36:47.449Z",
+  "files": {
+    ".github/workflows/ci.yml": {
+      "filePath": ".github/workflows/ci.yml",
+      "contentHash": "5638b615cbe83b142ff4e760777a22e1acb2fada5f34d6d4b683a50b1def5ff1",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 30,
+      "hasStructuralAnalysis": false
+    },
+    "AGENTS.md": {
+      "filePath": "AGENTS.md",
+      "contentHash": "7f8d9dba1ebddfdf30d7b36faa872cb3f520dce0a242e428c411f8344adc74ac",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 91,
+      "hasStructuralAnalysis": false
+    },
+    "Cargo.toml": {
+      "filePath": "Cargo.toml",
+      "contentHash": "0b91b535ea951f175d8ea1dbb2ffefa54d80502a4848abacd2d151a654a0c5ba",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 18,
+      "hasStructuralAnalysis": false
+    },
+    "README.md": {
+      "filePath": "README.md",
+      "contentHash": "b519fffeef1e8ce01355290d790b6ae624a09e7ffe374e4e64bf5e4ed7da0647",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 35,
+      "hasStructuralAnalysis": false
+    },
+    "ROADMAP.md": {
+      "filePath": "ROADMAP.md",
+      "contentHash": "72f199022af62ede51f970874afdfce89be6fb6a3c8306f3536643439c24f1ec",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 156,
+      "hasStructuralAnalysis": false
+    },
+    "docs/DECISIONS.md": {
+      "filePath": "docs/DECISIONS.md",
+      "contentHash": "fa43e41ea91edc9c8f05c80a51c364733e232fbfb04a5ddfdbd1a4fc3df2e839",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 135,
+      "hasStructuralAnalysis": false
+    },
+    "docs/DEPENDENCIES.md": {
+      "filePath": "docs/DEPENDENCIES.md",
+      "contentHash": "42a1a8cbbac69477be57fe5989ce5538005930b68bdf6ebb38b52adcdce091d1",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 24,
+      "hasStructuralAnalysis": false
+    },
+    "docs/RUNBOOK.md": {
+      "filePath": "docs/RUNBOOK.md",
+      "contentHash": "ea24166ef1ff8cdc5d1a2c474b4cfba2946ed07d2ba886d7dffccfe889783fa1",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 42,
+      "hasStructuralAnalysis": false
+    },
+    "docs/journal/001-kickoff-scaffold.md": {
+      "filePath": "docs/journal/001-kickoff-scaffold.md",
+      "contentHash": "7b2ff4b0e9c56182a998e0660a3759c4e3196bdd7ac43ca4ed2d3cc207e1b4f0",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 31,
+      "hasStructuralAnalysis": false
+    },
+    "docs/journal/002-v0.1.md": {
+      "filePath": "docs/journal/002-v0.1.md",
+      "contentHash": "e357f8334068b59f4c2d52ab1046fafe329d45c3b657d03406ca82d0adce5b32",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 28,
+      "hasStructuralAnalysis": false
+    },
+    "oxicalc-app/Cargo.toml": {
+      "filePath": "oxicalc-app/Cargo.toml",
+      "contentHash": "74dd6ad76cb8773b9bf33e0ad7817941971031104bf0e27fc9b8ddbdd770ad39",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 19,
+      "hasStructuralAnalysis": false
+    },
+    "oxicalc-app/build.rs": {
+      "filePath": "oxicalc-app/build.rs",
+      "contentHash": "99d2194638992cb1ce4ccb13585b6d142b3cf724aa0ee30512357b4c6a2cdbfe",
+      "functions": [
+        {
+          "name": "main",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 3
+        }
+      ],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 4,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/config.rs": {
+      "filePath": "oxicalc-app/src/config.rs",
+      "contentHash": "c6b6cf1eaf335d12f8bab2d6a5bcb9feaa85f9ca0a54eab9272a2cd13cd50694",
+      "functions": [
+        {
+          "name": "default",
+          "owner": null,
+          "params": [],
+          "returnType": "Self",
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "fmt",
+          "owner": null,
+          "params": [
+            "f"
+          ],
+          "returnType": "std::fmt::Result",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "config_dir",
+          "owner": "",
+          "params": [],
+          "returnType": "Option<PathBuf>",
+          "exported": true,
+          "lineCount": 21
+        },
+        {
+          "name": "config_path",
+          "owner": "",
+          "params": [],
+          "returnType": "Option<PathBuf>",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "load",
+          "owner": "",
+          "params": [
+            "path"
+          ],
+          "returnType": "Result<Config, ConfigError>",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "save",
+          "owner": "",
+          "params": [
+            "config",
+            "path"
+          ],
+          "returnType": "Result<(), ConfigError>",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "home_dir",
+          "owner": "",
+          "params": [],
+          "returnType": "Option<PathBuf>",
+          "exported": false,
+          "lineCount": 7
+        }
+      ],
+      "classes": [
+        {
+          "name": "Mode",
+          "methods": [],
+          "properties": [
+            "Basic"
+          ],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "AngleUnit",
+          "methods": [],
+          "properties": [
+            "Deg",
+            "Rad"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "Config",
+          "methods": [
+            "default"
+          ],
+          "properties": [
+            "mode",
+            "angle_unit",
+            "max_input_length",
+            "max_expression_depth"
+          ],
+          "exported": true,
+          "lineCount": 9
+        },
+        {
+          "name": "ConfigError",
+          "methods": [
+            "fmt"
+          ],
+          "properties": [
+            "Io",
+            "Parse",
+            "Ser"
+          ],
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "imports": [
+        {
+          "source": "std::path",
+          "specifiers": [
+            "Path",
+            "PathBuf"
+          ]
+        }
+      ],
+      "exports": [
+        "Mode",
+        "AngleUnit",
+        "Config",
+        "ConfigError",
+        "config_dir",
+        "config_path",
+        "load",
+        "save"
+      ],
+      "totalLines": 256,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/format.rs": {
+      "filePath": "oxicalc-app/src/format.rs",
+      "contentHash": "9eaee68794661f58e35a6ec4d5b37ae4d1c457a3bca19aa47d51e2aea866aee0",
+      "functions": [
+        {
+          "name": "format_result",
+          "owner": "",
+          "params": [
+            "v"
+          ],
+          "returnType": "String",
+          "exported": true,
+          "lineCount": 18
+        },
+        {
+          "name": "err_message",
+          "owner": "",
+          "params": [
+            "err"
+          ],
+          "returnType": "String",
+          "exported": true,
+          "lineCount": 14
+        },
+        {
+          "name": "trim_fixed",
+          "owner": "",
+          "params": [
+            "v"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "trim_scientific",
+          "owner": "",
+          "params": [
+            "v"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 10
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "oxicalc_core",
+          "specifiers": [
+            "CalcError"
+          ]
+        }
+      ],
+      "exports": [
+        "format_result",
+        "err_message"
+      ],
+      "totalLines": 174,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/history.rs": {
+      "filePath": "oxicalc-app/src/history.rs",
+      "contentHash": "eee498a9a3df120d3a9eaffdb221dcbdff8806bfb3a241aa518736426fc34b09",
+      "functions": [
+        {
+          "name": "new",
+          "owner": "History",
+          "params": [],
+          "returnType": "Self",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "push",
+          "owner": "History",
+          "params": [
+            "expr",
+            "result"
+          ],
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "ans",
+          "owner": "History",
+          "params": [],
+          "returnType": "Option<f64>",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "recall_prev",
+          "owner": "History",
+          "params": [],
+          "returnType": "Option<String>",
+          "exported": true,
+          "lineCount": 17
+        },
+        {
+          "name": "recall_next",
+          "owner": "History",
+          "params": [],
+          "returnType": "Option<String>",
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "history_text",
+          "owner": "History",
+          "params": [],
+          "returnType": "String",
+          "exported": true,
+          "lineCount": 7
+        }
+      ],
+      "classes": [
+        {
+          "name": "Entry",
+          "methods": [],
+          "properties": [
+            "expr",
+            "result"
+          ],
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "Recall",
+          "methods": [],
+          "properties": [
+            "Fresh",
+            "At"
+          ],
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "History",
+          "methods": [
+            "new",
+            "push",
+            "ans",
+            "recall_prev",
+            "recall_next",
+            "history_text"
+          ],
+          "properties": [
+            "entries",
+            "ans",
+            "recall"
+          ],
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "imports": [
+        {
+          "source": "crate::format",
+          "specifiers": [
+            "format_result"
+          ]
+        }
+      ],
+      "exports": [
+        "Entry",
+        "History",
+        "new",
+        "push",
+        "ans",
+        "recall_prev",
+        "recall_next",
+        "history_text"
+      ],
+      "totalLines": 169,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/main.rs": {
+      "filePath": "oxicalc-app/src/main.rs",
+      "contentHash": "bc4b59c3d54d5a57373c0e82208e40139d465641709df8a088908c0688eb5066",
+      "functions": [
+        {
+          "name": "main",
+          "owner": "",
+          "params": [],
+          "returnType": "Result<(), slint::PlatformError>",
+          "exported": false,
+          "lineCount": 110
+        },
+        {
+          "name": "load_config",
+          "owner": "",
+          "params": [],
+          "returnType": "config::Config",
+          "exported": false,
+          "lineCount": 20
+        }
+      ],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 143,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/ui/app.slint": {
+      "filePath": "oxicalc-app/ui/app.slint",
+      "contentHash": "83402080bfa38cb5f7040fe5b6068dddcb3b51f07f75d375d66424ea6c67e0bd",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 149,
+      "hasStructuralAnalysis": false
+    },
+    "oxicalc-core/Cargo.toml": {
+      "filePath": "oxicalc-core/Cargo.toml",
+      "contentHash": "7f25287f389fce52fff1d7111201f3fd1ce1a2876c213f86d3ce994a14bd0bc1",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 13,
+      "hasStructuralAnalysis": false
+    },
+    "oxicalc-core/src/domain.rs": {
+      "filePath": "oxicalc-core/src/domain.rs",
+      "contentHash": "c7d781ee2cb34eb188fc56dcf37a5d15f2a7c28b9f082b145cb3bf14c96a6435",
+      "functions": [
+        {
+          "name": "from_decimal",
+          "owner": null,
+          "params": [
+            "text"
+          ],
+          "returnType": "Option<f64>",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "pi",
+          "owner": null,
+          "params": [],
+          "returnType": "Option<f64>",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "e",
+          "owner": null,
+          "params": [],
+          "returnType": "Option<f64>",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "neg",
+          "owner": null,
+          "params": [
+            "a"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "add",
+          "owner": null,
+          "params": [
+            "a",
+            "b"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "sub",
+          "owner": null,
+          "params": [
+            "a",
+            "b"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "mul",
+          "owner": null,
+          "params": [
+            "a",
+            "b"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "div",
+          "owner": null,
+          "params": [
+            "a",
+            "b"
+          ],
+          "returnType": "Option<f64>",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "pow",
+          "owner": null,
+          "params": [
+            "a",
+            "b"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "percent",
+          "owner": null,
+          "params": [
+            "a"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        }
+      ],
+      "classes": [
+        {
+          "name": "Domain",
+          "methods": [
+            "from_decimal",
+            "pi",
+            "e",
+            "neg",
+            "add",
+            "sub",
+            "mul",
+            "div",
+            "pow",
+            "percent"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 34
+        },
+        {
+          "name": "FloatDomain",
+          "methods": [
+            "from_decimal",
+            "pi",
+            "e",
+            "neg",
+            "add",
+            "sub",
+            "mul",
+            "div",
+            "pow",
+            "percent"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 1
+        }
+      ],
+      "imports": [],
+      "exports": [
+        "Domain",
+        "FloatDomain"
+      ],
+      "totalLines": 148,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-core/src/error.rs": {
+      "filePath": "oxicalc-core/src/error.rs",
+      "contentHash": "92bdff362296415a95f6e6e5574a3669a489b2aa70229029ae65504da70c4ba2",
+      "functions": [
+        {
+          "name": "fmt",
+          "owner": null,
+          "params": [
+            "f"
+          ],
+          "returnType": "fmt::Result",
+          "exported": false,
+          "lineCount": 21
+        }
+      ],
+      "classes": [
+        {
+          "name": "CalcError",
+          "methods": [
+            "fmt"
+          ],
+          "properties": [
+            "EmptyExpression",
+            "InvalidCharacter",
+            "InvalidNumber",
+            "UnexpectedEnd",
+            "Unexpected",
+            "UnknownIdentifier",
+            "DivideByZero",
+            "UnsupportedConstant",
+            "ExpressionTooDeep"
+          ],
+          "exported": true,
+          "lineCount": 22
+        }
+      ],
+      "imports": [
+        {
+          "source": "std",
+          "specifiers": [
+            "fmt"
+          ]
+        }
+      ],
+      "exports": [
+        "CalcError"
+      ],
+      "totalLines": 55,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-core/src/eval.rs": {
+      "filePath": "oxicalc-core/src/eval.rs",
+      "contentHash": "ea97584a0034f3f0a3d2ae8dd56f3ff6da8a04603b3cb9e42e37a47b9864ff6a",
+      "functions": [
+        {
+          "name": "eval",
+          "owner": "",
+          "params": [
+            "expr",
+            "vars"
+          ],
+          "returnType": "Result<D::Value, CalcError>",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "eval_dyn",
+          "owner": "",
+          "params": [
+            "expr",
+            "vars"
+          ],
+          "returnType": "Result<D::Value, CalcError>",
+          "exported": false,
+          "lineCount": 38
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "crate::domain",
+          "specifiers": [
+            "Domain"
+          ]
+        },
+        {
+          "source": "crate::error",
+          "specifiers": [
+            "CalcError"
+          ]
+        },
+        {
+          "source": "crate::parser",
+          "specifiers": [
+            "BinOp",
+            "Expr"
+          ]
+        }
+      ],
+      "exports": [
+        "eval"
+      ],
+      "totalLines": 151,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-core/src/lib.rs": {
+      "filePath": "oxicalc-core/src/lib.rs",
+      "contentHash": "abd7b5e91965af9aaa755883c2578b4cbb31581b8601d20d41d0a252482a78d8",
+      "functions": [
+        {
+          "name": "evaluate",
+          "owner": "",
+          "params": [
+            "input"
+          ],
+          "returnType": "Result<f64, CalcError>",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "evaluate_with_vars",
+          "owner": "",
+          "params": [
+            "input",
+            "vars"
+          ],
+          "returnType": "Result<f64, CalcError>",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "evaluate_with_vars_and_limits",
+          "owner": "",
+          "params": [
+            "input",
+            "vars",
+            "limits"
+          ],
+          "returnType": "Result<f64, CalcError>",
+          "exported": true,
+          "lineCount": 8
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "domain",
+          "specifiers": [
+            "Domain",
+            "FloatDomain"
+          ]
+        },
+        {
+          "source": "error",
+          "specifiers": [
+            "CalcError"
+          ]
+        },
+        {
+          "source": "eval",
+          "specifiers": [
+            "eval"
+          ]
+        },
+        {
+          "source": "parser",
+          "specifiers": [
+            "BinOp",
+            "DEFAULT_MAX_DEPTH",
+            "Expr",
+            "Limits",
+            "parse",
+            "parse_with_limits"
+          ]
+        },
+        {
+          "source": "tokenizer",
+          "specifiers": [
+            "Token",
+            "tokenize"
+          ]
+        }
+      ],
+      "exports": [
+        "evaluate",
+        "evaluate_with_vars",
+        "evaluate_with_vars_and_limits"
+      ],
+      "totalLines": 43,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-core/src/parser.rs": {
+      "filePath": "oxicalc-core/src/parser.rs",
+      "contentHash": "69bfd3566d2c708092e94d361401059c352dff15b71d6a6fe2727f210c312944",
+      "functions": [
+        {
+          "name": "infix",
+          "owner": "",
+          "params": [
+            "token"
+          ],
+          "returnType": "Option<(BinOp, u8, u8)>",
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "default",
+          "owner": null,
+          "params": [],
+          "returnType": "Self",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "peek",
+          "owner": "Parser<'a>",
+          "params": [],
+          "returnType": "Option<&(Token, usize)>",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "parse_expr",
+          "owner": "Parser<'a>",
+          "params": [
+            "min_bp"
+          ],
+          "returnType": "Result<Expr, CalcError>",
+          "exported": false,
+          "lineCount": 12
+        },
+        {
+          "name": "parse_expr_inner",
+          "owner": "Parser<'a>",
+          "params": [
+            "min_bp"
+          ],
+          "returnType": "Result<Expr, CalcError>",
+          "exported": false,
+          "lineCount": 32
+        },
+        {
+          "name": "parse_prefix",
+          "owner": "Parser<'a>",
+          "params": [],
+          "returnType": "Result<Expr, CalcError>",
+          "exported": false,
+          "lineCount": 43
+        },
+        {
+          "name": "parse",
+          "owner": "",
+          "params": [
+            "input"
+          ],
+          "returnType": "Result<Expr, CalcError>",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "parse_with_limits",
+          "owner": "",
+          "params": [
+            "input",
+            "limits"
+          ],
+          "returnType": "Result<Expr, CalcError>",
+          "exported": true,
+          "lineCount": 20
+        }
+      ],
+      "classes": [
+        {
+          "name": "BinOp",
+          "methods": [],
+          "properties": [
+            "Add",
+            "Sub",
+            "Mul",
+            "Div",
+            "Pow"
+          ],
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "Expr",
+          "methods": [],
+          "properties": [
+            "Number",
+            "Ident",
+            "Neg",
+            "Percent",
+            "Bin"
+          ],
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "Limits",
+          "methods": [
+            "default"
+          ],
+          "properties": [
+            "max_depth"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "Parser",
+          "methods": [],
+          "properties": [
+            "tokens",
+            "pos",
+            "depth",
+            "max_depth"
+          ],
+          "exported": false,
+          "lineCount": 8
+        }
+      ],
+      "imports": [
+        {
+          "source": "crate::error",
+          "specifiers": [
+            "CalcError"
+          ]
+        },
+        {
+          "source": "crate::tokenizer",
+          "specifiers": [
+            "Token",
+            "tokenize_with_positions"
+          ]
+        }
+      ],
+      "exports": [
+        "BinOp",
+        "Expr",
+        "Limits",
+        "parse",
+        "parse_with_limits"
+      ],
+      "totalLines": 420,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-core/src/tokenizer.rs": {
+      "filePath": "oxicalc-core/src/tokenizer.rs",
+      "contentHash": "bc0538c296e4667a252ac57ed95442e365b9f204e5106c324711bb095e8323cf",
+      "functions": [
+        {
+          "name": "describe",
+          "owner": "Token",
+          "params": [],
+          "returnType": "String",
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "tokenize",
+          "owner": "",
+          "params": [
+            "input"
+          ],
+          "returnType": "Result<Vec<Token>, CalcError>",
+          "exported": true,
+          "lineCount": 6
+        },
+        {
+          "name": "tokenize_with_positions",
+          "owner": "",
+          "params": [
+            "input"
+          ],
+          "returnType": "Result<Vec<(Token, usize)>, CalcError>",
+          "exported": true,
+          "lineCount": 44
+        },
+        {
+          "name": "scan_number",
+          "owner": "",
+          "params": [
+            "input",
+            "start"
+          ],
+          "returnType": "Result<(Token, usize), CalcError>",
+          "exported": false,
+          "lineCount": 25
+        }
+      ],
+      "classes": [
+        {
+          "name": "Token",
+          "methods": [
+            "describe"
+          ],
+          "properties": [
+            "Number",
+            "Ident",
+            "Plus",
+            "Minus",
+            "Star",
+            "Slash",
+            "Caret",
+            "Percent",
+            "LParen",
+            "RParen"
+          ],
+          "exported": true,
+          "lineCount": 22
+        }
+      ],
+      "imports": [
+        {
+          "source": "crate::error",
+          "specifiers": [
+            "CalcError"
+          ]
+        }
+      ],
+      "exports": [
+        "Token",
+        "describe",
+        "tokenize",
+        "tokenize_with_positions"
+      ],
+      "totalLines": 256,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-core/tests/golden.rs": {
+      "filePath": "oxicalc-core/tests/golden.rs",
+      "contentHash": "eb34da411c0981b69ca9d92ba1a1b36c7b7d77c9f7a6b2a0bb97d906d04a252b",
+      "functions": [
+        {
+          "name": "golden_table",
+          "owner": "",
+          "params": [],
+          "returnType": "Vec<(&'static str, Golden, &'static str)>",
+          "exported": false,
+          "lineCount": 130
+        },
+        {
+          "name": "golden_values",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 34
+        },
+        {
+          "name": "ans_recall_via_variable_hook",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 12
+        }
+      ],
+      "classes": [
+        {
+          "name": "Golden",
+          "methods": [],
+          "properties": [
+            "Exact",
+            "Value",
+            "NaN",
+            "Err"
+          ],
+          "exported": false,
+          "lineCount": 6
+        }
+      ],
+      "imports": [
+        {
+          "source": "oxicalc_core",
+          "specifiers": [
+            "CalcError",
+            "evaluate",
+            "evaluate_with_vars"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 205,
+      "hasStructuralAnalysis": true
+    }
+  }
+}
