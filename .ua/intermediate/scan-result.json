@@ -42,13 +42,13 @@
     {
       "path": "ROADMAP.md",
       "language": "markdown",
-      "sizeLines": 155,
+      "sizeLines": 169,
       "fileCategory": "docs"
     },
     {
       "path": "docs/DECISIONS.md",
       "language": "markdown",
-      "sizeLines": 134,
+      "sizeLines": 262,
       "fileCategory": "docs"
     },
     {
@@ -76,6 +76,30 @@
       "fileCategory": "docs"
     },
     {
+      "path": "docs/journal/003-v0.2-scientific.md",
+      "language": "markdown",
+      "sizeLines": 29,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-18-v0.2-scientific.md",
+      "language": "markdown",
+      "sizeLines": 355,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-12-18-v0.2-scientific-design.md",
+      "language": "markdown",
+      "sizeLines": 151,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-12-18-v0.2-ti84-research.md",
+      "language": "markdown",
+      "sizeLines": 287,
+      "fileCategory": "docs"
+    },
+    {
       "path": "oxicalc-app/Cargo.toml",
       "language": "toml",
       "sizeLines": 18,
@@ -88,15 +112,21 @@
       "fileCategory": "code"
     },
     {
+      "path": "oxicalc-app/src/approx.rs",
+      "language": "rust",
+      "sizeLines": 159,
+      "fileCategory": "code"
+    },
+    {
       "path": "oxicalc-app/src/config.rs",
       "language": "rust",
-      "sizeLines": 255,
+      "sizeLines": 356,
       "fileCategory": "code"
     },
     {
       "path": "oxicalc-app/src/format.rs",
       "language": "rust",
-      "sizeLines": 173,
+      "sizeLines": 337,
       "fileCategory": "code"
     },
     {
@@ -108,13 +138,19 @@
     {
       "path": "oxicalc-app/src/main.rs",
       "language": "rust",
-      "sizeLines": 142,
+      "sizeLines": 692,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/variables.rs",
+      "language": "rust",
+      "sizeLines": 229,
       "fileCategory": "code"
     },
     {
       "path": "oxicalc-app/ui/app.slint",
       "language": "slint",
-      "sizeLines": 148,
+      "sizeLines": 363,
       "fileCategory": "code"
     },
     {
@@ -126,49 +162,49 @@
     {
       "path": "oxicalc-core/src/domain.rs",
       "language": "rust",
-      "sizeLines": 147,
+      "sizeLines": 500,
       "fileCategory": "code"
     },
     {
       "path": "oxicalc-core/src/error.rs",
       "language": "rust",
-      "sizeLines": 54,
+      "sizeLines": 95,
       "fileCategory": "code"
     },
     {
       "path": "oxicalc-core/src/eval.rs",
       "language": "rust",
-      "sizeLines": 150,
+      "sizeLines": 453,
       "fileCategory": "code"
     },
     {
       "path": "oxicalc-core/src/lib.rs",
       "language": "rust",
-      "sizeLines": 42,
+      "sizeLines": 56,
       "fileCategory": "code"
     },
     {
       "path": "oxicalc-core/src/parser.rs",
       "language": "rust",
-      "sizeLines": 419,
+      "sizeLines": 821,
       "fileCategory": "code"
     },
     {
       "path": "oxicalc-core/src/tokenizer.rs",
       "language": "rust",
-      "sizeLines": 255,
+      "sizeLines": 362,
       "fileCategory": "code"
     },
     {
       "path": "oxicalc-core/tests/golden.rs",
       "language": "rust",
-      "sizeLines": 204,
+      "sizeLines": 495,
       "fileCategory": "code"
     }
   ],
-  "totalFiles": 25,
+  "totalFiles": 31,
   "filteredByIgnore": 0,
-  "estimatedComplexity": "small",
+  "estimatedComplexity": "moderate",
   "importMap": {
     ".github/workflows/ci.yml": [],
     "AGENTS.md": [],
@@ -180,18 +216,29 @@
     "docs/RUNBOOK.md": [],
     "docs/journal/001-kickoff-scaffold.md": [],
     "docs/journal/002-v0.1.md": [],
+    "docs/journal/003-v0.2-scientific.md": [],
+    "docs/superpowers/plans/2026-12-18-v0.2-scientific.md": [],
+    "docs/superpowers/specs/2026-12-18-v0.2-scientific-design.md": [],
+    "docs/superpowers/specs/2026-12-18-v0.2-ti84-research.md": [],
     "oxicalc-app/Cargo.toml": [],
     "oxicalc-app/build.rs": [],
+    "oxicalc-app/src/approx.rs": [],
     "oxicalc-app/src/config.rs": [],
-    "oxicalc-app/src/format.rs": [],
+    "oxicalc-app/src/format.rs": [
+      "oxicalc-app/src/approx.rs",
+      "oxicalc-app/src/config.rs"
+    ],
     "oxicalc-app/src/history.rs": [
       "oxicalc-app/src/format.rs"
     ],
     "oxicalc-app/src/main.rs": [
+      "oxicalc-app/src/approx.rs",
       "oxicalc-app/src/config.rs",
       "oxicalc-app/src/format.rs",
-      "oxicalc-app/src/history.rs"
+      "oxicalc-app/src/history.rs",
+      "oxicalc-app/src/variables.rs"
     ],
+    "oxicalc-app/src/variables.rs": [],
     "oxicalc-app/ui/app.slint": [],
     "oxicalc-core/Cargo.toml": [],
     "oxicalc-core/src/domain.rs": [],
@@ -216,5 +263,6 @@
       "oxicalc-core/src/error.rs"
     ],
     "oxicalc-core/tests/golden.rs": []
-  }
+  },
+  "contentDigest": "f8c274fc95625934e068a7f22d4a19c1d2dbe7c65c383d800f86e8a24d3c0b79"
 }
