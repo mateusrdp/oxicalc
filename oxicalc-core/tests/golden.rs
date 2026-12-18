@@ -123,11 +123,9 @@ fn golden_table() -> Vec<(&'static str, Golden, &'static str)> {
         ),
         (
             "2 3",
-            Golden::Err(CalcError::Unexpected {
-                found: "3".to_string(),
-                position: 2,
-            }),
-            "no implicit multiplication in v0.1 (ruling)",
+            Golden::Exact(6.0),
+            "v0.2 implicit multiplication (research item 11) supersedes the \
+             v0.1 no-implicit-multiplication ruling",
         ),
         (
             "foo",

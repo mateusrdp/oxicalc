@@ -31,6 +31,8 @@ pub enum Token {
     LParen,
     /// `)`
     RParen,
+    /// `,` (function-call argument separator)
+    Comma,
 }
 
 impl Token {
@@ -47,6 +49,7 @@ impl Token {
             Self::Fact => "!".into(),
             Self::LParen => "(".into(),
             Self::RParen => ")".into(),
+            Self::Comma => ",".into(),
         }
     }
 }
@@ -105,6 +108,7 @@ pub(crate) fn tokenize_with_positions(input: &str) -> Result<Vec<(Token, usize)>
             '!' => Token::Fact,
             '(' => Token::LParen,
             ')' => Token::RParen,
+            ',' => Token::Comma,
             _ => return Err(CalcError::InvalidCharacter { ch, position: i }),
         };
         tokens.push((token, i));
@@ -338,5 +342,21 @@ mod tests {
             vec![Token::Number("3".into()), Token::Fact]
         );
         assert_eq!(Token::Fact.describe(), "!");
+    }
+
+    #[test]
+    fn comma_token() {
+        assert_eq!(
+            tokenize("sin(1,2)").unwrap(),
+            vec![
+                Token::Ident("sin".into()),
+                Token::LParen,
+                Token::Number("1".into()),
+                Token::Comma,
+                Token::Number("2".into()),
+                Token::RParen,
+            ]
+        );
+        assert_eq!(Token::Comma.describe(), ",");
     }
 }

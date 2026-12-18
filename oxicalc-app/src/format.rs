@@ -46,11 +46,15 @@ pub fn err_message(err: &CalcError) -> String {
             "ERR: UNDEFINED".into()
         }
         CalcError::ExpressionTooDeep { .. } => "ERR: EXPRESSION TOO DEEP".into(),
+        // v0.2: domain violations get the TI-84's own ERR:DOMAIN; argument
+        // count mismatches (TI-84 ERR:ARGUMENT) funnel into ERR:SYNTAX.
+        CalcError::DomainError => "ERR: DOMAIN".into(),
         CalcError::EmptyExpression
         | CalcError::InvalidCharacter { .. }
         | CalcError::InvalidNumber { .. }
         | CalcError::UnexpectedEnd
-        | CalcError::Unexpected { .. } => "ERR: SYNTAX".into(),
+        | CalcError::Unexpected { .. }
+        | CalcError::WrongArgumentCount { .. } => "ERR: SYNTAX".into(),
     }
 }
 
@@ -156,6 +160,17 @@ mod tests {
             err_message(&CalcError::Unexpected {
                 found: ")".into(),
                 position: 2
+            }),
+            "ERR: SYNTAX"
+        );
+        // v0.2: domain violations get the TI-84's own ERR:DOMAIN; argument
+        // count mismatches (TI-84 ERR:ARGUMENT) funnel into ERR:SYNTAX.
+        assert_eq!(err_message(&CalcError::DomainError), "ERR: DOMAIN");
+        assert_eq!(
+            err_message(&CalcError::WrongArgumentCount {
+                name: "sin".into(),
+                expected: (1, 1),
+                found: 2
             }),
             "ERR: SYNTAX"
         );
