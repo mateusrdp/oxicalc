@@ -4,6 +4,7 @@
 mod config;
 mod format;
 mod history;
+mod variables;
 
 slint::include_modules!();
 

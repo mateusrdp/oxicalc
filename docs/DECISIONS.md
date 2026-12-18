@@ -132,3 +132,15 @@ evaluates to 0.005. The TI-84's behaviour for repeated percents is not
 documented in any citable source found during review, so the behaviour is
 kept (simpler than rejecting) and documented in `parser.rs` and here,
 flagged for review once a citable reference is available.
+
+## D-015 — Temporary `dead_code` allowance on `oxicalc-app::variables` (accepted, 2026-12-18)
+
+Plan task 7 lands the a–Z variable store (`variables.rs`) before its
+consumers exist: STO/RCL wiring is task 9. `oxicalc-app` is a binary
+crate, so `pub` items nothing in-crate calls trip `dead_code` under
+`-D warnings`. The module carries a module-level `#![allow(dead_code)]`
+until task 9 wires `load`/`save`/`get`/`store` into `main.rs`. The
+allowance must be removed in the task 9 commit, at which point this
+decision is resolved. (`#[expect(dead_code)]` was considered and
+rejected: in test builds the items are used, so the expectation would be
+unfulfilled and fail `--all-targets -D warnings`.)
