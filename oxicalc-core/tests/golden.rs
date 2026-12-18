@@ -10,8 +10,15 @@
 //!   decimal arithmetic, where the last bits are implementation-defined.
 //! - `NaN`: the float backend yields NaN (TI-84 Real mode: ERR:NONREAL ANS).
 //! - `Err`: the exact `CalcError` the pipeline must produce.
+//!
+//! v0.2 (research doc `2026-12-18-v0.2-ti84-research.md`, cited per row as
+//! "item N"): the v0.1 table below is unchanged (all rows are radians and
+//! run through `evaluate`); v0.2 rows carry an explicit [`AngleUnit`] and
+//! run through `evaluate_with_settings`.
 
-use oxicalc_core::{CalcError, evaluate, evaluate_with_vars};
+use oxicalc_core::{
+    AngleUnit, CalcError, Limits, evaluate, evaluate_with_settings, evaluate_with_vars,
+};
 
 enum Golden {
     Exact(f64),
@@ -151,6 +158,256 @@ fn golden_table() -> Vec<(&'static str, Golden, &'static str)> {
     ]
 }
 
+// v0.2 table: (input, angle unit, expected, cited source). Angle is explicit
+// per row; v0.1 rows above are unaffected and stay radians.
+fn golden_table_v2() -> Vec<(&'static str, AngleUnit, Golden, &'static str)> {
+    vec![
+        // --- trig at multiples of π (research item 2) ---
+        (
+            "sin(pi/2)",
+            AngleUnit::Rad,
+            Golden::Exact(1.0),
+            "TI-84 RAD trig table; Wolfram",
+        ),
+        (
+            "sin(pi)",
+            AngleUnit::Rad,
+            Golden::Exact(1.2246467991473532e-16),
+            "f64 value on this platform (item 2); mathematically ~0",
+        ),
+        (
+            "cos(pi)",
+            AngleUnit::Rad,
+            Golden::Exact(-1.0),
+            "Wolfram cos(π) = -1; exact in f64",
+        ),
+        (
+            "tan(pi/2)",
+            AngleUnit::Rad,
+            Golden::Exact(1.633123935319537e16),
+            "f64 singularity value (item 2); pins the no-crash behavior",
+        ),
+        (
+            "sin(30)",
+            AngleUnit::Deg,
+            Golden::Value(0.5),
+            "TI-84 DEG trig table",
+        ),
+        (
+            "cos(60)",
+            AngleUnit::Deg,
+            Golden::Value(0.5),
+            "TI-84 DEG trig table",
+        ),
+        (
+            "tan(45)",
+            AngleUnit::Deg,
+            Golden::Value(1.0),
+            "TI-84 DEG trig table",
+        ),
+        (
+            "sin(180)",
+            AngleUnit::Deg,
+            Golden::Value(0.0),
+            "f64 gives ~1.22e-16 (item 2); within tolerance of 0",
+        ),
+        // --- inverse trig (items 2–3) ---
+        (
+            "asin(0.5)",
+            AngleUnit::Rad,
+            Golden::Value(std::f64::consts::FRAC_PI_6),
+            "Wolfram asin(1/2) = π/6",
+        ),
+        (
+            "asin(0.5)",
+            AngleUnit::Deg,
+            Golden::Value(30.0),
+            "TI-84 DEG mode: inverse trig returns degrees (item 2)",
+        ),
+        (
+            "atan(1)",
+            AngleUnit::Rad,
+            Golden::Value(std::f64::consts::FRAC_PI_4),
+            "Wolfram atan(1) = π/4",
+        ),
+        // --- logs and exp (item 2) ---
+        (
+            "ln(e)",
+            AngleUnit::Rad,
+            Golden::Value(1.0),
+            "Wolfram ln(e) = 1",
+        ),
+        (
+            "log(100)",
+            AngleUnit::Rad,
+            Golden::Value(2.0),
+            "TI-84 log key (base 10)",
+        ),
+        (
+            "exp(1)",
+            AngleUnit::Rad,
+            Golden::Value(std::f64::consts::E),
+            "Wolfram exp(1) = e",
+        ),
+        (
+            "e^2",
+            AngleUnit::Rad,
+            Golden::Value(7.38905609893065),
+            "Wolfram e² (powf last bits are implementation-defined)",
+        ),
+        // --- roots (items 5, S11) ---
+        (
+            "sqrt(2)",
+            AngleUnit::Rad,
+            Golden::Exact(std::f64::consts::SQRT_2),
+            "IEEE 754 sqrt is correctly rounded",
+        ),
+        (
+            "sqrt(10)",
+            AngleUnit::Rad,
+            Golden::Value(3.1622776601683795),
+            "Wolfram √10",
+        ),
+        (
+            "nthroot(3, 8)",
+            AngleUnit::Rad,
+            Golden::Exact(2.0),
+            "Wolfram cube root of 8",
+        ),
+        (
+            "nthroot(3, -8)",
+            AngleUnit::Rad,
+            Golden::Exact(-2.0),
+            "S11 ruling: odd index of a negative yields the real root",
+        ),
+        // --- factorial (items 5, 10) ---
+        ("5!", AngleUnit::Rad, Golden::Exact(120.0), "Wolfram 5!"),
+        ("0!", AngleUnit::Rad, Golden::Exact(1.0), "Wolfram 0! = 1"),
+        (
+            "10!",
+            AngleUnit::Rad,
+            Golden::Exact(3628800.0),
+            "Wolfram 10!; f64-exact (every intermediate product too)",
+        ),
+        // --- int/round/abs/min/max (items 5, 9) ---
+        ("abs(-4)", AngleUnit::Rad, Golden::Exact(4.0), "TI-84 abs("),
+        (
+            "int(-2.5)",
+            AngleUnit::Rad,
+            Golden::Exact(-3.0),
+            "TI-30X Pro family: int( = floor (item 9)",
+        ),
+        (
+            "round(3.7)",
+            AngleUnit::Rad,
+            Golden::Exact(4.0),
+            "TI-84 round(",
+        ),
+        (
+            "round(1234.5, -2)",
+            AngleUnit::Rad,
+            Golden::Exact(1200.0),
+            "TI-84 round( with negative digits",
+        ),
+        (
+            "min(3, 7)",
+            AngleUnit::Rad,
+            Golden::Exact(3.0),
+            "TI-84 min(",
+        ),
+        (
+            "max(3, 7)",
+            AngleUnit::Rad,
+            Golden::Exact(7.0),
+            "TI-84 max(",
+        ),
+        // --- nPr/nCr with precedence pins (item 4) ---
+        ("5nPr2", AngleUnit::Rad, Golden::Exact(20.0), "TI-84 nPr"),
+        ("5ncr2", AngleUnit::Rad, Golden::Exact(10.0), "TI-84 nCr"),
+        (
+            "2+3nPr4",
+            AngleUnit::Rad,
+            Golden::Exact(2.0),
+            "item 4: nPr binds looser than +",
+        ),
+        (
+            "2*3nPr4",
+            AngleUnit::Rad,
+            Golden::Exact(0.0),
+            "item 4: nPr binds tighter than *",
+        ),
+        (
+            "2^3nPr4",
+            AngleUnit::Rad,
+            Golden::Exact(1680.0),
+            "item 4: (2^3)nPr4, ^ binds tightest",
+        ),
+        // --- scientific input (item 6) ---
+        (
+            "1E5",
+            AngleUnit::Rad,
+            Golden::Exact(100000.0),
+            "item 6: scientific literal",
+        ),
+        (
+            "2E-3",
+            AngleUnit::Rad,
+            Golden::Exact(0.002),
+            "item 6: negative exponent",
+        ),
+        // --- implicit multiplication (item 11) ---
+        (
+            "2pi",
+            AngleUnit::Rad,
+            Golden::Exact(2.0 * std::f64::consts::PI),
+            "item 11; 2×π is an exact power-of-two product in IEEE 754",
+        ),
+        (
+            "2(3+4)",
+            AngleUnit::Rad,
+            Golden::Exact(14.0),
+            "item 11: number before parenthesis",
+        ),
+        (
+            "3sin(30)",
+            AngleUnit::Deg,
+            Golden::Value(1.5),
+            "item 11 + DEG trig: 3×sin(30°)",
+        ),
+        // --- domain errors and non-real pass-through (items 3, 5) ---
+        (
+            "sqrt(-2)",
+            AngleUnit::Rad,
+            Golden::NaN,
+            "item 5: NaN pass-through → ERR:NONREAL ANS",
+        ),
+        (
+            "ln(-1)",
+            AngleUnit::Rad,
+            Golden::Err(CalcError::DomainError),
+            "item 5: ln of x ≤ 0 → ERR:DOMAIN",
+        ),
+        (
+            "log(0)",
+            AngleUnit::Rad,
+            Golden::Err(CalcError::DomainError),
+            "item 5: log of x ≤ 0 → ERR:DOMAIN",
+        ),
+        (
+            "asin(2)",
+            AngleUnit::Rad,
+            Golden::Err(CalcError::DomainError),
+            "item 3: |x| > 1 → ERR:DOMAIN, not NaN",
+        ),
+        (
+            "2.5!",
+            AngleUnit::Rad,
+            Golden::Err(CalcError::DomainError),
+            "item 5: non-integer factorial → ERR:DOMAIN",
+        ),
+    ]
+}
+
 #[test]
 fn golden_values() {
     for (input, expected, source) in golden_table() {
@@ -182,6 +439,42 @@ fn golden_values() {
             Golden::Err(want) => {
                 let got = evaluate(input);
                 assert_eq!(got, Err(want.clone()), "{input:?} [{source}]");
+            }
+        }
+    }
+}
+
+#[test]
+fn golden_values_v2() {
+    for (input, angle, expected, source) in golden_table_v2() {
+        match expected {
+            Golden::Exact(want) => {
+                let got = evaluate_with_settings(input, |_| None, Limits::default(), angle)
+                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
+                assert!(
+                    got == want,
+                    "{input:?} [{angle:?}]: expected exact {want}, got {got} [{source}]"
+                );
+            }
+            Golden::Value(want) => {
+                let got = evaluate_with_settings(input, |_| None, Limits::default(), angle)
+                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
+                assert!(
+                    (got - want).abs() < 1e-9,
+                    "{input:?} [{angle:?}]: expected ~{want}, got {got} [{source}]"
+                );
+            }
+            Golden::NaN => {
+                let got = evaluate_with_settings(input, |_| None, Limits::default(), angle)
+                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
+                assert!(
+                    got.is_nan(),
+                    "{input:?} [{angle:?}]: expected NaN, got {got} [{source}]"
+                );
+            }
+            Golden::Err(want) => {
+                let got = evaluate_with_settings(input, |_| None, Limits::default(), angle);
+                assert_eq!(got, Err(want.clone()), "{input:?} [{angle:?}] [{source}]");
             }
         }
     }
