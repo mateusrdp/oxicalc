@@ -5,9 +5,11 @@
 //! evaluator for Basic mode; see `ROADMAP.md`.
 
 mod error;
+mod parser;
 mod tokenizer;
 
 pub use error::CalcError;
+pub use parser::{BinOp, Expr, parse};
 pub use tokenizer::{Token, tokenize};
 
 /// Placeholder test proving the test harness is wired up.

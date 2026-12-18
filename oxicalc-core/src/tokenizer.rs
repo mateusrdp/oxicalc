@@ -50,6 +50,15 @@ impl Token {
 
 /// Split `input` into tokens. Positions in errors are byte offsets.
 pub fn tokenize(input: &str) -> Result<Vec<Token>, CalcError> {
+    Ok(tokenize_with_positions(input)?
+        .into_iter()
+        .map(|(token, _)| token)
+        .collect())
+}
+
+/// Like [`tokenize`], but each token carries its start byte offset. The
+/// parser uses this for positioned error messages.
+pub(crate) fn tokenize_with_positions(input: &str) -> Result<Vec<(Token, usize)>, CalcError> {
     let mut tokens = Vec::new();
     let mut i = 0;
     while i < input.len() {
@@ -60,7 +69,7 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>, CalcError> {
         }
         if ch.is_ascii_digit() || ch == '.' {
             let (token, next) = scan_number(input, i)?;
-            tokens.push(token);
+            tokens.push((token, i));
             i = next;
             continue;
         }
@@ -74,7 +83,7 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>, CalcError> {
             {
                 i += 1;
             }
-            tokens.push(Token::Ident(input[start..i].to_ascii_lowercase()));
+            tokens.push((Token::Ident(input[start..i].to_ascii_lowercase()), start));
             continue;
         }
         let token = match ch {
@@ -88,7 +97,7 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>, CalcError> {
             ')' => Token::RParen,
             _ => return Err(CalcError::InvalidCharacter { ch, position: i }),
         };
-        tokens.push(token);
+        tokens.push((token, i));
         i += ch.len_utf8();
     }
     Ok(tokens)
