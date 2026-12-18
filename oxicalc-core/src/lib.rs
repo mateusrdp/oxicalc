@@ -30,8 +30,3 @@ pub fn evaluate_with_vars(
     let expr = parse(input)?;
     eval::<FloatDomain, _>(&expr, vars)
 }
-
-/// Placeholder test proving the test harness is wired up.
-/// Replaced by golden-file math tests in v0.1.
-#[test]
-fn scaffold_wired() {}
