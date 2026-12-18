@@ -1,0 +1,211 @@
+//! Config persistence: TOML file in the platform config directory.
+//! v0.1 stores mode ("basic") and angle unit (stored, unused until v0.2).
+
+use std::path::{Path, PathBuf};
+
+/// Calculator mode. v0.1 ships Basic only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Basic,
+}
+
+/// Angle unit for trigonometry. Stored from v0.1; unused until v0.2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AngleUnit {
+    #[default]
+    Deg,
+    Rad,
+}
+
+/// Persisted application configuration.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub mode: Mode,
+    pub angle_unit: AngleUnit,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            mode: Mode::Basic,
+            angle_unit: AngleUnit::Deg,
+        }
+    }
+}
+
+/// Why loading or saving the config failed.
+#[derive(Debug)]
+pub enum ConfigError {
+    Io(std::io::Error),
+    Parse(toml::de::Error),
+    Ser(toml::ser::Error),
+}
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "config I/O error: {e}"),
+            Self::Parse(e) => write!(f, "config parse error: {e}"),
+            Self::Ser(e) => write!(f, "config serialization error: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+/// Platform config directory for OxiCalc, or `None` when no home/env can be
+/// resolved. Linux/BSD: `$XDG_CONFIG_HOME` (else `~/.config`) + `/oxicalc`;
+/// macOS: `~/Library/Application Support/oxicalc`; Windows: `%APPDATA%\oxicalc`.
+pub fn config_dir() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .map(|p| p.join("oxicalc"))
+    } else if cfg!(target_os = "macos") {
+        home_dir().map(|h| {
+            h.join("Library")
+                .join("Application Support")
+                .join("oxicalc")
+        })
+    } else {
+        // XDG spec says ignore a non-absolute $XDG_CONFIG_HOME; v0.1 keeps
+        // this simple (set and non-empty wins).
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| home_dir().map(|h| h.join(".config")))?;
+        Some(base.join("oxicalc"))
+    }
+}
+
+/// Path of the config file: `config_dir()/config.toml`.
+pub fn config_path() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("config.toml"))
+}
+
+/// Load the config at `path`. A missing file yields [`Config::default`];
+/// unreadable or corrupt content is an error.
+pub fn load(path: &Path) -> Result<Config, ConfigError> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => toml::from_str(&text).map_err(ConfigError::Parse),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) => Err(ConfigError::Io(e)),
+    }
+}
+
+/// Write `config` to `path` as TOML, creating parent directories as needed.
+pub fn save(config: &Config, path: &Path) -> Result<(), ConfigError> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(ConfigError::Io)?;
+    }
+    let text = toml::to_string_pretty(config).map_err(ConfigError::Ser)?;
+    std::fs::write(path, text).map_err(ConfigError::Io)
+}
+
+// `std::env::home_dir` is deprecated; resolve the home directory from env.
+fn home_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let var = "USERPROFILE";
+    #[cfg(not(windows))]
+    let var = "HOME";
+    std::env::var_os(var).map(PathBuf::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_path(name: &str) -> PathBuf {
+        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "oxicalc-config-test-{}-{name}-{n}.toml",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn default_serializes_to_expected_toml() {
+        let text = toml::to_string(&Config::default()).unwrap();
+        assert!(text.contains("mode = \"basic\""), "{text}");
+        assert!(text.contains("angle_unit = \"deg\""), "{text}");
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back, Config::default());
+    }
+
+    #[test]
+    fn rad_angle_unit_round_trips() {
+        let cfg = Config {
+            mode: Mode::Basic,
+            angle_unit: AngleUnit::Rad,
+        };
+        let text = toml::to_string(&cfg).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back, cfg);
+    }
+
+    #[test]
+    fn missing_fields_fall_back_to_defaults() {
+        let cfg: Config = toml::from_str("angle_unit = \"rad\"\n").unwrap();
+        assert_eq!(
+            cfg,
+            Config {
+                mode: Mode::Basic,
+                angle_unit: AngleUnit::Rad
+            }
+        );
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let path = temp_path("roundtrip");
+        let _ = std::fs::remove_file(&path);
+        let cfg = Config {
+            mode: Mode::Basic,
+            angle_unit: AngleUnit::Rad,
+        };
+        save(&cfg, &path).unwrap();
+        assert_eq!(load(&path).unwrap(), cfg);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn save_creates_missing_parent_dirs() {
+        let dir = std::env::temp_dir().join(format!(
+            "oxicalc-config-test-{}-dirs-{}",
+            std::process::id(),
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("nested").join("config.toml");
+        save(&Config::default(), &path).unwrap();
+        assert_eq!(load(&path).unwrap(), Config::default());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn load_missing_file_returns_default() {
+        let path = temp_path("missing");
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(load(&path).unwrap(), Config::default());
+    }
+
+    #[test]
+    fn load_corrupt_file_errors() {
+        let path = temp_path("corrupt");
+        std::fs::write(&path, "not toml {{{").unwrap();
+        assert!(matches!(load(&path), Err(ConfigError::Parse(_))));
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn config_dir_resolves_on_unix() {
+        assert!(config_dir().is_some());
+        assert!(config_path().is_some());
+    }
+}

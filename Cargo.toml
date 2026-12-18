@@ -13,3 +13,5 @@ authors = ["Mat"]
 [workspace.dependencies]
 slint = "1.19"
 slint-build = "1.19"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"

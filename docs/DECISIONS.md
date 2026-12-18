@@ -52,3 +52,15 @@ parser (~300 lines) keeps `oxicalc-core` dependency-free.
 The expression evaluator is generic over a `Domain` trait abstracting the
 numeric type. The float backend ships in v0.1; an exact/rational backend can
 be added later without rewriting tokenizer, parser, or evaluator.
+
+## D-009 — Config stack: serde + toml, platform config dir (accepted, 2026-12-18)
+
+Config persistence uses `serde` (derive) + `toml`, written to
+`<config dir>/oxicalc/config.toml` (XDG on Linux, `~/Library/Application
+Support` on macOS, `%APPDATA%` on Windows). Hand-rolling TOML parsing was
+rejected: format-compatibility and maintenance cost outweigh two permissive
+deps (policy rule 2 satisfied: justified here and in `DEPENDENCIES.md`).
+Config-path logic lives in `oxicalc-app`, never in `oxicalc-core` (D-007).
+v0.1 stores `mode` ("basic") and `angle_unit` (default `deg`; consumed in
+v0.2). A missing config file loads as defaults; corrupt content is an error,
+not a silent reset.
