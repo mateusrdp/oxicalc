@@ -21,14 +21,6 @@
 //! mathematically correct `pmf = 0` / `cdf = 1` (verified in statrs 0.18
 //! source: short-circuit branches, no special case needed here).
 
-// The math lands (task 5) before its consumers: the Stat-mode UI wires it
-// in task 6b. `oxicalc-app` is a binary crate, so unused `pub` items trip
-// `dead_code` under `-D warnings` until then. Remove this allowance in the
-// task that wires the distributions into `main.rs` (reason recorded in
-// D-029; D-015 precedent, same pattern as D-026/D-027/D-028 for
-// `lists.rs`/`stats.rs`/`regression.rs`).
-#![allow(dead_code)]
-
 use statrs::distribution::{
     Binomial, Continuous, ContinuousCDF, Discrete, DiscreteCDF, Normal, Poisson, StudentsT,
 };

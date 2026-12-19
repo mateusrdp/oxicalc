@@ -46,6 +46,17 @@ export component AppWindow inherits Window {
     // generates setters only for declared properties.
     in property <bool> stat-mode: false;
     in property <bool> finance-mode: false;
+    // Stat overlays (Task 6b): display-only like the mode menu — Rust owns
+    // the state and renders title/rows/hint; `capture-key-pressed` routes
+    // the keyboard to the `stat-*` callbacks while an overlay is open.
+    in property <bool> stat-overlay-open: false;
+    in property <string> stat-overlay-title: "";
+    in property <[string]> stat-overlay-rows: [];
+    in property <int> stat-overlay-selected: 0;
+    in property <string> stat-overlay-hint: "";
+    // Stat result panel (Task 6b): multi-line stats output shown in Stat
+    // mode once an action has run; the empty string hides the panel.
+    in property <string> stat-result-text: "";
     // STO inline prompt (Task 11): view-owned modal state (no Rust state
     // needed). A letter stores via `store-to-variable`; Esc cancels.
     property <bool> stopping: false;
@@ -68,6 +79,17 @@ export component AppWindow inherits Window {
     // Keypad token insertion (Task 11): Rust appends the token to the input
     // line (all-or-nothing against the input cap).
     callback insert-token(string);
+    // Stat mode (Task 6b): strip entries (LIST/1-VAR/REG/DIST) and the
+    // overlay keyboard set, fired from `capture-key-pressed` and the strip.
+    callback stat-open-list;
+    callback stat-one-var;
+    callback stat-open-reg;
+    callback stat-open-dist;
+    callback stat-move(int);
+    callback stat-confirm;
+    callback stat-cancel;
+    callback stat-digit(string);
+    callback stat-backspace;
 
     FocusScope {
         // The input field owns focus, so typing goes straight to it; the
@@ -139,6 +161,64 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 return accept;
+            }
+            // While a Stat overlay is open it owns the keyboard (Task 6b):
+            // navigation and value editing; everything else is consumed so
+            // the input field never sees overlay keys.
+            if (root.stat-overlay-open) {
+                if (event.text == Key.UpArrow) {
+                    root.stat-move(-1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.stat-move(1);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
+                    root.stat-confirm();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.stat-cancel();
+                    return accept;
+                }
+                if (event.text == Key.Backspace) {
+                    root.stat-backspace();
+                    return accept;
+                }
+                if (event.text.character-count == 1) {
+                    if (event.text == "0" || event.text == "1" || event.text == "2"
+                            || event.text == "3" || event.text == "4" || event.text == "5"
+                            || event.text == "6" || event.text == "7" || event.text == "8"
+                            || event.text == "9" || event.text == "." || event.text == "-"
+                            || event.text == " " || event.text == ",") {
+                        root.stat-digit(event.text);
+                    }
+                    return accept;
+                }
+                return accept;
+            }
+            // Stat mode shortcuts (Task 6b): Ctrl+L list editor, Ctrl+1
+            // 1-Var Stats, Ctrl+R regression, Ctrl+D distributions. The
+            // mode menu keeps precedence (checked above); STO stays on
+            // Ctrl+S in every mode.
+            if (root.stat-mode && event.modifiers.control) {
+                if (event.text == "l" || event.text == "L") {
+                    root.stat-open-list();
+                    return accept;
+                }
+                if (event.text == "1") {
+                    root.stat-one-var();
+                    return accept;
+                }
+                if (event.text == "r" || event.text == "R") {
+                    root.stat-open-reg();
+                    return accept;
+                }
+                if (event.text == "d" || event.text == "D") {
+                    root.stat-open-dist();
+                    return accept;
+                }
             }
             // Ctrl+S opens the STO inline prompt (works in both modes; the
             // keypad's STO button does the same in Scientific mode).
@@ -234,6 +314,27 @@ export component AppWindow inherits Window {
                 horizontal-alignment: right;
             }
 
+            // Stat result panel (Task 6b): multi-line stats output in a
+            // subtle card, shown in Stat mode once an action has run.
+            // Monospace for tabular numerals; left-aligned to read like the
+            // TI-84 stat screens.
+            if root.stat-mode && root.stat-result-text != "": Rectangle {
+                border-radius: 8px;
+                background: #313244;
+                height: stat-panel-text.preferred-height + 20px;
+
+                stat-panel-text := Text {
+                    x: 10px;
+                    y: 10px;
+                    width: parent.width - 20px;
+                    text: root.stat-result-text;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    horizontal-alignment: left;
+                }
+            }
+
             // STO inline prompt (Task 11): shown while `stopping`. Type one
             // letter (a–Z) to store the last result under it; Esc cancels.
             if root.stopping: Text {
@@ -321,6 +422,41 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+
+            // Stat keypad strip (Task 6b): the four Stat entries. Overlays
+            // are display-only (Rust renders title/rows/hint); 1-VAR runs
+            // on the current list and fills the result panel above.
+            if root.stat-mode: VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: "LIST";
+                        clicked => {
+                            root.stat-open-list();
+                        }
+                    }
+                    Button {
+                        text: "1-VAR";
+                        clicked => {
+                            root.stat-one-var();
+                        }
+                    }
+                    Button {
+                        text: "REG";
+                        clicked => {
+                            root.stat-open-reg();
+                        }
+                    }
+                    Button {
+                        text: "DIST";
+                        clicked => {
+                            root.stat-open-dist();
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -355,6 +491,45 @@ export component AppWindow inherits Window {
 
             Text {
                 text: "Up/Down move   Left/Right change   Enter edit   Esc close";
+                color: #585b70;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Stat overlay (Task 6b): list editor, regression and distribution
+    // flows. Display-only like the mode menu: Rust renders title/rows/hint
+    // and owns every state change; `capture-key-pressed` routes keys to the
+    // `stat-*` callbacks while `stat-overlay-open` is true.
+    if root.stat-overlay-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #11111bee;
+
+        VerticalLayout {
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            Text {
+                text: root.stat-overlay-title;
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+
+            for row[i] in root.stat-overlay-rows: Text {
+                text: i == root.stat-overlay-selected ? "> " + row : "  " + row;
+                color: i == root.stat-overlay-selected ? #cdd6f4 : #9399b2;
+                font-family: "monospace";
+                font-size: 15px;
+            }
+
+            Text {
+                text: root.stat-overlay-hint;
                 color: #585b70;
                 font-family: "monospace";
                 font-size: 12px;

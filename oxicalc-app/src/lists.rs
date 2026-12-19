@@ -8,13 +8,6 @@
 //! (D-012 family). Lists are a Stat-mode concern only: they are **not**
 //! expression variables, and the evaluator never resolves `L1`.
 
-// The store lands (task 2) before its consumers: Stat mode UI wires it in
-// task 6b. `oxicalc-app` is a binary crate, so unused `pub` items trip
-// `dead_code` under `-D warnings` until then. Remove this allowance in the
-// task that wires the store into `main.rs` (D-015 precedent; reason
-// recorded in D-026).
-#![allow(dead_code)]
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -55,6 +48,12 @@ impl Lists {
 
     /// Drop the list stored under `name`, returning it to its never-stored
     /// state (`get` then yields `None`). Invalid names are ignored.
+    // No wired consumer yet: the Task 6b editor clears a list by committing
+    // an empty buffer; TI's STAT ▸ EDIT ▸ Clear Entry (distinct from empty,
+    // it restores the never-stored state) is out of Task 6b's approved
+    // callback set. Scoped allowance per the Task 6b ruling 1 (D-015
+    // precedent; recorded in D-026's status note).
+    #[allow(dead_code)]
     pub fn clear(&mut self, name: &str) {
         if let Some(key) = canonical_name(name) {
             self.0.remove(key);
@@ -255,5 +254,32 @@ mod tests {
         );
         let back: Lists = toml::from_str(&text).unwrap();
         assert_eq!(back, lists);
+    }
+
+    #[test]
+    fn bridge_normalizes_uppercase_keys() {
+        // Task 6b bridge test: a hand-edited file may use uppercase keys
+        // (D-026 pins case-insensitivity, so TOML's distinct `l1`/`L1` both
+        // reaching the bridge must normalize — not error).
+        let path = temp_path("bridge-upper");
+        std::fs::write(&path, "L1 = [2.0, 3.0]\n").unwrap();
+        let loaded = load(&path).unwrap();
+        assert_eq!(loaded.get("L1"), Some(&[2.0, 3.0][..]));
+        assert_eq!(loaded.get("l1"), Some(&[2.0, 3.0][..]));
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn bridge_rejects_invalid_and_duplicate_keys() {
+        // Out-of-range names error instead of storing names the store would
+        // never produce.
+        let path = temp_path("bridge-invalid");
+        std::fs::write(&path, "l7 = [1.0]\n").unwrap();
+        assert!(matches!(load(&path), Err(ListsError::Parse(_))));
+        // Keys that collide after normalization error via the bridge's dup
+        // check (TOML itself accepts `L1` and `l1` as distinct keys).
+        std::fs::write(&path, "L1 = [1.0]\nl1 = [2.0]\n").unwrap();
+        assert!(matches!(load(&path), Err(ListsError::Parse(_))));
+        std::fs::remove_file(&path).unwrap();
     }
 }

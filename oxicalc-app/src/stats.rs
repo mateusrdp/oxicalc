@@ -8,13 +8,6 @@
 //! S1 p. 206 statistical-variables table plus Med/MinX/MaxX (pp. 206–207).
 //! Q1/Q3 are deliberately omitted (research §3: reference only).
 
-// The math lands (task 3) before its consumers: the Stat-mode UI wires it
-// in tasks 5/6b. `oxicalc-app` is a binary crate, so unused `pub` items
-// trip `dead_code` under `-D warnings` until then. Remove this allowance in
-// the task that wires `one_var_stats` into `main.rs` (reason recorded in
-// D-027; D-015 precedent, same pattern as D-026 for `lists.rs`).
-#![allow(dead_code)]
-
 /// One-variable summary statistics: the TI-84 `1-Var Stats` output set
 /// (S1 p. 206 statistical-variables table, plus Med/MinX/MaxX, pp. 206–207).
 #[derive(Debug, Clone, PartialEq)]

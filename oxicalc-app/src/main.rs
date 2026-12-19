@@ -24,6 +24,9 @@ fn main() -> Result<(), slint::PlatformError> {
     // Named variables (a–Z) load next to the config; a corrupt file warns
     // and starts empty, never fatal.
     let variables = std::rc::Rc::new(std::cell::RefCell::new(load_variables()));
+    // Statistics lists (L1–L6, Task 6b) load next to the config with the
+    // same degrade-never-fatal pattern (D-026).
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(load_lists()));
     let ui = AppWindow::new()?;
 
     ui.set_status_text(status_text(&cfg.borrow()).into());
@@ -43,23 +46,53 @@ fn main() -> Result<(), slint::PlatformError> {
     let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
     // Mode menu state (Task 10): the view is display-only, Rust owns this.
     let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    // Stat mode state (Task 6b): current list + open overlay; the view is
+    // display-only here too.
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
 
-    wire_callbacks(&ui, cfg, variables, history, last_value, menu);
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+        },
+    );
 
     ui.run()
 }
 
-/// Wire every UI callback to the shared state. Extracted from `main` so the
-/// headless UI tests (`ui_tests.rs`) drive the exact same handlers against
-/// in-memory state — no config or variables file is read or written.
-fn wire_callbacks(
-    ui: &AppWindow,
+/// The app's shared state handles, grouped so `wire_callbacks` takes one
+/// argument instead of eight (clippy `too_many_arguments`). Every field is
+/// an `Rc<RefCell<..>>` shared with the callbacks; `wire_callbacks`
+/// destructures them back into per-closure clones.
+struct UiHandles {
     cfg: std::rc::Rc<std::cell::RefCell<config::Config>>,
     variables: std::rc::Rc<std::cell::RefCell<variables::Variables>>,
     history: std::rc::Rc<std::cell::RefCell<history::History>>,
     last_value: std::rc::Rc<std::cell::RefCell<Option<f64>>>,
     menu: std::rc::Rc<std::cell::RefCell<MenuState>>,
-) {
+    lists: std::rc::Rc<std::cell::RefCell<lists::Lists>>,
+    stat: std::rc::Rc<std::cell::RefCell<StatState>>,
+}
+
+/// Wire every UI callback to the shared state. Extracted from `main` so the
+/// headless UI tests (`ui_tests.rs`) drive the exact same handlers against
+/// in-memory state — no config or variables file is read or written.
+fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
+    let UiHandles {
+        cfg,
+        variables,
+        history,
+        last_value,
+        menu,
+        lists,
+        stat,
+    } = handles;
     // Slint stores callbacks on the component itself, so they capture a weak
     // handle: a strong capture would be a reference cycle that leaks the
     // component (see slint::ComponentHandle docs).
@@ -215,6 +248,7 @@ fn wire_callbacks(
         let weak = weak.clone();
         let cfg = cfg.clone();
         let menu = menu.clone();
+        let stat = stat.clone();
         move || {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -225,6 +259,11 @@ fn wire_callbacks(
                 // Always open at the first row, out of any stale edit.
                 m.selected = 0;
                 m.editing = None;
+                // The mode menu owns the screen: a Stat overlay (Task 6b)
+                // never stacks under it.
+                stat.borrow_mut().overlay = None;
+                stat.borrow_mut().error = None;
+                ui.set_stat_overlay_open(false);
             }
             let open = m.open;
             drop(m);
@@ -257,6 +296,7 @@ fn wire_callbacks(
         let weak = weak.clone();
         let cfg = cfg.clone();
         let menu = menu.clone();
+        let stat = stat.clone();
         move |delta: i32| {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -279,6 +319,12 @@ fn wire_callbacks(
                 ui.set_status_text(status_text(&cfg.borrow()).into());
                 // Mode row changes retoggle the keypad strips (Tasks 11, 6b, 8).
                 apply_mode_display(&ui, &cfg.borrow());
+                // Leaving Stat mode drops any open Stat overlay (the view
+                // side is cleared by apply_mode_display).
+                if cfg.borrow().mode != config::Mode::Stat {
+                    stat.borrow_mut().overlay = None;
+                    stat.borrow_mut().error = None;
+                }
                 refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
             }
         }
@@ -387,6 +433,347 @@ fn wire_callbacks(
                 drop(m);
                 refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
             }
+        }
+    });
+
+    // ---- Stat mode (Task 6b) ----------------------------------------------
+    // Overlays are display-only like the mode menu: handlers mutate the
+    // RefCell state, refresh the view, and persist list commits immediately
+    // (D-026). Transient errors (bad value/parameter) surface in the overlay
+    // hint via `StatState::error` and clear on the next action.
+
+    ui.on_stat_open_list({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut st = stat.borrow_mut();
+                st.error = None;
+                st.overlay = Some(StatOverlay::ListEditor { editing: None });
+            }
+            refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
+        }
+    });
+
+    ui.on_stat_open_reg({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut st = stat.borrow_mut();
+                st.error = None;
+                st.overlay = Some(StatOverlay::Reg {
+                    stage: RegStage::Type,
+                    ty: 0,
+                    x: st.current,
+                    y: st.current,
+                });
+            }
+            refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
+        }
+    });
+
+    ui.on_stat_open_dist({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut st = stat.borrow_mut();
+                st.error = None;
+                st.overlay = Some(StatOverlay::Dist {
+                    ty: 0,
+                    kind: 0,
+                    stage: 0,
+                    params: Vec::new(),
+                    buf: None,
+                });
+            }
+            refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
+        }
+    });
+
+    // 1-Var Stats on the current list: fills the result panel, never the
+    // expression result line. An empty or never-stored list is an inline
+    // error (StatsError::Empty has no TI-documented behavior; R2 ruling).
+    ui.on_stat_one_var({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let name = format!("L{}", stat.borrow().current + 1);
+            match lists.borrow().get(&name) {
+                Some(vals) if !vals.is_empty() => match stats::one_var_stats(vals) {
+                    Ok(s) => {
+                        ui.set_stat_result_text(one_var_panel(&name, &s, &cfg.borrow()).into());
+                    }
+                    Err(_) => ui.set_stat_result_text("ERR: EMPTY LIST".into()),
+                },
+                _ => ui.set_stat_result_text("ERR: EMPTY LIST".into()),
+            }
+        }
+    });
+
+    ui.on_stat_move({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move |delta: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut st = stat.borrow_mut();
+                let Some(overlay) = st.overlay.as_mut() else {
+                    st.error = None;
+                    return;
+                };
+                match overlay {
+                    StatOverlay::ListEditor { editing } => {
+                        if editing.is_some() {
+                            return; // arrows do not move the selection mid-edit
+                        }
+                        st.current = cycle_index(st.current, delta, LIST_COUNT);
+                    }
+                    StatOverlay::Reg { stage, ty, x, y } => match stage {
+                        RegStage::Type => *ty = cycle_index(*ty, delta, REG_TYPE_ROWS.len()),
+                        RegStage::X => *x = cycle_index(*x, delta, LIST_COUNT),
+                        RegStage::Y => *y = cycle_index(*y, delta, LIST_COUNT),
+                    },
+                    StatOverlay::Dist {
+                        stage, ty, kind, ..
+                    } => match stage {
+                        0 => *ty = cycle_index(*ty, delta, DIST_NAMES.len()),
+                        1 => *kind = cycle_index(*kind, delta, 2),
+                        _ => return, // parameter entry: arrows do nothing
+                    },
+                }
+                // Only a processed move clears a visible inline error.
+                st.error = None;
+            }
+            refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
+        }
+    });
+
+    ui.on_stat_confirm({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut committed = false;
+            let mut closed = false;
+            let mut panel: Option<String> = None;
+            let current = stat.borrow().current;
+            {
+                let mut st = stat.borrow_mut();
+                st.error = None;
+                match st.overlay.as_mut() {
+                    None => {}
+                    Some(StatOverlay::ListEditor { editing }) => {
+                        if editing.is_none() {
+                            // Enter starts the edit with an empty buffer.
+                            *editing = Some(String::new());
+                        } else {
+                            let buf = editing.clone().unwrap_or_default();
+                            match parse_list_values(&buf) {
+                                Err(e) => st.error = Some(e),
+                                Ok(values) => {
+                                    let name = format!("L{}", current + 1);
+                                    match lists.borrow_mut().set(&name, values) {
+                                        Ok(()) => {
+                                            committed = true;
+                                            *editing = None;
+                                        }
+                                        Err(e) => st.error = Some(format!("ERR: {e}")),
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Some(StatOverlay::Reg { stage, ty, x, y }) => match stage {
+                        RegStage::Type => *stage = RegStage::X,
+                        RegStage::X => *stage = RegStage::Y,
+                        RegStage::Y => {
+                            let (t, xi, yi) = (*ty, *x, *y);
+                            let xs = lists
+                                .borrow()
+                                .get(&format!("L{}", xi + 1))
+                                .map(<[f64]>::to_vec);
+                            let ys = lists
+                                .borrow()
+                                .get(&format!("L{}", yi + 1))
+                                .map(<[f64]>::to_vec);
+                            match (xs, ys) {
+                                (Some(xs), Some(ys)) if !xs.is_empty() && !ys.is_empty() => {
+                                    panel = Some(regression_panel(t, &xs, &ys, &cfg.borrow()));
+                                }
+                                _ => panel = Some("ERR: EMPTY LIST".into()),
+                            }
+                            closed = true;
+                        }
+                    },
+                    Some(StatOverlay::Dist {
+                        ty,
+                        kind,
+                        stage,
+                        params,
+                        buf,
+                    }) => match stage {
+                        0 => *stage = 1,
+                        1 => {
+                            *stage = 2;
+                            *buf = Some(String::new());
+                        }
+                        _ => {
+                            if buf.is_none() {
+                                *buf = Some(String::new());
+                            } else {
+                                let b = buf.clone().unwrap_or_default();
+                                match parse_stat_param(&b) {
+                                    Err(e) => st.error = Some(e),
+                                    Ok(v) => {
+                                        params.push(v);
+                                        if params.len() >= DIST_PARAMS[*ty].len() {
+                                            panel =
+                                                Some(dist_panel(*ty, *kind, params, &cfg.borrow()));
+                                            closed = true;
+                                        } else {
+                                            *buf = Some(String::new());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                }
+            }
+            if closed {
+                stat.borrow_mut().overlay = None;
+            }
+            if committed {
+                save_lists(&lists.borrow());
+            }
+            if let Some(p) = panel {
+                ui.set_stat_result_text(p.into());
+            }
+            refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
+        }
+    });
+
+    // Esc cancels an open edit first (mode-menu precedent), then closes.
+    ui.on_stat_cancel({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut closed = false;
+            {
+                let mut st = stat.borrow_mut();
+                st.error = None;
+                match st.overlay.as_mut() {
+                    None => {}
+                    Some(StatOverlay::ListEditor { editing }) => {
+                        if editing.is_some() {
+                            *editing = None;
+                        } else {
+                            closed = true;
+                        }
+                    }
+                    Some(_) => closed = true,
+                }
+            }
+            if closed {
+                stat.borrow_mut().overlay = None;
+            }
+            refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
+        }
+    });
+
+    ui.on_stat_digit({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move |digit: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut st = stat.borrow_mut();
+                let mut edited = false;
+                match st.overlay.as_mut() {
+                    Some(StatOverlay::ListEditor { editing: Some(buf) })
+                    | Some(StatOverlay::Dist { buf: Some(buf), .. })
+                        if buf.chars().count() < STAT_BUFFER_CAP =>
+                    {
+                        buf.push_str(digit.as_str());
+                        edited = true;
+                    }
+                    _ => {} // digits outside an edit buffer are ignored
+                }
+                if edited {
+                    // Only real typing clears a visible inline error.
+                    st.error = None;
+                }
+            }
+            refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
+        }
+    });
+
+    ui.on_stat_backspace({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let lists = lists.clone();
+        let stat = stat.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut st = stat.borrow_mut();
+                let mut edited = false;
+                match st.overlay.as_mut() {
+                    Some(StatOverlay::ListEditor { editing: Some(buf) })
+                    | Some(StatOverlay::Dist { buf: Some(buf), .. })
+                        if !buf.is_empty() =>
+                    {
+                        buf.pop();
+                        edited = true;
+                    }
+                    _ => {}
+                }
+                if edited {
+                    st.error = None;
+                }
+            }
+            refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
         }
     });
 }
@@ -598,6 +985,362 @@ fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
     ui.set_scientific_mode(cfg.mode == Mode::Scientific);
     ui.set_stat_mode(cfg.mode == Mode::Stat);
     ui.set_finance_mode(cfg.mode == Mode::Finance);
+    if cfg.mode != Mode::Stat {
+        // Leaving Stat mode hides the strip, the result panel and any open
+        // overlay (the Rust-side state is reset by the mode-cycle handler).
+        ui.set_stat_result_text(String::new().into());
+        ui.set_stat_overlay_open(false);
+    }
+}
+
+// ---- Stat mode (Task 6b) --------------------------------------------------
+
+/// Number of statistics lists (the TI-84's L1..L6).
+const LIST_COUNT: usize = 6;
+/// Cap on a list-editor / distribution-parameter edit buffer (keeps the
+/// store sane; the TI-84's own list buffers are similarly small).
+const STAT_BUFFER_CAP: usize = 256;
+
+/// Regression entries, in cycle order, with their fitted equation.
+const REG_TYPE_ROWS: [&str; 4] = [
+    "LinReg   y=ax+b",
+    "QuadReg  y=ax²+bx+c",
+    "ExpReg   y=a·b^x",
+    "LnReg   y=a·ln(x)+b",
+];
+
+/// Distribution entries, in cycle order.
+const DIST_NAMES: [&str; 4] = ["Normal", "Binomial", "Poisson", "T"];
+/// Parameter names per distribution, in entry order.
+const DIST_PARAMS: [&[&str]; 4] = [
+    &["mu", "sigma", "x"],
+    &["n", "p", "k"],
+    &["lambda", "k"],
+    &["dof", "x"],
+];
+
+/// Stat mode state (Task 6b). The view is display-only (mode-menu
+/// precedent): Rust owns the current list, the open overlay and transient
+/// inline errors.
+#[derive(Default)]
+struct StatState {
+    /// List used by 1-Var Stats and as the regression default (0..6 → L1..L6).
+    current: usize,
+    /// The open overlay, if any.
+    overlay: Option<StatOverlay>,
+    /// Transient inline error (bad list value / bad parameter), shown in the
+    /// overlay hint; cleared on the next action.
+    error: Option<String>,
+}
+
+/// The three Stat overlays. Each owns only the state its stages need;
+/// `refresh_stat_view` renders title/rows/selection/hint from it.
+enum StatOverlay {
+    /// List editor: pick L1..L6 (Up/Down sets the current list), Enter
+    /// opens a value buffer, Enter commits it to the store.
+    ListEditor { editing: Option<String> },
+    /// Regression: pick the fit, then the X list, then the Y list; Enter on
+    /// the Y list fits and closes.
+    Reg {
+        stage: RegStage,
+        ty: usize,
+        x: usize,
+        y: usize,
+    },
+    /// Distributions: pick the distribution, then pdf/cdf, then each
+    /// parameter as a validated numeric buffer; the last commit computes.
+    Dist {
+        ty: usize,
+        kind: usize,
+        stage: u8,
+        params: Vec<String>,
+        buf: Option<String>,
+    },
+}
+
+/// Regression stage: fit type, then X list, then Y list.
+enum RegStage {
+    Type,
+    X,
+    Y,
+}
+
+/// Cycle a usize index through `len` by `delta`, wrapping at both ends.
+fn cycle_index(cur: usize, delta: i32, len: usize) -> usize {
+    (cur as i32 + delta).rem_euclid(len as i32) as usize
+}
+
+/// Load the statistics lists. A missing file yields an empty store;
+/// unreadable or corrupt content warns and starts empty — same contract as
+/// config/variables (D-012 family, D-026).
+fn load_lists() -> lists::Lists {
+    let Some(path) = lists::lists_path() else {
+        return lists::Lists::new();
+    };
+    match lists::load(&path) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("oxicalc: {e} — starting with no lists");
+            lists::Lists::new()
+        }
+    }
+}
+
+/// Persist the lists after a commit; failure warns, never crashes (the
+/// in-memory store stays authoritative until the next restart).
+fn save_lists(lists: &lists::Lists) {
+    if let Some(path) = lists::lists_path()
+        && let Err(e) = lists::save(lists, &path)
+    {
+        eprintln!("oxicalc: could not save lists: {e}");
+    }
+}
+
+/// One row per list for the editor/regression pickers: `L1: 2, 3, 5` or a
+/// placeholder for empty/never-stored lists. Values render with the
+/// configured notation/format, like every other number in the app.
+fn stat_list_rows(lists: &lists::Lists, cfg: &config::Config) -> Vec<String> {
+    (0..LIST_COUNT)
+        .map(|i| {
+            let name = format!("L{}", i + 1);
+            match lists.get(&name) {
+                Some(vals) if !vals.is_empty() => format!(
+                    "{name}: {}",
+                    vals.iter()
+                        .map(|v| format::format_result_with(*v, cfg.notation, cfg.number_format))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                Some(_) => format!("{name}: (empty)"),
+                None => format!("{name}: —"),
+            }
+        })
+        .collect()
+}
+
+/// Parse a list-editor buffer: split on spaces and commas, each token a
+/// finite f64. An empty buffer is an empty list. Non-finite tokens are
+/// rejected, never stored (the keyboard cannot type them, but the parser
+/// must not trust the buffer's provenance). Pure for unit testing.
+fn parse_list_values(buf: &str) -> Result<Vec<f64>, String> {
+    let mut out = Vec::new();
+    for tok in buf.split(|c: char| c == ',' || c.is_ascii_whitespace()) {
+        if tok.is_empty() {
+            continue;
+        }
+        let v: f64 = tok.parse().map_err(|_| "ERR: BAD VALUE".to_string())?;
+        if !v.is_finite() {
+            return Err("ERR: BAD VALUE".into());
+        }
+        out.push(v);
+    }
+    Ok(out)
+}
+
+/// Parse one distribution parameter: a finite f64, kept as its string for
+/// display. Ruling 3: ±inf/NaN never reach the distribution functions —
+/// they fail here with an inline error instead. Pure for unit testing.
+fn parse_stat_param(buf: &str) -> Result<String, String> {
+    let v: f64 = buf.parse().map_err(|_| "ERR: BAD PARAM".to_string())?;
+    if !v.is_finite() {
+        return Err("ERR: BAD PARAM".into());
+    }
+    Ok(buf.to_string())
+}
+
+/// The 1-Var Stats panel text: the TI-84 output set in TI's order. Pure
+/// for unit testing.
+fn one_var_panel(name: &str, s: &stats::OneVarStats, cfg: &config::Config) -> String {
+    let f = |v: f64| format::format_result_with(v, cfg.notation, cfg.number_format);
+    format!(
+        "{name} 1-Var Stats\nn={}  Σx={}  Σx²={}\nx̄={}  Med={}\nSx={}  σx={}\nMin={}  Max={}",
+        s.n,
+        f(s.sum),
+        f(s.sum_sq),
+        f(s.mean),
+        f(s.median),
+        f(s.sx),
+        f(s.sigma_x),
+        f(s.min),
+        f(s.max)
+    )
+}
+
+/// The regression panel text: fitted equation plus coefficients, or the
+/// module's UI-ready error message. Pure for unit testing.
+fn regression_panel(ty: usize, xs: &[f64], ys: &[f64], cfg: &config::Config) -> String {
+    let f = |v: f64| format::format_result_with(v, cfg.notation, cfg.number_format);
+    match ty {
+        0 => regression::linreg(xs, ys).map_or_else(
+            |e| e.to_string(),
+            |r| {
+                format!(
+                    "LinReg  y=ax+b\na={}  b={}\nr={}  r²={}",
+                    f(r.a),
+                    f(r.b),
+                    f(r.r),
+                    f(r.r2)
+                )
+            },
+        ),
+        1 => regression::quadreg(xs, ys).map_or_else(
+            |e| e.to_string(),
+            |r| {
+                format!(
+                    "QuadReg  y=ax²+bx+c\na={}  b={}  c={}\nr²={}",
+                    f(r.a),
+                    f(r.b),
+                    f(r.c),
+                    f(r.r2)
+                )
+            },
+        ),
+        2 => regression::expreg(xs, ys).map_or_else(
+            |e| e.to_string(),
+            |r| {
+                format!(
+                    "ExpReg  y=a·b^x\na={}  b={}\nr={}  r²={}",
+                    f(r.a),
+                    f(r.b),
+                    f(r.r),
+                    f(r.r2)
+                )
+            },
+        ),
+        _ => regression::logreg(xs, ys).map_or_else(
+            |e| e.to_string(),
+            |r| {
+                format!(
+                    "LnReg  y=a·ln(x)+b\na={}  b={}\nr={}  r²={}",
+                    f(r.a),
+                    f(r.b),
+                    f(r.r),
+                    f(r.r2)
+                )
+            },
+        ),
+    }
+}
+
+/// The distribution panel text: name + kind, the parameter echo, and the
+/// computed value (or the module's UI-ready error). Parameters are
+/// guaranteed finite by [`parse_stat_param`]; the distributions gate is a
+/// backstop. Pure for unit testing.
+fn dist_panel(ty: usize, kind: usize, params: &[String], cfg: &config::Config) -> String {
+    let g = |i: usize| {
+        params
+            .get(i)
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(f64::NAN)
+    };
+    let result = match (ty, kind) {
+        (0, 0) => distributions::normal_pdf(g(0), g(1), g(2)),
+        (0, 1) => distributions::normal_cdf(g(0), g(1), g(2)),
+        (1, 0) => distributions::binom_pdf(g(0), g(1), g(2)),
+        (1, 1) => distributions::binom_cdf(g(0), g(1), g(2)),
+        (2, 0) => distributions::poisson_pdf(g(0), g(1)),
+        (2, 1) => distributions::poisson_cdf(g(0), g(1)),
+        (3, 0) => distributions::t_pdf(g(0), g(1)),
+        (3, 1) => distributions::t_cdf(g(0), g(1)),
+        _ => return "ERR: BAD PARAM".into(),
+    };
+    let kind_label = if kind == 0 { "PDF" } else { "CDF" };
+    match result {
+        Ok(v) => format!(
+            "{} {kind_label}\n{}\nvalue: {}",
+            DIST_NAMES[ty],
+            DIST_PARAMS[ty]
+                .iter()
+                .zip(params)
+                .map(|(n, v)| format!("{n}={v}"))
+                .collect::<Vec<_>>()
+                .join("  "),
+            format::format_result_with(v, cfg.notation, cfg.number_format)
+        ),
+        Err(e) => format!("{e}"),
+    }
+}
+
+/// Render the open Stat overlay into the view (title/rows/selection/hint),
+/// like `refresh_menu_view`: display-only, Rust owns all state. A closed
+/// overlay sets `stat-overlay-open` to false.
+fn refresh_stat_view(ui: &AppWindow, cfg: &config::Config, lists: &lists::Lists, stat: &StatState) {
+    let Some(overlay) = &stat.overlay else {
+        ui.set_stat_overlay_open(false);
+        return;
+    };
+    ui.set_stat_overlay_open(true);
+    let (title, rows, selected, hint) = match overlay {
+        StatOverlay::ListEditor { editing } => {
+            let mut rows = stat_list_rows(lists, cfg);
+            if let Some(buf) = editing {
+                rows[stat.current] = format!("L{}: {buf}|", stat.current + 1);
+            }
+            let hint = if editing.is_some() {
+                "values separated by spaces or commas   Enter commit   Backspace edit"
+            } else {
+                "Up/Down pick list   Enter edit   Esc close"
+            };
+            ("LIST EDITOR", rows, stat.current, hint)
+        }
+        StatOverlay::Reg { stage, ty, x, y } => {
+            let (rows, selected) = match stage {
+                RegStage::Type => (REG_TYPE_ROWS.iter().map(|s| s.to_string()).collect(), *ty),
+                RegStage::X => (stat_list_rows(lists, cfg), *x),
+                RegStage::Y => (stat_list_rows(lists, cfg), *y),
+            };
+            let hint = match stage {
+                RegStage::Type => "Up/Down pick fit   Enter continue   Esc close",
+                RegStage::X => "Up/Down pick X list   Enter continue   Esc close",
+                RegStage::Y => "Up/Down pick Y list   Enter fit   Esc close",
+            };
+            ("REGRESSION", rows, selected, hint)
+        }
+        StatOverlay::Dist {
+            ty,
+            kind,
+            stage,
+            params,
+            buf,
+        } => match stage {
+            0 => (
+                "DISTRIBUTIONS",
+                DIST_NAMES.iter().map(|s| s.to_string()).collect(),
+                *ty,
+                "Up/Down pick distribution   Enter continue   Esc close",
+            ),
+            1 => (
+                "DISTRIBUTIONS",
+                vec!["pdf".to_string(), "cdf".to_string()],
+                *kind,
+                "Up/Down pick pdf/cdf   Enter continue   Esc close",
+            ),
+            _ => {
+                let mut rows = Vec::new();
+                for (i, name) in DIST_PARAMS[*ty].iter().enumerate() {
+                    rows.push(if i < params.len() {
+                        format!("{name}: {}", params[i])
+                    } else if i == params.len() {
+                        format!("{name}: {}|", buf.as_deref().unwrap_or_default())
+                    } else {
+                        format!("{name}: —")
+                    });
+                }
+                (
+                    "DISTRIBUTIONS",
+                    rows,
+                    params.len(),
+                    "type parameter   Enter commit   Backspace edit",
+                )
+            }
+        },
+    };
+    let hint = stat.error.as_deref().unwrap_or(hint);
+    let shared: Vec<slint::SharedString> = rows.iter().map(|s| s.as_str().into()).collect();
+    ui.set_stat_overlay_title(title.into());
+    ui.set_stat_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
+    ui.set_stat_overlay_selected(selected as i32);
+    ui.set_stat_overlay_hint(hint.into());
 }
 
 /// Load the config from the platform path, creating the file with defaults
@@ -751,5 +1494,71 @@ mod tests {
         assert_eq!(insert_token("1234", "!", 5), "1234!");
         // A zero cap (defensive; config clamps to ≥1) rejects everything.
         assert_eq!(insert_token("", "x", 0), "");
+    }
+
+    #[test]
+    fn parse_list_values_splits_and_gates() {
+        assert_eq!(
+            parse_list_values("2 3, 5 1,4"),
+            Ok(vec![2.0, 3.0, 5.0, 1.0, 4.0])
+        );
+        assert_eq!(parse_list_values(""), Ok(vec![]));
+        assert_eq!(parse_list_values(" -1.5 , 2 "), Ok(vec![-1.5, 2.0]));
+        // Malformed and non-finite tokens are rejected, never stored.
+        assert!(parse_list_values("1.2.3").is_err());
+        assert!(parse_list_values("inf").is_err());
+        assert!(parse_list_values("1e999").is_err()); // parses to +inf
+    }
+
+    #[test]
+    fn parse_stat_param_gates_non_finite() {
+        assert_eq!(parse_stat_param("0.5"), Ok("0.5".to_string()));
+        assert_eq!(parse_stat_param("-2"), Ok("-2".to_string()));
+        // Ruling 3: ±inf/NaN never reach the distribution functions.
+        assert!(parse_stat_param("inf").is_err());
+        assert!(parse_stat_param("-inf").is_err());
+        assert!(parse_stat_param("NaN").is_err());
+        assert!(parse_stat_param("1e999").is_err());
+        assert!(parse_stat_param("").is_err());
+        assert!(parse_stat_param("1.2.3").is_err());
+    }
+
+    #[test]
+    fn one_var_panel_matches_ti_layout() {
+        // Task 3 anchor list in TI's 1-Var output order.
+        let s = stats::one_var_stats(&[2.0, 3.0, 5.0, 1.0, 4.0]).unwrap();
+        let panel = one_var_panel("L1", &s, &config::Config::default());
+        assert!(panel.contains("L1 1-Var Stats"), "{panel}");
+        assert!(panel.contains("n=5  Σx=15  Σx²=55"), "{panel}");
+        assert!(panel.contains("x̄=3  Med=3"), "{panel}");
+        assert!(panel.contains("Sx=1.58113883  σx=1.41421356"), "{panel}");
+        assert!(panel.contains("Min=1  Max=5"), "{panel}");
+    }
+
+    #[test]
+    fn regression_panel_formats_anchor_and_errors() {
+        let xs = [1.0, 2.0, 3.0];
+        let ys = [2.0, 4.0, 6.0];
+        let panel = regression_panel(0, &xs, &ys, &config::Config::default());
+        assert!(panel.contains("LinReg  y=ax+b"), "{panel}");
+        assert!(panel.contains("a=2  b=0"), "{panel}");
+        assert!(panel.contains("r=1  r²=1"), "{panel}");
+        // QuadReg fits the 3 anchor points exactly (degenerate a=0).
+        let quad = regression_panel(1, &xs, &ys, &config::Config::default());
+        assert!(quad.contains("a=0  b=2  c=0"), "{quad}");
+        assert!(quad.contains("r²=1"), "{quad}");
+        // QuadReg needs ≥ 3 points: fewer error with the module's
+        // UI-ready message.
+        let bad = regression_panel(1, &xs[..2], &ys[..2], &config::Config::default());
+        assert!(bad.contains("not enough points"), "{bad}");
+    }
+
+    #[test]
+    fn dist_panel_formats_anchor_value() {
+        let params = ["0", "1", "0"].map(String::from);
+        let panel = dist_panel(0, 1, &params, &config::Config::default());
+        assert!(panel.contains("Normal CDF"), "{panel}");
+        assert!(panel.contains("mu=0  sigma=1  x=0"), "{panel}");
+        assert!(panel.contains("value: 0.5"), "{panel}");
     }
 }

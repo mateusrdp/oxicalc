@@ -17,13 +17,6 @@
 //! ExpReg y = a·bˣ, LnReg y = a + b·ln(x) — note LnReg's `a` is the
 //! intercept of the transformed fit, the reverse of LinReg's slope `a`.
 
-// The math lands (task 4) before its consumers: the Stat-mode UI wires it
-// in task 6b. `oxicalc-app` is a binary crate, so unused `pub` items trip
-// `dead_code` under `-D warnings` until then. Remove this allowance in the
-// task that wires the regressions into `main.rs` (reason recorded in
-// D-028; D-015 precedent, same pattern as D-026/D-027 for `lists.rs`/`stats.rs`).
-#![allow(dead_code)]
-
 /// Linear least-squares fit `y = ax + b` — TI `LinReg(ax+b)` (S1 p. 201:
 /// "fits the equation y=ax+b to the data using a least-squares fit. It
 /// displays values for a (slope) and b (y-intercept); when DiagnosticOn is
