@@ -6,6 +6,7 @@
 //! variables file is ever read or written.
 
 use super::*;
+use slint::Model as _; // row_data for the overlay-row assertions (Task 8).
 
 /// Initialize the testing platform for **this thread**. The testing backend
 /// is thread-local (i-slint-core's `GLOBAL_CONTEXT` is a thread-local slot),
@@ -41,6 +42,7 @@ fn non_finite_results_never_commit_to_ans() {
     let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
     let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -52,6 +54,7 @@ fn non_finite_results_never_commit_to_ans() {
             menu,
             lists,
             stat,
+            fin,
         },
     );
 
@@ -123,6 +126,7 @@ fn stat_mode_cycle_shows_stat_display_and_1var_result() {
     seed.set("L1", vec![2.0, 3.0, 5.0, 1.0, 4.0]).unwrap();
     let lists = std::rc::Rc::new(std::cell::RefCell::new(seed));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -134,6 +138,7 @@ fn stat_mode_cycle_shows_stat_display_and_1var_result() {
             menu,
             lists,
             stat,
+            fin,
         },
     );
 
@@ -200,6 +205,22 @@ fn apply_mode_display_sets_exactly_one_mode_flag() {
     apply_mode_display(&ui, &cfg);
     assert_eq!(ui.get_stat_result_text().as_str(), "");
     assert!(!ui.get_stat_overlay_open());
+    // Leaving Finance mode hides the panel and any open overlay (same
+    // contract, Task 8).
+    let cfg = config::Config {
+        mode: config::Mode::Finance,
+        ..config::Config::default()
+    };
+    apply_mode_display(&ui, &cfg);
+    ui.set_finance_result_text("PMT=-207.2636421".into());
+    ui.set_finance_overlay_open(true);
+    let cfg = config::Config {
+        mode: config::Mode::Scientific,
+        ..config::Config::default()
+    };
+    apply_mode_display(&ui, &cfg);
+    assert_eq!(ui.get_finance_result_text().as_str(), "");
+    assert!(!ui.get_finance_overlay_open());
 }
 
 /// The list editor: Enter opens the buffer, digits type, Enter commits to
@@ -218,6 +239,7 @@ fn list_editor_edits_commits_and_rejects_bad_values() {
     seed.set("L1", vec![2.0, 3.0, 5.0, 1.0, 4.0]).unwrap();
     let lists = std::rc::Rc::new(std::cell::RefCell::new(seed));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -229,6 +251,7 @@ fn list_editor_edits_commits_and_rejects_bad_values() {
             menu,
             lists: lists.clone(),
             stat,
+            fin,
         },
     );
 
@@ -283,6 +306,7 @@ fn dist_flow_computes_normal_cdf_and_validates_params() {
     let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
     let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -294,6 +318,7 @@ fn dist_flow_computes_normal_cdf_and_validates_params() {
             menu,
             lists,
             stat,
+            fin,
         },
     );
 
@@ -332,4 +357,276 @@ fn dist_flow_computes_normal_cdf_and_validates_params() {
     assert!(panel.contains("Normal CDF"), "{panel}");
     assert!(panel.contains("mu=0  sigma=1  x=0"), "{panel}");
     assert!(panel.contains("value: 0.5"), "{panel}");
+}
+
+/// Task 8 step 2: cycle the mode menu to Finance and confirm; the
+/// `finance-mode` display flag drives the Finance strip, and the TVM
+/// solver runs Task 7's loan anchor (finance.rs `anchor_a_car_loan_pmt`:
+/// N=48, I%=5, PV=9000, FV=0, P/Y=C/Y=12 → PMT ≈ −207.26364213581928)
+/// end to end; the displayed root matches the value pinned there.
+#[test]
+fn finance_mode_cycle_solves_tvm_and_shows_panel() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+        },
+    );
+
+    // Basic → Scientific → Stat → Finance (enum rows apply immediately;
+    // Enter on an enum row is a no-op, so the menu stays open and the
+    // display is live).
+    ui.invoke_toggle_mode_menu();
+    ui.invoke_menu_cycle(1);
+    ui.invoke_menu_cycle(1);
+    ui.invoke_menu_cycle(1);
+    ui.invoke_menu_confirm();
+    assert!(ui.get_finance_mode());
+    assert!(!ui.get_stat_mode());
+    assert_eq!(ui.get_status_text().as_str(), "FINANCE  DEG  NORMAL");
+
+    // TVM solver: pick PMT as the solve-for target (three down-moves in
+    // the picker), then fill the worksheet.
+    ui.invoke_fin_open_tvm();
+    assert!(ui.get_finance_overlay_open());
+    for _ in 0..3 {
+        ui.invoke_fin_move(1);
+    }
+    assert_eq!(ui.get_finance_overlay_selected(), 3); // PMT row
+    ui.invoke_fin_confirm(); // picker → field entry
+
+    // N = 48: the field is fresh, so the first digit replaces the default
+    // "0" (TI-84 focus semantics).
+    ui.invoke_fin_digit("4".into());
+    ui.invoke_fin_digit("8".into());
+    ui.invoke_fin_move(1); // → I%
+    ui.invoke_fin_digit("5".into());
+    ui.invoke_fin_move(1); // → PV (inflow positive, ruling 1e)
+    for ch in ["9", "0", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    // PMT and FV stay 0; P/Y and C/Y become 12.
+    ui.invoke_fin_move(1); // → PMT
+    ui.invoke_fin_move(1); // → FV
+    ui.invoke_fin_move(1); // → P/Y
+    ui.invoke_fin_digit("1".into());
+    ui.invoke_fin_digit("2".into());
+    ui.invoke_fin_move(1); // → C/Y
+    ui.invoke_fin_digit("1".into());
+    ui.invoke_fin_digit("2".into());
+    ui.invoke_fin_confirm(); // solve → panel, overlay closes
+
+    assert!(!ui.get_finance_overlay_open());
+    let panel = ui.get_finance_result_text().to_string();
+    assert!(panel.contains("solve for PMT"), "{panel}");
+    assert!(panel.contains("N=48"), "{panel}");
+    assert!(panel.contains("I%=5"), "{panel}");
+    assert!(panel.contains("PV=9000"), "{panel}");
+    // finance.rs anchor (a)'s pinned root (NORMAL renders 10 significant
+    // digits).
+    assert!(panel.contains("PMT=-207.2636421"), "{panel}");
+
+    // The sheet persists across overlay opens (TI keeps TVM values):
+    // re-open and the cursor lands on N with its typed value.
+    ui.invoke_fin_open_tvm();
+    ui.invoke_fin_confirm(); // picker → fields
+    assert_eq!(
+        ui.get_finance_overlay_rows().row_data(0).as_deref(),
+        Some("N: 48|")
+    );
+}
+
+/// The interest quick tools (ruling 1a): the Simple tool computes the
+/// INTEREST and labels it "Interest:"; the Compound tool computes the
+/// ACCUMULATED amount and labels it distinctly. Anchors pinned in
+/// finance.rs: `simple_interest(1000, 0.05, 3) == 150` and
+/// `compound_interest(1000, 0.05, 12, 3) ≈ 1161.4722313334678`. I% is
+/// entered as a percent (5) and converted to the decimal internally.
+#[test]
+fn interest_tools_label_interest_vs_accumulated() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+        },
+    );
+
+    // Simple: P=1000, I%=5, t=3 → Interest: 150.
+    ui.invoke_fin_open_interest();
+    assert!(ui.get_finance_overlay_open());
+    ui.invoke_fin_confirm(); // tool picker → parameter entry
+    for ch in ["1", "0", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // commit P
+    ui.invoke_fin_digit("5".into());
+    ui.invoke_fin_confirm(); // commit I%
+    ui.invoke_fin_digit("3".into());
+    ui.invoke_fin_confirm(); // commit t → compute, close
+    assert!(!ui.get_finance_overlay_open());
+    let panel = ui.get_finance_result_text().to_string();
+    assert!(panel.contains("Simple interest"), "{panel}");
+    assert!(panel.contains("P=1000  I%=5  t=3"), "{panel}");
+    assert!(panel.contains("Interest: 150"), "{panel}");
+    // Simple shows the INTEREST, never the accumulated amount (ruling 1a).
+    assert!(!panel.contains("Accumulated"), "{panel}");
+
+    // Compound: one down-move in the picker, then P=1000, I%=5, n=12,
+    // t=3 → Accumulated value: 1161.472231.
+    ui.invoke_fin_open_interest();
+    ui.invoke_fin_move(1); // Simple → Compound
+    ui.invoke_fin_confirm();
+    for ch in ["1", "0", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // commit P
+    ui.invoke_fin_digit("5".into());
+    ui.invoke_fin_confirm(); // commit I%
+    for ch in ["1", "2"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // commit n
+    ui.invoke_fin_digit("3".into());
+    ui.invoke_fin_confirm(); // commit t → compute, close
+    assert!(!ui.get_finance_overlay_open());
+    let panel = ui.get_finance_result_text().to_string();
+    assert!(panel.contains("Compound interest"), "{panel}");
+    assert!(panel.contains("P=1000  I%=5  n=12  t=3"), "{panel}");
+    assert!(panel.contains("Accumulated value: 1161.472231"), "{panel}");
+}
+
+/// The Finance error paths (rulings 1b/1f + stale-error discipline): a
+/// diverging solve shows a readable message inline and keeps the overlay
+/// open (never a raw variant dump); a negative I% is rejected both by the
+/// solver's domain and by the interest parameter parse; a no-op keystroke
+/// must not hide a visible inline error; Esc steps the worksheet back to
+/// the picker before closing.
+#[test]
+fn finance_errors_stay_inline_and_readable() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+        },
+    );
+
+    // Solve-for I% with no sign change in the equation of value diverges
+    // (finance.rs `no_convergence_when_no_sign_change`: N=5, PV=100,
+    // everything else 0 → Rate never converges).
+    ui.invoke_fin_open_tvm();
+    ui.invoke_fin_move(1); // N → I%
+    ui.invoke_fin_confirm(); // → field entry
+    ui.invoke_fin_digit("5".into()); // N = 5
+    ui.invoke_fin_move(1); // → I% (stays 0)
+    ui.invoke_fin_move(1); // → PV
+    for ch in ["1", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // solve → NoConvergence
+    assert!(ui.get_finance_overlay_open());
+    let hint = ui.get_finance_overlay_hint().to_string();
+    assert!(hint.contains("no convergence"), "{hint}");
+
+    // A negative I% is rejected by the solver's domain (ruling 1f): move
+    // back up to I%, type −5, solve again.
+    ui.invoke_fin_move(-1); // PV → I%
+    for ch in ["-", "5"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm();
+    assert!(ui.get_finance_overlay_open());
+    let hint = ui.get_finance_overlay_hint().to_string();
+    assert!(hint.contains("cannot be negative"), "{hint}");
+
+    // Esc steps back from field entry to the picker, then closes.
+    ui.invoke_fin_cancel();
+    assert!(ui.get_finance_overlay_open());
+    ui.invoke_fin_cancel();
+    assert!(!ui.get_finance_overlay_open());
+
+    // Interest: a negative I% is rejected at parse (ruling 1f), and a
+    // no-op arrow at the parameter stage must not hide that error.
+    ui.invoke_fin_open_interest();
+    ui.invoke_fin_confirm(); // → parameter entry (P)
+    for ch in ["1", "0", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // commit P
+    for ch in ["-", "5"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // → rejected at the I% slot
+    let hint = ui.get_finance_overlay_hint().to_string();
+    assert!(hint.contains("ERR: I% ≥ 0"), "{hint}");
+    assert!(ui.get_finance_overlay_open());
+    ui.invoke_fin_move(1); // no-op at the parameter stage
+    assert_eq!(
+        ui.get_finance_overlay_hint().as_str(),
+        "ERR: I% ≥ 0",
+        "a no-op keystroke must not clear the inline error"
+    );
+
+    // Repair the buffer: real input clears the error and the flow
+    // completes (I%=5, t=3 → Interest: 150).
+    ui.invoke_fin_backspace();
+    ui.invoke_fin_backspace();
+    ui.invoke_fin_digit("5".into());
+    ui.invoke_fin_confirm(); // commit I% = 5
+    ui.invoke_fin_digit("3".into());
+    ui.invoke_fin_confirm(); // commit t → compute, close
+    assert!(!ui.get_finance_overlay_open());
+    let panel = ui.get_finance_result_text().to_string();
+    assert!(panel.contains("Interest: 150"), "{panel}");
 }

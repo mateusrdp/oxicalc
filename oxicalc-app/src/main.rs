@@ -50,6 +50,10 @@ fn main() -> Result<(), slint::PlatformError> {
     // Stat mode state (Task 6b): current list + open overlay; the view is
     // display-only here too.
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    // Finance mode state (Task 8): TVM sheet + open overlay; display-only
+    // here too. In-memory only in v0.3 — the sheet resets on restart, like
+    // the TI's RAM.
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
 
     wire_callbacks(
         &ui,
@@ -61,6 +65,7 @@ fn main() -> Result<(), slint::PlatformError> {
             menu,
             lists,
             stat,
+            fin,
         },
     );
 
@@ -68,7 +73,7 @@ fn main() -> Result<(), slint::PlatformError> {
 }
 
 /// The app's shared state handles, grouped so `wire_callbacks` takes one
-/// argument instead of eight (clippy `too_many_arguments`). Every field is
+/// argument instead of nine (clippy `too_many_arguments`). Every field is
 /// an `Rc<RefCell<..>>` shared with the callbacks; `wire_callbacks`
 /// destructures them back into per-closure clones.
 struct UiHandles {
@@ -79,6 +84,7 @@ struct UiHandles {
     menu: std::rc::Rc<std::cell::RefCell<MenuState>>,
     lists: std::rc::Rc<std::cell::RefCell<lists::Lists>>,
     stat: std::rc::Rc<std::cell::RefCell<StatState>>,
+    fin: std::rc::Rc<std::cell::RefCell<FinanceState>>,
 }
 
 /// Wire every UI callback to the shared state. Extracted from `main` so the
@@ -93,6 +99,7 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
         menu,
         lists,
         stat,
+        fin,
     } = handles;
     // Slint stores callbacks on the component itself, so they capture a weak
     // handle: a strong capture would be a reference cycle that leaks the
@@ -250,6 +257,7 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
         let cfg = cfg.clone();
         let menu = menu.clone();
         let stat = stat.clone();
+        let fin = fin.clone();
         move || {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -260,11 +268,14 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                 // Always open at the first row, out of any stale edit.
                 m.selected = 0;
                 m.editing = None;
-                // The mode menu owns the screen: a Stat overlay (Task 6b)
-                // never stacks under it.
+                // The mode menu owns the screen: a Stat/Finance overlay
+                // (Tasks 6b, 8) never stacks under it.
                 stat.borrow_mut().overlay = None;
                 stat.borrow_mut().error = None;
                 ui.set_stat_overlay_open(false);
+                fin.borrow_mut().overlay = None;
+                fin.borrow_mut().error = None;
+                ui.set_finance_overlay_open(false);
             }
             let open = m.open;
             drop(m);
@@ -298,6 +309,7 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
         let cfg = cfg.clone();
         let menu = menu.clone();
         let stat = stat.clone();
+        let fin = fin.clone();
         move |delta: i32| {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -320,11 +332,15 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                 ui.set_status_text(status_text(&cfg.borrow()).into());
                 // Mode row changes retoggle the keypad strips (Tasks 11, 6b, 8).
                 apply_mode_display(&ui, &cfg.borrow());
-                // Leaving Stat mode drops any open Stat overlay (the view
+                // Leaving Stat/Finance mode drops any open overlay (the view
                 // side is cleared by apply_mode_display).
                 if cfg.borrow().mode != config::Mode::Stat {
                     stat.borrow_mut().overlay = None;
                     stat.borrow_mut().error = None;
+                }
+                if cfg.borrow().mode != config::Mode::Finance {
+                    fin.borrow_mut().overlay = None;
+                    fin.borrow_mut().error = None;
                 }
                 refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
             }
@@ -777,6 +793,325 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
             refresh_stat_view(&ui, &cfg.borrow(), &lists.borrow(), &stat.borrow());
         }
     });
+
+    // ---- Finance mode (Task 8) ----------------------------------------------
+    // Same display-only contract as Stat (Task 6b): handlers mutate the
+    // RefCell state, refresh the view; transient errors (bad field / bad
+    // parameter / solver failure) surface in the overlay hint via
+    // `FinanceState::error` and clear on the next processed action. The TVM
+    // sheet persists across overlay opens (TI keeps TVM values); finance
+    // state is never persisted (in-memory only in v0.3).
+
+    ui.on_fin_open_tvm({
+        let weak = weak.clone();
+        let fin = fin.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut f = fin.borrow_mut();
+                f.error = None;
+                // Re-opening resets the stage and the field cursor; the
+                // solve-for target and the field buffers persist.
+                let solve_for = match f.overlay.take() {
+                    Some(FinanceOverlay::Tvm { solve_for, .. }) => solve_for,
+                    _ => 0,
+                };
+                f.overlay = Some(FinanceOverlay::Tvm {
+                    stage: 0,
+                    selected: 0,
+                    solve_for,
+                });
+            }
+            refresh_fin_view(&ui, &fin.borrow());
+        }
+    });
+
+    ui.on_fin_open_interest({
+        let weak = weak.clone();
+        let fin = fin.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut f = fin.borrow_mut();
+                f.error = None;
+                // Interest starts fresh every open (Dist precedent).
+                f.overlay = Some(FinanceOverlay::Interest {
+                    ty: 0,
+                    stage: 0,
+                    params: Vec::new(),
+                    buf: None,
+                });
+            }
+            refresh_fin_view(&ui, &fin.borrow());
+        }
+    });
+
+    ui.on_fin_move({
+        let weak = weak.clone();
+        let fin = fin.clone();
+        move |delta: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut f = fin.borrow_mut();
+                let Some(overlay) = f.overlay.as_mut() else {
+                    f.error = None;
+                    return;
+                };
+                match overlay {
+                    FinanceOverlay::Tvm {
+                        stage,
+                        selected,
+                        solve_for,
+                    } => {
+                        if *stage == 0 {
+                            *solve_for = cycle_index(*solve_for, delta, SOLVE_FOR_ROWS.len());
+                        } else {
+                            *selected = cycle_index(*selected, delta, TVM_FIELD_NAMES.len());
+                            // The cursor moved to a new field: the next digit
+                            // replaces its buffer (TI-84 focus semantics).
+                            f.tvm.fresh = true;
+                        }
+                    }
+                    FinanceOverlay::Interest { ty, stage, .. } => match stage {
+                        0 => *ty = cycle_index(*ty, delta, INTEREST_TOOLS.len()),
+                        _ => return, // parameter entry: arrows do nothing
+                    },
+                }
+                // Only a processed move clears a visible inline error.
+                f.error = None;
+            }
+            refresh_fin_view(&ui, &fin.borrow());
+        }
+    });
+
+    ui.on_fin_confirm({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let fin = fin.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut closed = false;
+            let mut panel: Option<String> = None;
+            {
+                let mut f = fin.borrow_mut();
+                // Disjoint fields: the sheet and the error stay usable while
+                // the overlay is borrowed mutably.
+                let FinanceState {
+                    tvm,
+                    overlay,
+                    error,
+                } = &mut *f;
+                *error = None;
+                match overlay {
+                    None => {}
+                    Some(FinanceOverlay::Tvm {
+                        stage, solve_for, ..
+                    }) => {
+                        if *stage == 0 {
+                            *stage = 1;
+                            // The cursor lands on a field: first digit replaces.
+                            tvm.fresh = true;
+                        } else {
+                            // Solve: parse all seven fields, run tvm_solve for
+                            // the target. Errors stay inline (rulings 1b/1c).
+                            match solve_tvm(tvm, *solve_for) {
+                                Err(e) => *error = Some(e),
+                                Ok((tvm, result)) => {
+                                    panel =
+                                        Some(tvm_panel(&tvm, *solve_for, result, &cfg.borrow()));
+                                    closed = true;
+                                }
+                            }
+                        }
+                    }
+                    Some(FinanceOverlay::Interest {
+                        ty,
+                        stage,
+                        params,
+                        buf,
+                    }) => match stage {
+                        0 => {
+                            *stage = 1;
+                            // Parameter entry starts with an empty buffer
+                            // (Dist transition precedent).
+                            *buf = Some(String::new());
+                        }
+                        _ => {
+                            if buf.is_none() {
+                                *buf = Some(String::new());
+                            } else {
+                                let b = buf.clone().unwrap_or_default();
+                                // Index 1 is the I% slot: a negative rate is
+                                // rejected at parse (ruling 1f).
+                                let is_rate = params.len() == 1;
+                                match parse_interest_param(&b, is_rate) {
+                                    Err(e) => *error = Some(e),
+                                    Ok(v) => {
+                                        params.push(v);
+                                        if params.len() >= INTEREST_PARAMS[*ty].len() {
+                                            panel =
+                                                Some(interest_panel(*ty, params, &cfg.borrow()));
+                                            closed = true;
+                                        } else {
+                                            *buf = Some(String::new());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                }
+            }
+            if closed {
+                fin.borrow_mut().overlay = None;
+            }
+            if let Some(p) = panel {
+                ui.set_finance_result_text(p.into());
+            }
+            refresh_fin_view(&ui, &fin.borrow());
+        }
+    });
+
+    // Esc steps the TVM worksheet back from field entry to the solve-for
+    // picker first (ListEditor two-tier precedent); the picker and the
+    // interest overlay close (Dist precedent).
+    ui.on_fin_cancel({
+        let weak = weak.clone();
+        let fin = fin.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut closed = false;
+            {
+                let mut f = fin.borrow_mut();
+                f.error = None;
+                match f.overlay.as_mut() {
+                    None => {}
+                    Some(FinanceOverlay::Tvm {
+                        stage, selected, ..
+                    }) => {
+                        if *stage == 0 {
+                            closed = true;
+                        } else {
+                            *stage = 0;
+                            *selected = 0;
+                        }
+                    }
+                    Some(_) => closed = true,
+                }
+            }
+            if closed {
+                fin.borrow_mut().overlay = None;
+            }
+            refresh_fin_view(&ui, &fin.borrow());
+        }
+    });
+
+    ui.on_fin_digit({
+        let weak = weak.clone();
+        let fin = fin.clone();
+        move |digit: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut f = fin.borrow_mut();
+                let FinanceState {
+                    tvm,
+                    overlay,
+                    error,
+                } = &mut *f;
+                let mut edited = false;
+                match overlay {
+                    Some(FinanceOverlay::Tvm {
+                        stage, selected, ..
+                    }) if *stage > 0 => {
+                        let buf = &mut tvm.fields[*selected];
+                        if buf.chars().count() < FIN_BUFFER_CAP {
+                            if tvm.fresh {
+                                buf.clear();
+                                tvm.fresh = false;
+                            }
+                            buf.push_str(digit.as_str());
+                            edited = true;
+                        }
+                    }
+                    Some(FinanceOverlay::Interest {
+                        buf: Some(buf),
+                        stage,
+                        ..
+                    }) if *stage > 0 && buf.chars().count() < FIN_BUFFER_CAP => {
+                        buf.push_str(digit.as_str());
+                        edited = true;
+                    }
+                    _ => {} // digits outside an edit buffer are ignored
+                }
+                if edited {
+                    // Only real typing clears a visible inline error.
+                    *error = None;
+                }
+            }
+            refresh_fin_view(&ui, &fin.borrow());
+        }
+    });
+
+    ui.on_fin_backspace({
+        let weak = weak.clone();
+        let fin = fin.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut f = fin.borrow_mut();
+                let FinanceState {
+                    tvm,
+                    overlay,
+                    error,
+                } = &mut *f;
+                let mut edited = false;
+                match overlay {
+                    Some(FinanceOverlay::Tvm {
+                        stage, selected, ..
+                    }) if *stage > 0 => {
+                        let buf = &mut tvm.fields[*selected];
+                        if !buf.is_empty() {
+                            if tvm.fresh {
+                                // Delete the whole "selection" (TI worksheet).
+                                buf.clear();
+                            } else {
+                                buf.pop();
+                            }
+                            tvm.fresh = false;
+                            edited = true;
+                        }
+                    }
+                    Some(FinanceOverlay::Interest {
+                        buf: Some(buf),
+                        stage,
+                        ..
+                    }) if *stage > 0 && !buf.is_empty() => {
+                        buf.pop();
+                        edited = true;
+                    }
+                    _ => {}
+                }
+                if edited {
+                    *error = None;
+                }
+            }
+            refresh_fin_view(&ui, &fin.borrow());
+        }
+    });
 }
 
 /// Load the named-variable store. A missing file yields an empty store;
@@ -991,6 +1326,12 @@ fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
         // overlay (the Rust-side state is reset by the mode-cycle handler).
         ui.set_stat_result_text(String::new().into());
         ui.set_stat_overlay_open(false);
+    }
+    if cfg.mode != Mode::Finance {
+        // Leaving Finance mode hides the strip, the result panel and any
+        // open overlay (same contract as Stat).
+        ui.set_finance_result_text(String::new().into());
+        ui.set_finance_overlay_open(false);
     }
 }
 
@@ -1342,6 +1683,277 @@ fn refresh_stat_view(ui: &AppWindow, cfg: &config::Config, lists: &lists::Lists,
     ui.set_stat_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
     ui.set_stat_overlay_selected(selected as i32);
     ui.set_stat_overlay_hint(hint.into());
+}
+
+// ---- Finance mode (Task 8) --------------------------------------------------
+
+/// The seven TVM worksheet fields, in entry order (the TI-84 TVM Solver's
+/// variable set; P/Y and C/Y are inputs only — the solver has no
+/// SolveFor for them).
+const TVM_FIELD_NAMES: [&str; 7] = ["N", "I%", "PV", "PMT", "FV", "P/Y", "C/Y"];
+/// Solve-for targets in picker order.
+const SOLVE_FOR_ROWS: [&str; 5] = ["N", "I%", "PV", "PMT", "FV"];
+/// [`SOLVE_FOR_ROWS`] mapped to the solver's targets.
+const SOLVE_FOR_ORDER: [finance::SolveFor; 5] = [
+    finance::SolveFor::N,
+    finance::SolveFor::Rate,
+    finance::SolveFor::Pv,
+    finance::SolveFor::Pmt,
+    finance::SolveFor::Fv,
+];
+/// Cap on a TVM field / interest parameter edit buffer (Dist precedent).
+const FIN_BUFFER_CAP: usize = 256;
+/// Interest quick tools, in cycle order.
+const INTEREST_TOOLS: [&str; 3] = ["Simple", "Compound", "Continuous"];
+/// Parameter names per interest tool, in entry order. I% (index 1) is
+/// entered as a percent and converted to the decimal fraction the finance
+/// functions take.
+const INTEREST_PARAMS: [&[&str]; 3] =
+    [&["P", "I%", "t"], &["P", "I%", "n", "t"], &["P", "I%", "t"]];
+
+/// Finance mode state (Task 8). Same display-only contract as
+/// [`StatState`]: Rust owns the sheet, the open overlay and transient
+/// inline errors.
+#[derive(Default)]
+struct FinanceState {
+    /// The TVM worksheet (persists across overlay opens; the TI keeps
+    /// TVM values the same way).
+    tvm: TvmSheet,
+    /// The open overlay, if any.
+    overlay: Option<FinanceOverlay>,
+    /// Transient inline error (bad field / bad parameter / solver
+    /// failure), shown in the overlay hint; cleared on the next action.
+    error: Option<String>,
+}
+
+/// The persistent TVM worksheet field buffers. The open/closed and cursor
+/// state lives in [`FinanceOverlay::Tvm`].
+struct TvmSheet {
+    /// The seven field buffers, in [`TVM_FIELD_NAMES`] order.
+    fields: [String; 7],
+    /// The selected field is fresh (just focused): the next digit
+    /// replaces the buffer instead of appending (TI-84 focus semantics).
+    fresh: bool,
+}
+
+impl Default for TvmSheet {
+    fn default() -> Self {
+        // TI-84 TVM Solver defaults: N = I% = PV = PMT = FV = 0,
+        // P/Y = C/Y = 1.
+        Self {
+            fields: std::array::from_fn(|i| if i >= 5 { "1" } else { "0" }.into()),
+            fresh: true,
+        }
+    }
+}
+
+/// The two Finance overlays. Each owns only the state its stages need;
+/// `refresh_fin_view` renders title/rows/selection/hint from it.
+enum FinanceOverlay {
+    /// TVM solver: stage 0 picks the solve-for variable, stage 1 edits the
+    /// seven worksheet fields (the buffers live in [`FinanceState::tvm`]).
+    Tvm {
+        stage: u8,
+        selected: usize,
+        solve_for: usize,
+    },
+    /// Interest quick tools: pick the tool, then each parameter as a
+    /// validated numeric buffer; the last commit computes (Dist shape).
+    Interest {
+        ty: usize,
+        stage: u8,
+        params: Vec<String>,
+        buf: Option<String>,
+    },
+}
+
+/// Parse one TVM field buffer: a finite f64. Empty or malformed buffers
+/// fail; non-finite values are rejected, never reach the solver (the
+/// keyboard cannot type them, but the parser must not trust the buffer's
+/// provenance — same guard as [`parse_stat_param`]). Pure for unit testing.
+fn parse_tvm_field(buf: &str) -> Result<f64, String> {
+    let v: f64 = buf.parse().map_err(|_| "ERR: BAD VALUE".to_string())?;
+    if !v.is_finite() {
+        return Err("ERR: BAD VALUE".into());
+    }
+    Ok(v)
+}
+
+/// Parse one interest parameter: a finite f64, kept as its string for
+/// display (Dist precedent). `is_rate` marks the I% slot: a negative rate
+/// is rejected here — the interest functions accept any sign and would
+/// silently compute a meaningless negative result (ruling 1f: I% ≥ 0).
+/// Pure for unit testing.
+fn parse_interest_param(buf: &str, is_rate: bool) -> Result<String, String> {
+    let v: f64 = buf.parse().map_err(|_| "ERR: BAD PARAM".to_string())?;
+    if !v.is_finite() {
+        return Err("ERR: BAD PARAM".into());
+    }
+    if is_rate && v < 0.0 {
+        return Err("ERR: I% ≥ 0".into());
+    }
+    Ok(buf.to_string())
+}
+
+/// Build the solver input from the sheet and run [`finance::tvm_solve`]
+/// for the target. Field parse errors and [`finance::FinanceError`] both
+/// surface as UI-ready strings — `FinanceError`'s Display is already
+/// UI-ready ("finance error: …"), which covers `NoConvergence` readably
+/// (ruling 1b: never a raw variant dump). Pure for unit testing.
+fn solve_tvm(sheet: &TvmSheet, solve_for: usize) -> Result<(finance::Tvm, f64), String> {
+    let parsed: Result<Vec<f64>, String> =
+        sheet.fields.iter().map(|f| parse_tvm_field(f)).collect();
+    let parsed = parsed?;
+    let tvm = finance::Tvm {
+        n: parsed[0],
+        rate: parsed[1],
+        pv: parsed[2],
+        pmt: parsed[3],
+        fv: parsed[4],
+        ppy: parsed[5],
+        cpy: parsed[6],
+    };
+    let result = finance::tvm_solve(&tvm, SOLVE_FOR_ORDER[solve_for]).map_err(|e| e.to_string())?;
+    Ok((tvm, result))
+}
+
+/// The TVM result panel: the worksheet echo and the solved target. The
+/// echo shows parsed values, so a buffer like "048" renders as 48. Ruling
+/// 1c: the result goes through [`format::format_result_with`], which maps
+/// NaN/±inf to "ERR: NONREAL ANS"/"ERR: OVERFLOW" — a non-finite solve
+/// result can never display as a number. Pure for unit testing.
+fn tvm_panel(tvm: &finance::Tvm, target: usize, result: f64, cfg: &config::Config) -> String {
+    let f = |v: f64| format::format_result_with(v, cfg.notation, cfg.number_format);
+    format!(
+        "TVM  solve for {}\nN={}  I%={}\nPV={}  PMT={}\nFV={}  P/Y={}  C/Y={}\n{}={}",
+        SOLVE_FOR_ROWS[target],
+        f(tvm.n),
+        f(tvm.rate),
+        f(tvm.pv),
+        f(tvm.pmt),
+        f(tvm.fv),
+        f(tvm.ppy),
+        f(tvm.cpy),
+        SOLVE_FOR_ROWS[target],
+        f(result)
+    )
+}
+
+/// The interest panel: tool name, the parameter echo, and the result,
+/// labelled per ruling 1a — the simple tool shows the INTEREST
+/// ("Interest:"), compound/continuous show the ACCUMULATED amount
+/// ("Accumulated value:"), mirroring the finance module's return-value
+/// asymmetry. Parameters are guaranteed finite and I% ≥ 0 by
+/// [`parse_interest_param`]; the NaN backstop in `g` mirrors
+/// [`dist_panel`]. Pure for unit testing.
+fn interest_panel(ty: usize, params: &[String], cfg: &config::Config) -> String {
+    let g = |i: usize| {
+        params
+            .get(i)
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(f64::NAN)
+    };
+    // The UI takes I% as a percent; the finance functions take a decimal.
+    let rate = g(1) / 100.0;
+    let result = match ty {
+        0 => finance::simple_interest(g(0), rate, g(2)),
+        1 => finance::compound_interest(g(0), rate, g(2), g(3)),
+        2 => finance::continuous_interest(g(0), rate, g(2)),
+        _ => return "ERR: BAD PARAM".into(),
+    };
+    let label = if ty == 0 {
+        "Interest"
+    } else {
+        "Accumulated value"
+    };
+    format!(
+        "{} interest\n{}\n{label}: {}",
+        INTEREST_TOOLS[ty],
+        INTEREST_PARAMS[ty]
+            .iter()
+            .zip(params)
+            .map(|(n, v)| format!("{n}={v}"))
+            .collect::<Vec<_>>()
+            .join("  "),
+        format::format_result_with(result, cfg.notation, cfg.number_format)
+    )
+}
+
+/// Render the open Finance overlay into the view (title/rows/selection/
+/// hint), like [`refresh_stat_view`]: display-only, Rust owns all state.
+/// A closed overlay sets `finance-overlay-open` to false.
+fn refresh_fin_view(ui: &AppWindow, fin: &FinanceState) {
+    let Some(overlay) = &fin.overlay else {
+        ui.set_finance_overlay_open(false);
+        return;
+    };
+    ui.set_finance_overlay_open(true);
+    let (title, rows, selected, hint): (String, Vec<String>, usize, &str) = match overlay {
+        FinanceOverlay::Tvm {
+            stage,
+            selected,
+            solve_for,
+        } => {
+            if *stage == 0 {
+                (
+                    "TVM SOLVER".to_string(),
+                    SOLVE_FOR_ROWS.iter().map(|s| s.to_string()).collect(),
+                    *solve_for,
+                    "Up/Down pick variable   Enter continue   Esc close",
+                )
+            } else {
+                let rows: Vec<String> = (0..TVM_FIELD_NAMES.len())
+                    .map(|i| {
+                        let cursor = if i == *selected { "|" } else { "" };
+                        format!("{}: {}{}", TVM_FIELD_NAMES[i], fin.tvm.fields[i], cursor)
+                    })
+                    .collect();
+                (
+                    format!("TVM  →  {}", SOLVE_FOR_ROWS[*solve_for]),
+                    rows,
+                    *selected,
+                    "Up/Down field  type value  Enter solve  Esc back",
+                )
+            }
+        }
+        FinanceOverlay::Interest {
+            ty,
+            stage,
+            params,
+            buf,
+        } => match stage {
+            0 => (
+                "INTEREST".to_string(),
+                INTEREST_TOOLS.iter().map(|s| s.to_string()).collect(),
+                *ty,
+                "Up/Down pick tool   Enter continue   Esc close",
+            ),
+            _ => {
+                let mut rows = Vec::new();
+                for (i, name) in INTEREST_PARAMS[*ty].iter().enumerate() {
+                    rows.push(if i < params.len() {
+                        format!("{name}: {}", params[i])
+                    } else if i == params.len() {
+                        format!("{name}: {}|", buf.as_deref().unwrap_or_default())
+                    } else {
+                        format!("{name}: —")
+                    });
+                }
+                (
+                    "INTEREST".to_string(),
+                    rows,
+                    params.len(),
+                    "type parameter   Enter commit   Backspace edit",
+                )
+            }
+        },
+    };
+    let hint = fin.error.as_deref().unwrap_or(hint);
+    let shared: Vec<slint::SharedString> = rows.iter().map(|s| s.as_str().into()).collect();
+    ui.set_finance_overlay_title(title.into());
+    ui.set_finance_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
+    ui.set_finance_overlay_selected(selected as i32);
+    ui.set_finance_overlay_hint(hint.into());
 }
 
 /// Load the config from the platform path, creating the file with defaults

@@ -25,15 +25,6 @@
 //! return the ACCUMULATED amount (`A = P(1 + r/n)^(nt)`, `A = P·e^(rt)`).
 //! The TVM path remains TI's compound-interest instrument (S1 p. 253).
 
-// The math lands (task 7) before its consumers: the Finance-mode UI wires
-// it in task 8. `oxicalc-app` is a binary crate, so unused `pub` items
-// trip `dead_code` under `-D warnings` until then. Remove this allowance in
-// the task that wires `finance` into `main.rs` (D-015 precedent; the
-// reason — binary crate + module landing before its consumers — is
-// recorded there and re-applied for lists/stats/regression/distributions
-// in D-026..D-029; task 7's instance is D-030).
-#![allow(dead_code)]
-
 /// One TVM problem state: the five solver variables plus the payment and
 /// compounding frequencies. Mirrors the TI-84 TVM Solver entry screen
 /// (S1 pp. 253–254).
