@@ -6,6 +6,7 @@ mod config;
 mod format;
 mod history;
 mod lists;
+mod stats;
 mod variables;
 
 #[cfg(test)]
