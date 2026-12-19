@@ -3,6 +3,7 @@
 
 mod approx;
 mod config;
+mod distributions;
 mod format;
 mod history;
 mod lists;
