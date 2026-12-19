@@ -162,6 +162,11 @@ impl<'a> Parser<'a> {
             // Postfix tier (tightest): `%` and `!` chain left-to-right at
             // the same level, so `5!%` is (5!)%.
             if matches!(token, Token::Percent | Token::Fact) {
+                // Tier guard, currently unreachable (review M-1): no infix op
+                // binds at or above POSTFIX_LBP, so `min_bp` never reaches 5.
+                // Kept because it mirrors the infix path's `lbp < min_bp`
+                // check — a future tighter-binding op must not swallow the
+                // postfix operators.
                 if POSTFIX_LBP < min_bp {
                     break;
                 }

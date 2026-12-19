@@ -292,12 +292,19 @@ impl Domain for FloatDomain {
         if a < b {
             return Some(0.0);
         }
-        // Interleaved C(n−r+i, i) accumulation: every partial product is a
+        // Symmetry C(n, r) = C(n, n−r): reduce r to k = min(r, n−r). The
+        // loop then runs ≤ n/2 times and C(n, n) is immediate — without it,
+        // a huge r stalls `i += 1.0` once i reaches 2^53 (f64 ulp ≥ 2) and
+        // the UI thread hangs forever (review C1). With k ≤ n−r, the first
+        // partial factor is ≥ k+1, so any k ≥ 2^53 overflows to inf within
+        // ~20 iterations: the loop can no longer stall.
+        let k = (*b).min(*a - *b);
+        // Interleaved C(n−k+i, i) accumulation: every partial product is a
         // binomial coefficient, monotone increasing and exact while < 2^53.
         let mut result = 1.0;
         let mut i = 1.0;
-        while i <= *b {
-            result *= a - b + i;
+        while i <= k {
+            result *= a - k + i;
             result /= i;
             if result.is_infinite() {
                 break;
@@ -463,6 +470,21 @@ mod tests {
         assert_eq!(FloatDomain::npr(&2.5, &2.0), None);
         assert_eq!(FloatDomain::ncr(&-2.0, &2.0), None);
         assert_eq!(FloatDomain::npr(&5.0, &2.5), None);
+    }
+
+    #[test]
+    fn ncr_huge_operands_do_not_hang() {
+        // Review C1 (session 03): once the loop index reaches 2^53 the f64
+        // ulp is ≥ 2, so `i += 1.0` stops advancing — `1e300 nCr 1e300`
+        // used to spin forever on the UI thread. Symmetry reduction
+        // C(n, r) = C(n, n−r) bounds the loop and makes C(n, n) immediate.
+        assert_eq!(FloatDomain::ncr(&1e300, &1e300), Some(1.0));
+        assert_eq!(FloatDomain::ncr(&1e16, &1e16), Some(1.0));
+        // Symmetry branch: C(100, 99) = 100 with k = min(r, n−r) = 1.
+        assert_eq!(FloatDomain::ncr(&100.0, &99.0), Some(100.0));
+        // Overflow still passes through as inf (D-020): the loop breaks.
+        assert!(FloatDomain::ncr(&10000.0, &5000.0).unwrap().is_infinite());
+        assert!(FloatDomain::npr(&1e300, &1e300).unwrap().is_infinite());
     }
 
     #[test]

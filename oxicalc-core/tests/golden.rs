@@ -342,6 +342,12 @@ fn golden_table_v2() -> Vec<(&'static str, AngleUnit, Golden, &'static str)> {
             Golden::Exact(1680.0),
             "item 4: (2^3)nPr4, ^ binds tightest",
         ),
+        (
+            "1e300ncr1e300",
+            AngleUnit::Rad,
+            Golden::Exact(1.0),
+            "review C1: C(n, n) = 1 for huge n (hang pin)",
+        ),
         // --- scientific input (item 6) ---
         (
             "1E5",
