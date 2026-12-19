@@ -27,9 +27,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
 
     ui.set_status_text(status_text(&cfg.borrow()).into());
-    // Scientific keypad strip visibility (Task 11); kept in sync when the
-    // mode menu cycles the mode.
-    ui.set_scientific_mode(cfg.borrow().mode == config::Mode::Scientific);
+    // Mode-driven keypad strip visibility (Tasks 11, 6b, 8); kept in sync
+    // when the mode menu cycles the mode.
+    apply_mode_display(&ui, &cfg.borrow());
 
     // Input cap for the UI's typing enforcement, clamped for the int
     // property; the Rust submit handler re-checks with usize semantics.
@@ -277,8 +277,8 @@ fn wire_callbacks(
                 // a fluid activity); every change persists immediately.
                 save_config(&cfg.borrow());
                 ui.set_status_text(status_text(&cfg.borrow()).into());
-                // Mode row changes toggle the scientific keypad strip (Task 11).
-                ui.set_scientific_mode(cfg.borrow().mode == config::Mode::Scientific);
+                // Mode row changes retoggle the keypad strips (Tasks 11, 6b, 8).
+                apply_mode_display(&ui, &cfg.borrow());
                 refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
             }
         }
@@ -415,6 +415,8 @@ fn status_text(cfg: &config::Config) -> String {
         match cfg.mode {
             config::Mode::Basic => "BASIC",
             config::Mode::Scientific => "SCIENTIFIC",
+            config::Mode::Stat => "STAT",
+            config::Mode::Finance => "FINANCE",
         },
         match cfg.angle_unit {
             config::AngleUnit::Deg => "DEG",
@@ -451,20 +453,12 @@ struct MenuState {
     editing: Option<String>,
 }
 
-/// Cycle a two-value enum by `delta` (-1/+1), wrapping.
-fn cycle_two<T: PartialEq>(cur: T, delta: i32, first: T, second: T) -> T {
-    let idx = if cur == first { 0 } else { 1 };
-    if (idx + delta).rem_euclid(2) == 0 {
-        first
-    } else {
-        second
-    }
-}
-
-/// Cycle a three-value enum by `delta` (-1/+1), wrapping.
-fn cycle_three<T: PartialEq + Clone>(cur: T, delta: i32, items: [T; 3]) -> T {
+/// Cycle an enum by `delta` (-1/+1) through `items`, wrapping at both ends.
+/// A value not present in `items` is treated as the first element. Every
+/// enum menu row uses this; the row's canonical order lives in `menu_cycle`.
+fn cycle_n<T: PartialEq + Copy>(cur: T, delta: i32, items: &[T]) -> T {
     let idx = items.iter().position(|x| *x == cur).unwrap_or(0);
-    items[(idx as i32 + delta).rem_euclid(3) as usize].clone()
+    items[(idx as i32 + delta).rem_euclid(items.len() as i32) as usize]
 }
 
 /// Apply a Left/Right cycle to the selected menu row. Enum rows always
@@ -474,27 +468,30 @@ fn menu_cycle(cfg: &mut config::Config, row: usize, delta: i32) -> bool {
     use config::{AngleUnit, Mode, Notation, NumberFormat};
     match row {
         0 => {
-            cfg.mode = cycle_two(cfg.mode, delta, Mode::Basic, Mode::Scientific);
+            cfg.mode = cycle_n(
+                cfg.mode,
+                delta,
+                &[Mode::Basic, Mode::Scientific, Mode::Stat, Mode::Finance],
+            );
             true
         }
         1 => {
-            cfg.angle_unit = cycle_two(cfg.angle_unit, delta, AngleUnit::Deg, AngleUnit::Rad);
+            cfg.angle_unit = cycle_n(cfg.angle_unit, delta, &[AngleUnit::Deg, AngleUnit::Rad]);
             true
         }
         2 => {
-            cfg.number_format = cycle_two(
+            cfg.number_format = cycle_n(
                 cfg.number_format,
                 delta,
-                NumberFormat::Float,
-                NumberFormat::Frac,
+                &[NumberFormat::Float, NumberFormat::Frac],
             );
             true
         }
         3 => {
-            cfg.notation = cycle_three(
+            cfg.notation = cycle_n(
                 cfg.notation,
                 delta,
-                [Notation::Normal, Notation::Sci, Notation::Eng],
+                &[Notation::Normal, Notation::Sci, Notation::Eng],
             );
             true
         }
@@ -518,6 +515,8 @@ fn menu_rows(cfg: &config::Config, editing: Option<(usize, &str)>) -> Vec<String
         match cfg.mode {
             Mode::Basic => "Basic",
             Mode::Scientific => "Scientific",
+            Mode::Stat => "Stat",
+            Mode::Finance => "Finance",
         }
         .to_string(),
         match cfg.angle_unit {
@@ -590,6 +589,17 @@ fn refresh_menu_view(ui: &AppWindow, cfg: &config::Config, menu: &MenuState) {
     ui.set_menu_selected(menu.selected as i32);
 }
 
+/// Push the mode-driven display flags into the view: each keypad strip is
+/// shown only in its own mode. `scientific-mode` gates the scientific strip
+/// (Task 11); `stat-mode`/`finance-mode` are consumed by the Stat (Task 6b)
+/// and Finance (Task 8) strips. One `Mode` value drives all three.
+fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
+    use config::Mode;
+    ui.set_scientific_mode(cfg.mode == Mode::Scientific);
+    ui.set_stat_mode(cfg.mode == Mode::Stat);
+    ui.set_finance_mode(cfg.mode == Mode::Finance);
+}
+
 /// Load the config from the platform path, creating the file with defaults
 /// on first run. Any error falls back to defaults with a warning.
 fn load_config() -> config::Config {
@@ -631,6 +641,17 @@ mod tests {
             ..config::Config::default()
         };
         assert_eq!(status_text(&cfg), "SCIENTIFIC  RAD  ENG");
+        // v0.3 modes render their status labels (Task 6a).
+        let cfg = config::Config {
+            mode: config::Mode::Stat,
+            ..config::Config::default()
+        };
+        assert_eq!(status_text(&cfg), "STAT  DEG  NORMAL");
+        let cfg = config::Config {
+            mode: config::Mode::Finance,
+            ..config::Config::default()
+        };
+        assert_eq!(status_text(&cfg), "FINANCE  DEG  NORMAL");
     }
 
     #[test]
@@ -641,13 +662,19 @@ mod tests {
         assert!(!menu_cycle(&mut cfg, 4, 1));
         assert!(!menu_cycle(&mut cfg, 5, -1));
         assert_eq!(cfg, before);
-        // Mode: two values, wrapping in both directions.
+        // Mode: four values (v0.3), wrapping in both directions.
         assert!(menu_cycle(&mut cfg, 0, 1));
         assert_eq!(cfg.mode, config::Mode::Scientific);
+        assert!(menu_cycle(&mut cfg, 0, 1));
+        assert_eq!(cfg.mode, config::Mode::Stat);
+        assert!(menu_cycle(&mut cfg, 0, 1));
+        assert_eq!(cfg.mode, config::Mode::Finance);
+        assert!(menu_cycle(&mut cfg, 0, 1));
+        assert_eq!(cfg.mode, config::Mode::Basic); // wraps forward
+        assert!(menu_cycle(&mut cfg, 0, -1));
+        assert_eq!(cfg.mode, config::Mode::Finance); // wraps backward
         assert!(menu_cycle(&mut cfg, 0, 1));
         assert_eq!(cfg.mode, config::Mode::Basic);
-        assert!(menu_cycle(&mut cfg, 0, -1));
-        assert_eq!(cfg.mode, config::Mode::Scientific);
         // Angle and Number: same two-value behavior.
         assert!(menu_cycle(&mut cfg, 1, 1));
         assert_eq!(cfg.angle_unit, config::AngleUnit::Rad);
@@ -687,6 +714,14 @@ mod tests {
             rows[5],
             format!("Max expression depth: {}", cfg.max_expression_depth)
         );
+        // v0.3 modes render their menu labels (Task 6a).
+        for (mode, label) in [
+            (config::Mode::Stat, "Mode: Stat"),
+            (config::Mode::Finance, "Mode: Finance"),
+        ] {
+            let rows = menu_rows(&config::Config { mode, ..cfg }, None);
+            assert_eq!(rows[0], label);
+        }
     }
 
     #[test]

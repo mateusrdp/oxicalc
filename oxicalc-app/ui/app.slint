@@ -6,7 +6,8 @@ import { Button } from "std-widgets.slint";
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
 // field), `result-text`, `history-text`, `status-text`, `max-input-length`,
 // `mode-menu-open`/`menu-rows`/`menu-selected` (Task 10), `scientific-mode`
-// (Task 11); callbacks `submit`, `recall-previous`, `recall-next`,
+// (Task 11), `stat-mode`/`finance-mode` (v0.3 Tasks 6b/8); callbacks
+// `submit`, `recall-previous`, `recall-next`,
 // `clear-input`, `store-to-variable`, `insert-token`, and the
 // `toggle-mode-menu`/`menu-*` navigation set. The STO prompt (`stopping`)
 // and the keypad are view-owned state.
@@ -39,6 +40,12 @@ export component AppWindow inherits Window {
     // Scientific keypad strip (Task 11): shown only when the mode is
     // Scientific; Rust keeps it in sync with the config.
     in property <bool> scientific-mode: false;
+    // Stat/Finance keypad strips (v0.3): Rust sets these from the config
+    // (apply_mode_display); no strip consumes them yet — Task 6b (Stat) and
+    // Task 8 (Finance) add the gated strips. Declared here because Slint
+    // generates setters only for declared properties.
+    in property <bool> stat-mode: false;
+    in property <bool> finance-mode: false;
     // STO inline prompt (Task 11): view-owned modal state (no Rust state
     // needed). A letter stores via `store-to-variable`; Esc cancels.
     property <bool> stopping: false;
