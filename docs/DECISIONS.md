@@ -309,3 +309,14 @@ mode UI wires it in task 6b — and `oxicalc-app` is a binary crate, so
 unused `pub` items trip `dead_code` under `-D warnings`. The allowance
 must be removed when task 6b wires the store into `main.rs`, at which
 point this entry's allowance clause is resolved.
+
+## D-027 — Temporary `dead_code` allowance on `oxicalc-app::stats` (accepted, 2026-12-19)
+
+Task 3 lands the 1-Var stats math (`stats.rs`: `OneVarStats`,
+`one_var_stats`, `StatsError`) before its consumers exist: the Stat-mode
+UI wires it in tasks 5/6b. `oxicalc-app` is a binary crate, so `pub`
+items nothing in-crate calls trip `dead_code` under `-D warnings`. The
+module carries a module-level `#![allow(dead_code)]` (D-015 precedent;
+same pattern as D-026's allowance clause for `lists.rs`) until the task
+that wires `one_var_stats` into `main.rs` removes it, at which point this
+entry's allowance clause is resolved.
