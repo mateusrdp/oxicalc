@@ -286,3 +286,26 @@ maps inf/NaN to `ERR: OVERFLOW` / `ERR: NONREAL ANS` (format.rs). Without
 the gate, `exp(710)` stored +inf in ANS and `1/ans` then silently returned
 0. Pinned by `ui_tests::non_finite_results_never_commit_to_ans` and
 verified on the live UI (Xvfb).
+
+## D-026 — Stat lists get their own store, not the a–Z map (accepted, 2026-12-19)
+
+Design call DC-2 (v0.3 design spec). Stat lists `L1`..`L6` (the TI-84's
+six) live in a dedicated `lists.rs` store persisted to
+`<config dir>/oxicalc/lists.toml`, a sibling of `variables.toml` — not in
+the a–Z scalar store: lists are vectors, shape-incompatible with
+`BTreeMap<char, f64>`. Modelled on `variables.rs` (D-017): same load
+pattern (missing file → empty store; unreadable/corrupt content errors and
+the caller degrades with a warning, never fatal — D-012 family),
+deterministic `BTreeMap` serialization, names accepted case-insensitively
+and stored lowercase (`l1`..`l6`); anything else is
+`ListsError::InvalidName`. Corrupt or hand-edited files error at load
+rather than silently dropping entries. Lists are **not** expression
+variables: the evaluator never resolves `L1` (a Stat-mode concern only);
+expression-level list access is a recorded, unbuilt later extension.
+
+Temporary module-level `#![allow(dead_code)]` on `lists.rs` (D-015
+precedent): the store lands in plan task 2, before its consumers — Stat
+mode UI wires it in task 6b — and `oxicalc-app` is a binary crate, so
+unused `pub` items trip `dead_code` under `-D warnings`. The allowance
+must be removed when task 6b wires the store into `main.rs`, at which
+point this entry's allowance clause is resolved.

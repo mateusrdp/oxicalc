@@ -5,6 +5,7 @@ mod approx;
 mod config;
 mod format;
 mod history;
+mod lists;
 mod variables;
 
 #[cfg(test)]
