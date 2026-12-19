@@ -4,6 +4,7 @@
 mod approx;
 mod config;
 mod distributions;
+mod finance;
 mod format;
 mod history;
 mod lists;
