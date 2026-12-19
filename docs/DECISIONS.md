@@ -310,6 +310,16 @@ unused `pub` items trip `dead_code` under `-D warnings`. The allowance
 must be removed when task 6b wires the store into `main.rs`, at which
 point this entry's allowance clause is resolved.
 
+Status (Task 6b, 2026-12-20): the module-level allowance is removed — the
+Stat-mode UI (`main.rs`) consumes the store (list editor, 1-Var,
+regression pickers). One scoped allow remains: `Lists::clear` has no
+wired consumer yet (TI's STAT ▸ EDIT ▸ Clear Entry is outside Task 6b's
+approved callback set; the list editor clears an entry by committing an
+empty value list), so it stays behind a scoped `#[allow(dead_code)]` with
+a reason comment until the clear-entry UI task lands. Store semantics:
+lists are sparse — a never-stored name reads back as `None`, and `clear`
+removes the entry entirely (Task 2 review carry m2).
+
 ## D-027 — Temporary `dead_code` allowance on `oxicalc-app::stats` (accepted, 2026-12-19)
 
 Task 3 lands the 1-Var stats math (`stats.rs`: `OneVarStats`,
@@ -320,6 +330,10 @@ module carries a module-level `#![allow(dead_code)]` (D-015 precedent;
 same pattern as D-026's allowance clause for `lists.rs`) until the task
 that wires `one_var_stats` into `main.rs` removes it, at which point this
 entry's allowance clause is resolved.
+
+Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
+removed; the Stat-mode 1-Var Stats result panel (`main.rs`) consumes
+`one_var_stats` directly.
 
 ## D-028 — Temporary `dead_code` allowance on `oxicalc-app::regression` (accepted, 2026-12-19)
 
@@ -332,6 +346,10 @@ trip `dead_code` under `-D warnings`. The module carries a module-level
 allowance clauses for `lists.rs`/`stats.rs`) until the task that wires
 the regressions into `main.rs` removes it, at which point this entry's
 allowance clause is resolved.
+
+Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
+removed; the Stat-mode regression flow (`main.rs`) consumes all four
+regression types through the overlay picker and result panel.
 
 ## D-025 — `statrs` for statistical distributions in `oxicalc-app` (accepted, 2026-12-19)
 
@@ -375,3 +393,8 @@ pattern as D-026/D-027/D-028's allowance clauses for
 `lists.rs`/`stats.rs`/`regression.rs`) until the task that wires the
 distributions into `main.rs` removes it, at which point this entry's
 allowance clause is resolved.
+
+Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
+removed; the Stat-mode distribution flow (`main.rs`) consumes the pdf/cdf
+wrappers through the overlay picker, with UI-side finite-input validation
+so ±inf never reaches the math (Task 5 carry, ruling 3).
