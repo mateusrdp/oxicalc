@@ -13,5 +13,8 @@ authors = ["Mat"]
 [workspace.dependencies]
 slint = "1.19"
 slint-build = "1.19"
+# Headless UI-testing platform (dev-dependency only). It does not follow
+# semver and must exactly match the slint version (its README), hence `=`.
+i-slint-backend-testing = "=1.19.1"
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"

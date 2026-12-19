@@ -16,3 +16,6 @@ oxicalc-core = { path = "../oxicalc-core" }
 
 [build-dependencies]
 slint-build = { workspace = true }
+
+[dev-dependencies]
+i-slint-backend-testing = { workspace = true }

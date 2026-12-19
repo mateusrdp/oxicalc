@@ -7,6 +7,9 @@ mod format;
 mod history;
 mod variables;
 
+#[cfg(test)]
+mod ui_tests;
+
 slint::include_modules!();
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -37,6 +40,22 @@ fn main() -> Result<(), slint::PlatformError> {
     // Mode menu state (Task 10): the view is display-only, Rust owns this.
     let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
 
+    wire_callbacks(&ui, cfg, variables, history, last_value, menu);
+
+    ui.run()
+}
+
+/// Wire every UI callback to the shared state. Extracted from `main` so the
+/// headless UI tests (`ui_tests.rs`) drive the exact same handlers against
+/// in-memory state — no config or variables file is read or written.
+fn wire_callbacks(
+    ui: &AppWindow,
+    cfg: std::rc::Rc<std::cell::RefCell<config::Config>>,
+    variables: std::rc::Rc<std::cell::RefCell<variables::Variables>>,
+    history: std::rc::Rc<std::cell::RefCell<history::History>>,
+    last_value: std::rc::Rc<std::cell::RefCell<Option<f64>>>,
+    menu: std::rc::Rc<std::cell::RefCell<MenuState>>,
+) {
     // Slint stores callbacks on the component itself, so they capture a weak
     // handle: a strong capture would be a reference cycle that leaks the
     // component (see slint::ComponentHandle docs).
@@ -87,9 +106,16 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_result_text(
                         format::format_result_with(value, cfg.notation, cfg.number_format).into(),
                     );
-                    *last_value.borrow_mut() = Some(value);
-                    history.borrow_mut().push(&input, value);
-                    ui.set_input_text(String::new().into());
+                    // Only finite results commit (review I1): overflow and
+                    // non-real results display their error but must leave ANS,
+                    // history, STO and the input line untouched — the D-017
+                    // contract. Without this gate, `exp(710)` stored +inf and
+                    // `ans*2` silently returned 0 afterwards.
+                    if value.is_finite() {
+                        *last_value.borrow_mut() = Some(value);
+                        history.borrow_mut().push(&input, value);
+                        ui.set_input_text(String::new().into());
+                    }
                 }
                 Err(err) => {
                     // TI-84: an error leaves ANS and the command line intact.
@@ -359,8 +385,6 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         }
     });
-
-    ui.run()
 }
 
 /// Load the named-variable store. A missing file yields an empty store;

@@ -3127,6 +3127,7 @@ dependencies = [
 name = "oxicalc-app"
 version = "0.1.0"
 dependencies = [
+ "i-slint-backend-testing",
  "oxicalc-core",
  "serde",
  "slint",
