@@ -16,6 +16,7 @@
 | `slint-build` | 1.19.1 | oxicalc-app (build) | Compiles `.slint` at build time | GPL-3.0-only OR royalty-free |
 | `serde` (+ `derive`) | 1.0.230 | oxicalc-app | Config (de)serialization (D-009) | MIT OR Apache-2.0 |
 | `toml` | 1.2.3 | oxicalc-app | Config file format (D-009) | MIT OR Apache-2.0 |
+| `statrs` | 0.18.0 | oxicalc-app | Statistical distributions, normal/binomial/Poisson/t (D-025) | MIT |
 | `i-slint-backend-testing` | =1.19.1 (exact pin) | oxicalc-app (dev) | Headless UI contract tests (D-023) | GPL-3.0-only OR royalty-free |
 
 The testing backend is an internal slint crate: it follows no semver and

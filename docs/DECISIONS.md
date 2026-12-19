@@ -332,3 +332,33 @@ trip `dead_code` under `-D warnings`. The module carries a module-level
 allowance clauses for `lists.rs`/`stats.rs`) until the task that wires
 the regressions into `main.rs` removes it, at which point this entry's
 allowance clause is resolved.
+
+## D-025 — `statrs` for statistical distributions in `oxicalc-app` (accepted, 2026-12-19)
+
+Task 5 lands the distributions module (`distributions.rs`: validated
+normal/binomial/Poisson/Student-t pdf/cdf wrappers). Reimplementing the
+underlying specials (normal CDF via erf, binomial tail sums, incomplete
+gamma/beta for Poisson and t) from scratch invites numerical error;
+`statrs` provides accurate, widely used algorithms. Research §5 ruling:
+the contract is agreement with published TI-84/table values, while
+internal algorithms may deviate from TI's — statrs's algorithms supersede
+TI internals where they differ.
+
+`statrs = { version = "0.18", default-features = false }` in
+`oxicalc-app` only; `oxicalc-core` stays dependency-free (D-007/D-008).
+`default-features = false` drops the optional `nalgebra` and `rand`
+features (0.18's defaults), which this module does not need.
+
+Version pin rationale (verified against the crates.io dependency API):
+0.18.0's only non-optional dependencies are `approx ^0.5` and
+`num-traits ^0.2.14` with **default (std) features**, so numerics run
+through std `f64` math — the reference path the golden tests are pinned
+against (Devore/NIST/table values verified with independent std-math
+reference computations). 0.19.x flips `num-traits` to
+`default-features = false, features = ["libm"]` (libm-based math for
+no_std portability) and adds a `thiserror` dependency; a later task may
+re-evaluate 0.19 once golden values are re-verified against it.
+
+License: MIT — permissive, GPL-3.0-compatible (policy item 4).
+Transitive additions: `approx` + `num-traits` only (verified with
+`cargo tree` after the manifest change).
