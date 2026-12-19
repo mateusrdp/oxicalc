@@ -362,3 +362,16 @@ re-evaluate 0.19 once golden values are re-verified against it.
 License: MIT — permissive, GPL-3.0-compatible (policy item 4).
 Transitive additions: `approx` + `num-traits` only (verified with
 `cargo tree` after the manifest change).
+
+## D-029 — Temporary `dead_code` allowance on `oxicalc-app::distributions` (accepted, 2026-12-19)
+
+Task 5 lands the distributions math (`distributions.rs`: `normal_pdf`,
+`normal_cdf`, `binom_pdf`, `binom_cdf`, `poisson_pdf`, `poisson_cdf`,
+`t_pdf`, `t_cdf`, `DistError`) before its consumers exist: the Stat-mode
+UI wires it in task 6b. `oxicalc-app` is a binary crate, so `pub` items
+nothing in-crate calls trip `dead_code` under `-D warnings`. The module
+carries a module-level `#![allow(dead_code)]` (D-015 precedent; same
+pattern as D-026/D-027/D-028's allowance clauses for
+`lists.rs`/`stats.rs`/`regression.rs`) until the task that wires the
+distributions into `main.rs` removes it, at which point this entry's
+allowance clause is resolved.
