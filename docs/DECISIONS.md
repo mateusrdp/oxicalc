@@ -398,3 +398,16 @@ Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
 removed; the Stat-mode distribution flow (`main.rs`) consumes the pdf/cdf
 wrappers through the overlay picker, with UI-side finite-input validation
 so ±inf never reaches the math (Task 5 carry, ruling 3).
+
+## D-030 — Temporary `dead_code` allowance on `oxicalc-app::finance` (accepted, 2026-12-20)
+
+Task 7 lands the finance math (`finance.rs`: `Tvm`, `SolveFor`,
+`tvm_solve`, `simple_interest`, `compound_interest`, `continuous_interest`,
+`FinanceError`) before its consumers exist: the Finance-mode UI wires it
+in task 8. `oxicalc-app` is a binary crate, so `pub` items nothing in-crate
+calls trip `dead_code` under `-D warnings`. The module carries a
+module-level `#![allow(dead_code)]` (D-015 precedent; same pattern as
+D-026/D-027/D-028/D-029's allowance clauses for
+`lists.rs`/`stats.rs`/`regression.rs`/`distributions.rs`) until the task
+that wires `tvm_solve` and the interest functions into `main.rs` removes
+it, at which point this entry's allowance clause is resolved.
