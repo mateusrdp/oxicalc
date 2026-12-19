@@ -411,3 +411,10 @@ D-026/D-027/D-028/D-029's allowance clauses for
 `lists.rs`/`stats.rs`/`regression.rs`/`distributions.rs`) until the task
 that wires `tvm_solve` and the interest functions into `main.rs` removes
 it, at which point this entry's allowance clause is resolved.
+
+Status (Task 8, 2026-12-20): resolved — the module-level allowance is
+removed (clippy `-D warnings` stays clean without it); the Finance-mode UI
+(`main.rs`) consumes `tvm_solve` through the TVM solver overlay and the
+three interest functions through the interest quick tools, with
+UI-side parsing (`parse_tvm_field` / `parse_interest_param`) gating
+non-finite buffers before they reach the math (ruling 1c).
