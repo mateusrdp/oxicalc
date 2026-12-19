@@ -57,6 +57,13 @@ Out of scope: any advanced function, any graphing, mouse-driven UI.
 - [x] `1E5`-style scientific-notation input (tokenizer + parser)
 - [x] Implicit multiplication (`2π`, `2(3+4)`, `3 sin(30)`)
 
+Review pass (session 03, post-milestone): whole-branch review findings
+fixed TDD — **C1** `ncr` hang on huge operands (symmetry reduction, golden
+pin), **I1** non-finite `Ok` results never commit to ANS/history/STO/input
+(D-024, headless UI test via `i-slint-backend-testing`, D-023), **M-1**
+unreachable postfix guard documented. UI verified on a private Xvfb display
+(recipe in `docs/LEARNINGS.md`); the on-device pass remains with the user.
+
 Carry-overs from v0.1 (session 02) — addressed in v0.2 (session 03); the
 on-device visual/keyboard pass itself remains with the user (UI debt in
 `docs/journal/003-v0.2-scientific.md`):

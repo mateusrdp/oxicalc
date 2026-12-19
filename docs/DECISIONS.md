@@ -260,3 +260,29 @@ as their best in-cap fractions). TI-84 fidelity still guides *semantics*
 diverge. Future milestones: when research surfaces a TI-84 quirk that
 reduces precision, record the deviation here-family rather than replicate
 the quirk.
+
+## D-023 — Headless UI contract tests via i-slint-backend-testing (accepted, 2026-12-19)
+
+The non-finite-commit contract (D-024) lives in the app layer and is
+invisible to core golden tests. Session-03 review ruling: pin it with
+headless UI tests. `i-slint-backend-testing` is an internal slint crate
+with no semver and must exactly match the slint version, hence the exact
+pin `=1.19.1` (dev-dependency only, never shipped). `init_no_event_loop()`
+runs once per process; tests invoke the generated `invoke_*` callbacks
+synchronously against in-memory state — no event loop, no window system,
+no file I/O. To make the real wiring testable, the callback setup was
+extracted from `main()` into `wire_callbacks(ui, cfg, variables, history,
+last_value, menu)`; `main()` calls it. Worked example:
+`oxicalc-app/src/ui_tests.rs`.
+
+## D-024 — Non-finite evaluation results never commit (accepted, 2026-12-19)
+
+`evaluate` returns `Ok(inf)` / `Ok(NaN)` for overflow and non-real results
+(D-020/D-021, golden-pinned) — that pass-through is deliberate. The app
+layer must not treat those as successes: `last_value`, `history.push` and
+the input-line clear are gated on `value.is_finite()`, extending the D-017
+contract (errors leave state untouched) to the Ok side. Display already
+maps inf/NaN to `ERR: OVERFLOW` / `ERR: NONREAL ANS` (format.rs). Without
+the gate, `exp(710)` stored +inf in ANS and `1/ans` then silently returned
+0. Pinned by `ui_tests::non_finite_results_never_commit_to_ans` and
+verified on the live UI (Xvfb).
