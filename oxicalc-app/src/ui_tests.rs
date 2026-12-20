@@ -43,6 +43,7 @@ fn non_finite_results_never_commit_to_ans() {
     let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -55,6 +56,7 @@ fn non_finite_results_never_commit_to_ans() {
             lists,
             stat,
             fin,
+            solver,
         },
     );
 
@@ -127,6 +129,7 @@ fn stat_mode_cycle_shows_stat_display_and_1var_result() {
     let lists = std::rc::Rc::new(std::cell::RefCell::new(seed));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -139,6 +142,7 @@ fn stat_mode_cycle_shows_stat_display_and_1var_result() {
             lists,
             stat,
             fin,
+            solver,
         },
     );
 
@@ -240,6 +244,7 @@ fn list_editor_edits_commits_and_rejects_bad_values() {
     let lists = std::rc::Rc::new(std::cell::RefCell::new(seed));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -252,6 +257,7 @@ fn list_editor_edits_commits_and_rejects_bad_values() {
             lists: lists.clone(),
             stat,
             fin,
+            solver,
         },
     );
 
@@ -307,6 +313,7 @@ fn dist_flow_computes_normal_cdf_and_validates_params() {
     let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -319,6 +326,7 @@ fn dist_flow_computes_normal_cdf_and_validates_params() {
             lists,
             stat,
             fin,
+            solver,
         },
     );
 
@@ -376,6 +384,7 @@ fn finance_mode_cycle_solves_tvm_and_shows_panel() {
     let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -388,6 +397,7 @@ fn finance_mode_cycle_solves_tvm_and_shows_panel() {
             lists,
             stat,
             fin,
+            solver,
         },
     );
 
@@ -471,6 +481,7 @@ fn interest_tools_label_interest_vs_accumulated() {
     let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -483,6 +494,7 @@ fn interest_tools_label_interest_vs_accumulated() {
             lists,
             stat,
             fin,
+            solver,
         },
     );
 
@@ -547,6 +559,7 @@ fn finance_errors_stay_inline_and_readable() {
     let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -559,6 +572,7 @@ fn finance_errors_stay_inline_and_readable() {
             lists,
             stat,
             fin,
+            solver,
         },
     );
 
@@ -629,4 +643,254 @@ fn finance_errors_stay_inline_and_readable() {
     assert!(!ui.get_finance_overlay_open());
     let panel = ui.get_finance_result_text().to_string();
     assert!(panel.contains("Interest: 150"), "{panel}");
+}
+
+/// Solver flow (Task 10, carry H anchor): open the panel (Basic mode —
+/// the solver is mode-independent, DC-1), type `X^2-4`, guess 1, Iterate
+/// → the result panel shows the root 2 plus the iteration count (DC-5;
+/// the count is an OxiCalc addition). Task 9 golden: `x^2-4=0`, guess 1
+/// → root 2. Buffers persist across re-opens (TVM-sheet precedent).
+#[test]
+fn solver_opens_types_iterates_and_shows_root() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+        },
+    );
+
+    // Open the solver from Basic mode (the real app fires this on Ctrl+E).
+    ui.invoke_solver_open();
+    assert!(ui.get_solver_overlay_open());
+
+    // Equation field (row 0): X^2-4.
+    for ch in ["X", "^", "2", "-", "4"] {
+        ui.invoke_solver_char(ch.into());
+    }
+    // Guess field (row 1): 1.
+    ui.invoke_solver_move(1);
+    assert_eq!(ui.get_solver_overlay_selected(), 1);
+    ui.invoke_solver_char("1".into());
+
+    // Iterate → converged: the overlay closes and the result panel shows
+    // the root and the iteration count.
+    ui.invoke_solver_confirm();
+    assert!(!ui.get_solver_overlay_open());
+    let panel = ui.get_solver_result_text().to_string();
+    assert!(panel.contains("X=2"), "{panel}");
+    assert!(panel.contains("iterations"), "{panel}");
+
+    // The buffers persist across re-opens; the cursor lands on the
+    // equation field.
+    ui.invoke_solver_open();
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): X^2-4|")
+    );
+}
+
+/// Non-converging equation (`X^2+1` has no real roots → cap →
+/// `NoConvergence`, pinned in Task 9): the panel shows ONE inline error
+/// (covering TI's ITERATIONS + NO SIGN CHNG classes — the math layer
+/// conflates them; research §6) and stays open with the equation and
+/// guess preserved. The main input line and result are untouched
+/// (D-024 family: a failed solve never mutates ANS/history/input).
+#[test]
+fn solver_nonconvergence_stays_inline_with_input_preserved() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+        },
+    );
+
+    ui.invoke_solver_open();
+    for ch in ["X", "^", "2", "+", "1"] {
+        ui.invoke_solver_char(ch.into());
+    }
+    ui.invoke_solver_move(1); // → X=
+    ui.invoke_solver_char("1".into());
+    ui.invoke_solver_confirm();
+
+    // Inline error, panel stays open, buffers preserved (row 0 has no
+    // cursor — the guess field is selected).
+    assert!(ui.get_solver_overlay_open());
+    let hint = ui.get_solver_overlay_hint().to_string();
+    assert!(hint.contains("NO CONVERGENCE"), "{hint}");
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): X^2+1")
+    );
+
+    // The main screen is untouched: no result, no history entry, input
+    // line empty.
+    assert_eq!(ui.get_result_text().to_string(), "");
+    assert_eq!(ui.get_history_text().to_string(), "");
+    assert_eq!(ui.get_input_text().to_string(), "");
+}
+
+/// BAD GUESS (carry B, Task 9 ruling): with BOTH bounds given and the
+/// guess outside `[left, right]`, the panel pre-validates and shows the
+/// exact inline "ERR: BAD GUESS" without calling `solve_equation`. The
+/// exact-string assertion proves the math layer was not reached: a solve
+/// of `X^2-4` from guess 9 under bounds [0, 5] could only surface
+/// `NoConvergence` (the bounds hard constraint), never BAD GUESS.
+#[test]
+fn solver_bad_guess_is_rejected_before_the_solve() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+        },
+    );
+
+    ui.invoke_solver_open();
+    for ch in ["X", "^", "2", "-", "4"] {
+        ui.invoke_solver_char(ch.into());
+    }
+    ui.invoke_solver_move(1); // → X=
+    ui.invoke_solver_move(1); // → left=
+    ui.invoke_solver_char("0".into());
+    ui.invoke_solver_move(1); // → right=
+    ui.invoke_solver_char("5".into());
+    ui.invoke_solver_move(-1); // → left=
+    ui.invoke_solver_move(-1); // → X= (guess)
+    ui.invoke_solver_char("9".into()); // 9 ∉ [0, 5]
+    ui.invoke_solver_confirm();
+
+    assert!(ui.get_solver_overlay_open());
+    assert_eq!(ui.get_solver_overlay_hint().as_str(), "ERR: BAD GUESS");
+
+    // Real input clears the stale error (stale-error discipline).
+    ui.invoke_solver_backspace();
+    assert_eq!(
+        ui.get_solver_overlay_hint().as_str(),
+        "Up/Down field  type value  Enter iterate  Esc close"
+    );
+    // Retype a legal guess (4 ∈ [0, 5]) and the solve runs.
+    ui.invoke_solver_char("4".into());
+    ui.invoke_solver_confirm();
+    assert!(!ui.get_solver_overlay_open());
+    let panel = ui.get_solver_result_text().to_string();
+    assert!(panel.contains("X=2"), "{panel}");
+}
+
+/// Cancel (Esc) closes the panel and clears any inline error; the buffers
+/// persist (TVM-sheet precedent) and a re-open shows the default hint —
+/// the stale-error discipline of the Stat/Finance overlays.
+#[test]
+fn solver_cancel_closes_and_leaves_state_clean() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+        },
+    );
+
+    // First trigger an inline error (X^2+1 does not converge from 1).
+    ui.invoke_solver_open();
+    for ch in ["X", "^", "2", "+", "1"] {
+        ui.invoke_solver_char(ch.into());
+    }
+    ui.invoke_solver_move(1); // → X=
+    ui.invoke_solver_char("1".into());
+    ui.invoke_solver_confirm();
+    let hint = ui.get_solver_overlay_hint().to_string();
+    assert!(hint.contains("NO CONVERGENCE"), "{hint}");
+
+    // Esc closes; the error is cleared with it.
+    ui.invoke_solver_cancel();
+    assert!(!ui.get_solver_overlay_open());
+
+    // Re-open: buffers persist, the cursor is back on the equation field,
+    // and the hint is the default help — not the stale error.
+    ui.invoke_solver_open();
+    assert!(ui.get_solver_overlay_open());
+    let hint = ui.get_solver_overlay_hint().to_string();
+    assert!(!hint.contains("NO CONVERGENCE"), "{hint}");
+    assert_eq!(ui.get_solver_overlay_selected(), 0);
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): X^2+1|")
+    );
 }

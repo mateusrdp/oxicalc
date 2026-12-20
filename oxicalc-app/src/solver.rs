@@ -35,15 +35,6 @@
 //! error (research §6 DC-5: "a non-converged solve leaves ANS/history/
 //! input untouched").
 
-// The math lands (task 9) before its consumers: the Solver-mode UI wires
-// it in task 10. `oxicalc-app` is a binary crate, so unused `pub` items
-// trip `dead_code` under `-D warnings` until then. Remove this allowance
-// when task 10 wires the Solver-mode UI onto it (D-015 precedent; the
-// reason — binary crate + module landing before its consumers — is
-// recorded there and re-applied for lists/stats/regression/distributions
-// in D-026..D-029, for finance in D-030; task 9's instance is D-031).
-#![allow(dead_code)]
-
 use oxicalc_core::{
     AngleUnit, BinOp, CalcError, Expr, FloatDomain, Limits, eval_with_angle, parse_with_limits,
 };

@@ -7,12 +7,13 @@ import { Button } from "std-widgets.slint";
 // field), `result-text`, `history-text`, `status-text`, `max-input-length`,
 // `mode-menu-open`/`menu-rows`/`menu-selected` (Task 10), `scientific-mode`
 // (Task 11), `stat-mode`/`finance-mode` (v0.3 Tasks 6b/8), the `stat-*`
-// overlay/result set (Task 6b) and the `finance-*` overlay/result set
-// (Task 8); callbacks `submit`, `recall-previous`, `recall-next`,
+// overlay/result set (Task 6b), the `finance-*` overlay/result set
+// (Task 8) and the `solver-*` overlay/result set (Task 10); callbacks
+// `submit`, `recall-previous`, `recall-next`,
 // `clear-input`, `store-to-variable`, `insert-token`, the
-// `toggle-mode-menu`/`menu-*` navigation set, `stat-*` (Task 6b) and
-// `fin-*` (Task 8). The STO prompt (`stopping`) and the keypad are
-// view-owned state.
+// `toggle-mode-menu`/`menu-*` navigation set, `stat-*` (Task 6b),
+// `fin-*` (Task 8) and `solver-*` (Task 10). The STO prompt (`stopping`)
+// and the keypad are view-owned state.
 
 export component AppWindow inherits Window {
     title: "OxiCalc";
@@ -70,6 +71,18 @@ export component AppWindow inherits Window {
     // Finance result panel (Task 8): TVM/interest output shown in Finance
     // mode once an action has run; the empty string hides the panel.
     in property <string> finance-result-text: "";
+    // Solver overlay (Task 10): display-only like the Stat/Finance overlays —
+    // Rust owns the state and renders title/rows/hint; `capture-key-pressed`
+    // routes the keyboard to the `solver-*` callbacks while the overlay is open.
+    in property <bool> solver-overlay-open: false;
+    in property <string> solver-overlay-title: "";
+    in property <[string]> solver-overlay-rows: [];
+    in property <int> solver-overlay-selected: 0;
+    in property <string> solver-overlay-hint: "";
+    // Solver result panel (Task 10): root + iteration count after a
+    // converged solve. Mode-independent (DC-1: the solver is not a mode);
+    // the empty string hides the panel.
+    in property <string> solver-result-text: "";
     // STO inline prompt (Task 11): view-owned modal state (no Rust state
     // needed). A letter stores via `store-to-variable`; Esc cancels.
     property <bool> stopping: false;
@@ -112,6 +125,17 @@ export component AppWindow inherits Window {
     callback fin-cancel;
     callback fin-digit(string);
     callback fin-backspace;
+    // Solver (Task 10, DC-1): Ctrl+E opens the panel from ANY mode; the
+    // overlay keyboard set below drives equation/guess/bounds editing and the
+    // explicit Iterate action (Enter). Carry E: the 2010 TI guidebook
+    // documents NO Iterate softkey — TI iterates automatically on guess/bounds
+    // entry; OxiCalc keeps an explicit Iterate because it has no softkeys.
+    callback solver-open;
+    callback solver-move(int);
+    callback solver-confirm;
+    callback solver-cancel;
+    callback solver-char(string);
+    callback solver-backspace;
 
     FocusScope {
         // The input field owns focus, so typing goes straight to it; the
@@ -257,6 +281,49 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
+            // While the Solver overlay is open it owns the keyboard (Task 10):
+            // field navigation and equation/number editing; everything else is
+            // consumed so the input field never sees solver keys. Mirrors the
+            // Finance block above; the character set is wider because the
+            // equation line takes the parser's full vocabulary.
+            if (root.solver-overlay-open) {
+                if (event.text == Key.UpArrow) {
+                    root.solver-move(-1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.solver-move(1);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
+                    root.solver-confirm();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.solver-cancel();
+                    return accept;
+                }
+                if (event.text == Key.Backspace) {
+                    root.solver-backspace();
+                    return accept;
+                }
+                if (event.text.character-count == 1) {
+                    // Letters, digits and the arithmetic vocabulary the
+                    // parser accepts (`=` splits into f−g=0, `^` powers).
+                    if ((event.text >= "a" && event.text <= "z")
+                            || (event.text >= "A" && event.text <= "Z")
+                            || (event.text >= "0" && event.text <= "9")
+                            || event.text == "." || event.text == "-"
+                            || event.text == "+" || event.text == "*"
+                            || event.text == "/" || event.text == "^"
+                            || event.text == "(" || event.text == ")"
+                            || event.text == "=") {
+                        root.solver-char(event.text);
+                    }
+                    return accept;
+                }
+                return accept;
+            }
             // Finance mode shortcuts (Task 8): Ctrl+T TVM solver, Ctrl+I
             // interest quick tools. The mode menu and overlays keep
             // precedence (checked above); STO stays on Ctrl+S in every mode.
@@ -269,6 +336,13 @@ export component AppWindow inherits Window {
                     root.fin-open-interest();
                     return accept;
                 }
+            }
+            // Solver shortcut (Task 10, DC-1): Ctrl+E opens the Solver from
+            // ANY mode (the menu and the overlays keep precedence, checked
+            // above; STO stays on Ctrl+S in every mode).
+            if (event.modifiers.control && (event.text == "e" || event.text == "E")) {
+                root.solver-open();
+                return accept;
             }
             // Stat mode shortcuts (Task 6b): Ctrl+L list editor, Ctrl+1
             // 1-Var Stats, Ctrl+R regression, Ctrl+D distributions. The
@@ -420,6 +494,26 @@ export component AppWindow inherits Window {
                     y: 10px;
                     width: parent.width - 20px;
                     text: root.finance-result-text;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    horizontal-alignment: left;
+                }
+            }
+
+            // Solver result panel (Task 10): root + iteration count after a
+            // converged solve, in the same card style. Mode-independent
+            // (DC-1); monospace for tabular numerals.
+            if root.solver-result-text != "": Rectangle {
+                border-radius: 8px;
+                background: #313244;
+                height: solver-panel-text.preferred-height + 20px;
+
+                solver-panel-text := Text {
+                    x: 10px;
+                    y: 10px;
+                    width: parent.width - 20px;
+                    text: root.solver-result-text;
                     color: #cdd6f4;
                     font-family: "monospace";
                     font-size: 15px;
@@ -684,6 +778,45 @@ export component AppWindow inherits Window {
 
             Text {
                 text: root.finance-overlay-hint;
+                color: #585b70;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Solver overlay (Task 10): the TI-84-like equation solver panel.
+    // Display-only like the Stat/Finance overlays: Rust renders title/rows/
+    // hint and owns every state change; `capture-key-pressed` routes keys to
+    // the `solver-*` callbacks while `solver-overlay-open` is true.
+    if root.solver-overlay-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #11111bee;
+
+        VerticalLayout {
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            Text {
+                text: root.solver-overlay-title;
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+
+            for row[i] in root.solver-overlay-rows: Text {
+                text: i == root.solver-overlay-selected ? "> " + row : "  " + row;
+                color: i == root.solver-overlay-selected ? #cdd6f4 : #9399b2;
+                font-family: "monospace";
+                font-size: 15px;
+            }
+
+            Text {
+                text: root.solver-overlay-hint;
                 color: #585b70;
                 font-family: "monospace";
                 font-size: 12px;

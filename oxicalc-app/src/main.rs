@@ -55,6 +55,10 @@ fn main() -> Result<(), slint::PlatformError> {
     // here too. In-memory only in v0.3 — the sheet resets on restart, like
     // the TI's RAM.
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    // Solver panel state (Task 10): mode-independent (DC-1) — Ctrl+E opens
+    // it from any mode; `apply_mode_display` never touches it. In-memory
+    // only in v0.3, like the TVM sheet.
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
 
     wire_callbacks(
         &ui,
@@ -67,6 +71,7 @@ fn main() -> Result<(), slint::PlatformError> {
             lists,
             stat,
             fin,
+            solver,
         },
     );
 
@@ -86,6 +91,7 @@ struct UiHandles {
     lists: std::rc::Rc<std::cell::RefCell<lists::Lists>>,
     stat: std::rc::Rc<std::cell::RefCell<StatState>>,
     fin: std::rc::Rc<std::cell::RefCell<FinanceState>>,
+    solver: std::rc::Rc<std::cell::RefCell<SolverState>>,
 }
 
 /// Wire every UI callback to the shared state. Extracted from `main` so the
@@ -101,6 +107,7 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
         lists,
         stat,
         fin,
+        solver,
     } = handles;
     // Slint stores callbacks on the component itself, so they capture a weak
     // handle: a strong capture would be a reference cycle that leaks the
@@ -1113,6 +1120,208 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
             refresh_fin_view(&ui, &fin.borrow());
         }
     });
+
+    // ---- Solver (Task 10) -------------------------------------------------
+    // The Solver panel is mode-independent (DC-1): Ctrl+E opens it from any
+    // mode, so `apply_mode_display` leaves it alone. Display-only like the
+    // Stat/Finance overlays: Rust owns all state and `refresh_solver_view`
+    // renders title/rows/selection/hint (plus the persisted result panel).
+
+    ui.on_solver_open({
+        let weak = weak.clone();
+        let solver = solver.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = solver.borrow_mut();
+                // Re-opening resets the cursor and any stale error; the
+                // buffers persist (TVM-sheet precedent).
+                s.open = true;
+                s.selected = 0;
+                s.error = None;
+            }
+            refresh_solver_view(&ui, &solver.borrow());
+        }
+    });
+
+    ui.on_solver_move({
+        let weak = weak.clone();
+        let solver = solver.clone();
+        move |delta: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = solver.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                s.selected = cycle_index(s.selected, delta, SOLVER_FIELD_NAMES.len());
+                // A processed move clears a visible inline error (finance
+                // precedent).
+                s.error = None;
+            }
+            refresh_solver_view(&ui, &solver.borrow());
+        }
+    });
+
+    ui.on_solver_char({
+        let weak = weak.clone();
+        let solver = solver.clone();
+        move |ch: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = solver.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                let field = solver_field_mut(&mut s);
+                // Cap keeps the store sane (Stat buffer precedent); typing
+                // at the cap is simply ignored.
+                if field.len() + ch.len() <= SOLVER_BUFFER_CAP {
+                    field.push_str(ch.as_str());
+                }
+                // Real input clears the stale inline error.
+                s.error = None;
+            }
+            refresh_solver_view(&ui, &solver.borrow());
+        }
+    });
+
+    ui.on_solver_backspace({
+        let weak = weak.clone();
+        let solver = solver.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = solver.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                let field = solver_field_mut(&mut s);
+                if !field.is_empty() {
+                    field.pop();
+                    s.error = None;
+                }
+            }
+            refresh_solver_view(&ui, &solver.borrow());
+        }
+    });
+
+    ui.on_solver_confirm({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let solver = solver.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut closed = false;
+            {
+                let mut s = solver.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                s.error = None;
+                // The guess is required (carry F decision — OxiCalc shows no
+                // (upper+lower)/2 default to fall back on); empty or
+                // malformed → the finance field error string.
+                let guess = match parse_tvm_field(&s.guess) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        s.error = Some(e);
+                        refresh_solver_view(&ui, &s);
+                        return;
+                    }
+                };
+                // Optional bounds: empty = not given; malformed → error.
+                let (left, right) = match parse_solver_bounds(&s.left, &s.right) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        s.error = Some(e);
+                        refresh_solver_view(&ui, &s);
+                        return;
+                    }
+                };
+                // Carry B (Task 9 ruling): with BOTH bounds given and the
+                // guess parseable, a guess outside [left, right] is TI's
+                // BAD GUESS (S1 p. 394) — rejected here, before the math
+                // call. `SolveError` has no BadGuess variant, so the UI
+                // pre-validates (finance precedent: `ERR: I% ≥ 0`).
+                if let (Some(l), Some(r)) = (left, right)
+                    && (guess < l || guess > r)
+                {
+                    s.error = Some("ERR: BAD GUESS".to_string());
+                    refresh_solver_view(&ui, &s);
+                    return;
+                }
+                let cfg = cfg.borrow();
+                let limits = oxicalc_core::Limits {
+                    max_depth: cfg.max_expression_depth,
+                };
+                match solver::solve_equation(
+                    &s.equation,
+                    limits,
+                    cfg.angle_unit.into(),
+                    guess,
+                    left,
+                    right,
+                ) {
+                    Ok(outcome) => {
+                        // The result panel is owned by the state and pushed
+                        // by `refresh_solver_view` (display-only view).
+                        s.result = Some(solver_panel(outcome, &cfg));
+                        closed = true;
+                    }
+                    Err(solver::SolveError::NoConvergence) => {
+                        // ONE inline error covering TI's ITERATIONS and
+                        // NO SIGN CHNG classes: `SolveError` conflates them
+                        // (no per-class variant; research §6:324–332), TI
+                        // distinguishes. The message follows the finance
+                        // inline-error style (`ERR: …`).
+                        s.error = Some("ERR: NO CONVERGENCE".to_string());
+                    }
+                    // Parse errors surface through the app's existing
+                    // calc-error display — the same mapping as the input
+                    // line (carry C).
+                    Err(solver::SolveError::Parse(e)) => {
+                        s.error = Some(format::err_message(&e));
+                    }
+                }
+            }
+            if closed {
+                solver.borrow_mut().open = false;
+            }
+            refresh_solver_view(&ui, &solver.borrow());
+        }
+    });
+
+    ui.on_solver_cancel({
+        let weak = weak.clone();
+        let solver = solver.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = solver.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                // Esc closes the panel and clears any stale error; the
+                // buffers persist (TVM-sheet precedent).
+                s.open = false;
+                s.error = None;
+            }
+            refresh_solver_view(&ui, &solver.borrow());
+        }
+    });
 }
 
 /// Load the named-variable store. A missing file yields an empty store;
@@ -1955,6 +2164,132 @@ fn refresh_fin_view(ui: &AppWindow, fin: &FinanceState) {
     ui.set_finance_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
     ui.set_finance_overlay_selected(selected as i32);
     ui.set_finance_overlay_hint(hint.into());
+}
+
+// ---- Solver (Task 10) --------------------------------------------------
+
+/// Cap on a solver field buffer (equation/guess/bounds); typing at the cap
+/// is ignored (Stat buffer precedent).
+const SOLVER_BUFFER_CAP: usize = 256;
+
+/// The four Solver panel fields, in cursor order (DC-5: the equation line,
+/// the `X=` guess and the optional `bound={lower,upper}` — OxiCalc shows
+/// the two bounds as separate optional fields; omitting both means TI's
+/// default `bound={−1E99,1E99}`, i.e. unbounded).
+const SOLVER_FIELD_NAMES: [&str; 4] = ["f(X)", "X=", "left=", "right="];
+
+/// Solver panel state (Task 10, DC-1): the TI-84-like equation solver.
+/// Mode-independent — the panel is NOT a mode, so `apply_mode_display` and
+/// the mode-cycle handler leave it alone. The view is display-only; Rust
+/// owns every state change (finance precedent).
+#[derive(Default)]
+struct SolverState {
+    /// The panel is open.
+    open: bool,
+    /// Equation buffer: `f(x)`; `=` means `f−g=0`, a bare expression means
+    /// `f=0` (DC-5; [`solver::solve_equation`] owns the split — the UI
+    /// passes the string through unchanged).
+    equation: String,
+    /// Guess buffer (`X=`); required for Iterate (carry F decision).
+    guess: String,
+    /// Optional bound buffers; empty = not given.
+    left: String,
+    right: String,
+    /// Selected field index into [`SOLVER_FIELD_NAMES`].
+    selected: usize,
+    /// The last converged result, pre-rendered as panel text (None until
+    /// the first successful solve). Owned here so the display-only view
+    /// renders from state alone; persists across opens (like the finance
+    /// result panel).
+    result: Option<String>,
+    /// Transient inline error (bad field / BAD GUESS / no convergence /
+    /// parse), shown in the overlay hint; cleared on the next action.
+    error: Option<String>,
+}
+
+/// The selected solver field's buffer by index (write twin of
+/// [`solver_field`]).
+fn solver_field_mut(s: &mut SolverState) -> &mut String {
+    match s.selected {
+        0 => &mut s.equation,
+        1 => &mut s.guess,
+        2 => &mut s.left,
+        _ => &mut s.right,
+    }
+}
+
+/// The solver field buffer by index (read twin of [`solver_field_mut`]).
+fn solver_field(s: &SolverState, i: usize) -> &str {
+    match i {
+        0 => &s.equation,
+        1 => &s.guess,
+        2 => &s.left,
+        _ => &s.right,
+    }
+}
+
+/// Parse the optional bound buffers: empty means "not given" (`None`);
+/// non-empty must be a finite f64 (same guard as [`parse_tvm_field`]).
+/// Pure for unit testing.
+fn parse_solver_bounds(left: &str, right: &str) -> Result<(Option<f64>, Option<f64>), String> {
+    let parse = |b: &str| -> Result<Option<f64>, String> {
+        if b.is_empty() {
+            Ok(None)
+        } else {
+            parse_tvm_field(b).map(Some)
+        }
+    };
+    Ok((parse(left)?, parse(right)?))
+}
+
+/// The solver result panel: the root (through [`format::format_result_with`]
+/// like every other result — ruling 1c) and the iteration count (DC-5; an
+/// OxiCalc addition — TI shows `leftNrt=diff`, not an iteration count).
+/// Pure for unit testing.
+fn solver_panel(outcome: solver::SolveOutcome, cfg: &config::Config) -> String {
+    format!(
+        "SOLVER\nX={}\niterations: {}",
+        format::format_result_with(outcome.root, cfg.notation, cfg.number_format),
+        outcome.iterations
+    )
+}
+
+/// Render the open Solver overlay into the view (title/rows/selection/hint
+/// plus the persisted result panel), like [`refresh_fin_view`]:
+/// display-only, Rust owns all state. A closed panel sets
+/// `solver-overlay-open` to false.
+///
+/// Deviation note (carry E): the 2010 TI guidebook documents NO Iterate
+/// softkey — TI iterates automatically on guess/bounds entry. OxiCalc has
+/// no softkey vocabulary, so iteration is an explicit action (Enter →
+/// `solver-confirm`); the hint says so. Do not claim TI has an Iterate key.
+fn refresh_solver_view(ui: &AppWindow, s: &SolverState) {
+    // The result panel renders from state (it persists across opens).
+    if let Some(text) = &s.result {
+        ui.set_solver_result_text(text.as_str().into());
+    }
+    if !s.open {
+        ui.set_solver_overlay_open(false);
+        return;
+    }
+    ui.set_solver_overlay_open(true);
+    let rows: Vec<String> = SOLVER_FIELD_NAMES
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let cursor = if i == s.selected { "|" } else { "" };
+            format!("{name}: {}{cursor}", solver_field(s, i))
+        })
+        .collect();
+    let hint = s
+        .error
+        .as_deref()
+        .unwrap_or("Up/Down field  type value  Enter iterate  Esc close");
+    let shared: Vec<slint::SharedString> = rows.iter().map(|s| s.as_str().into()).collect();
+    ui.set_solver_overlay_title("SOLVER".into());
+    ui.set_solver_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
+    ui.set_solver_overlay_selected(s.selected as i32);
+    ui.set_solver_overlay_hint(hint.into());
 }
 
 /// Load the config from the platform path, creating the file with defaults
