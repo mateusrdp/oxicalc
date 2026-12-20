@@ -418,3 +418,17 @@ removed (clippy `-D warnings` stays clean without it); the Finance-mode UI
 three interest functions through the interest quick tools, with
 UI-side parsing (`parse_tvm_field` / `parse_interest_param`) gating
 non-finite buffers before they reach the math (ruling 1c).
+
+## D-031 — Temporary `dead_code` allowance on `oxicalc-app::solver` (accepted, 2026-12-20)
+
+Task 9 lands the solver math (`solver.rs`: `solve`, `solve_equation`,
+`SolveOutcome`, `SolveError`) before its consumers exist: the Solver-mode
+UI wires it in task 10 (task 9 adds only the `mod solver;` declaration).
+`oxicalc-app` is a binary crate, so `pub` items nothing in-crate calls
+trip `dead_code` under `-D warnings`. The module carries a module-level
+`#![allow(dead_code)]` (D-015 precedent; same pattern as
+D-026/D-027/D-028/D-029's allowance clauses for
+`lists.rs`/`stats.rs`/`regression.rs`/`distributions.rs` and D-030's for
+`finance.rs`) until task 10 wires the Solver-mode UI onto `solve_equation`
+and removes it, at which point this entry gains a resolution status
+clause.
