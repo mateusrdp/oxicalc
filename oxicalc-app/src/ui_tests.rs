@@ -44,6 +44,7 @@ fn non_finite_results_never_commit_to_ans() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -57,6 +58,7 @@ fn non_finite_results_never_commit_to_ans() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -130,6 +132,7 @@ fn stat_mode_cycle_shows_stat_display_and_1var_result() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -143,6 +146,7 @@ fn stat_mode_cycle_shows_stat_display_and_1var_result() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -245,6 +249,7 @@ fn list_editor_edits_commits_and_rejects_bad_values() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -258,6 +263,7 @@ fn list_editor_edits_commits_and_rejects_bad_values() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -314,6 +320,7 @@ fn dist_flow_computes_normal_cdf_and_validates_params() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -327,6 +334,7 @@ fn dist_flow_computes_normal_cdf_and_validates_params() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -385,6 +393,7 @@ fn finance_mode_cycle_solves_tvm_and_shows_panel() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -398,6 +407,7 @@ fn finance_mode_cycle_solves_tvm_and_shows_panel() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -482,6 +492,7 @@ fn interest_tools_label_interest_vs_accumulated() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -495,6 +506,7 @@ fn interest_tools_label_interest_vs_accumulated() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -560,6 +572,7 @@ fn finance_errors_stay_inline_and_readable() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -573,6 +586,7 @@ fn finance_errors_stay_inline_and_readable() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -663,6 +677,7 @@ fn solver_opens_types_iterates_and_shows_root() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -676,6 +691,7 @@ fn solver_opens_types_iterates_and_shows_root() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -728,6 +744,7 @@ fn solver_nonconvergence_stays_inline_with_input_preserved() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -741,6 +758,7 @@ fn solver_nonconvergence_stays_inline_with_input_preserved() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -788,6 +806,7 @@ fn solver_bad_guess_is_rejected_before_the_solve() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -801,6 +820,7 @@ fn solver_bad_guess_is_rejected_before_the_solve() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -851,6 +871,7 @@ fn solver_cancel_closes_and_leaves_state_clean() {
     let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
     let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
@@ -864,6 +885,7 @@ fn solver_cancel_closes_and_leaves_state_clean() {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -893,4 +915,183 @@ fn solver_cancel_closes_and_leaves_state_clean() {
         ui.get_solver_overlay_rows().row_data(0).as_deref(),
         Some("f(X): X^2+1|")
     );
+}
+
+/// Poly roots overlay (Task 11, carry F): open → type the coefficients of
+/// `x²−4` on one line (`1 0 -4`, high-first per carry A) → Enter computes →
+/// the overlay closes and the result card lists the roots `-2, 2`. The
+/// buffers persist across re-opens (TVM-sheet precedent).
+#[test]
+fn poly_opens_types_computes_and_shows_roots() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Open the poly overlay from Basic mode (the real app fires this on
+    // Ctrl+P).
+    ui.invoke_poly_open();
+    assert!(ui.get_poly_overlay_open());
+
+    // Coefficient line: 1 0 -4 (high-first, space-separated).
+    for ch in ["1", " ", "0", " ", "-", "4"] {
+        ui.invoke_poly_char(ch.into());
+    }
+
+    // Enter computes: the overlay closes and the result card shows the
+    // roots.
+    ui.invoke_poly_confirm();
+    assert!(!ui.get_poly_overlay_open());
+    let panel = ui.get_poly_result_text().to_string();
+    assert!(panel.contains("roots: -2, 2"), "{panel}");
+
+    // The buffer persists across re-opens.
+    ui.invoke_poly_open();
+    assert!(ui.get_poly_overlay_open());
+    assert_eq!(
+        ui.get_poly_overlay_rows().row_data(0).as_deref(),
+        Some("coeffs: 1 0 -4")
+    );
+}
+
+/// Carry D path end-to-end: `(x−1)²` has a double root with NO sign change,
+/// so the derivative path finds it and the result carries the honest
+/// "roots may be approximate" note (DC-6 caveat).
+#[test]
+fn poly_repeated_root_shows_approximate_note() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_poly_open();
+    // 1 -2 1 → (x−1)²: double root 1, no sign change.
+    for ch in ["1", " ", "-", "2", " ", "1"] {
+        ui.invoke_poly_char(ch.into());
+    }
+    ui.invoke_poly_confirm();
+
+    assert!(!ui.get_poly_overlay_open());
+    let panel = ui.get_poly_result_text().to_string();
+    assert!(panel.contains("roots: 1"), "{panel}");
+    assert!(panel.contains("roots may be approximate"), "{panel}");
+}
+
+/// Bad coefficient line: Enter shows the inline "ERR: BAD VALUE" (the
+/// finance/solver error family) and stays open with the buffer preserved;
+/// the main screen is untouched (D-024 family: a failed compute never
+/// mutates ANS/history/input). Real input then clears the stale error and
+/// the corrected line computes.
+#[test]
+fn poly_bad_input_is_inline_and_keeps_input_preserved() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_poly_open();
+    // "1 -" — the trailing bare minus is not a number.
+    for ch in ["1", " ", "-"] {
+        ui.invoke_poly_char(ch.into());
+    }
+    ui.invoke_poly_confirm();
+
+    // Inline error, panel stays open, buffer preserved.
+    assert!(ui.get_poly_overlay_open());
+    assert_eq!(ui.get_poly_overlay_hint().as_str(), "ERR: BAD VALUE");
+    assert_eq!(
+        ui.get_poly_overlay_rows().row_data(0).as_deref(),
+        Some("coeffs: 1 -")
+    );
+
+    // The main screen is untouched: no result, no history entry, input
+    // line empty.
+    assert_eq!(ui.get_result_text().to_string(), "");
+    assert_eq!(ui.get_history_text().to_string(), "");
+    assert_eq!(ui.get_input_text().to_string(), "");
+
+    // Real input clears the stale error (stale-error discipline), and the
+    // corrected line computes: x−4 → root 4.
+    ui.invoke_poly_char("4".into());
+    assert!(
+        !ui.get_poly_overlay_hint().to_string().contains("ERR"),
+        "{}",
+        ui.get_poly_overlay_hint()
+    );
+    ui.invoke_poly_confirm();
+    assert!(!ui.get_poly_overlay_open());
+    let panel = ui.get_poly_result_text().to_string();
+    assert!(panel.contains("roots: 4"), "{panel}");
 }

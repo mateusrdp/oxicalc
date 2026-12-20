@@ -83,6 +83,18 @@ export component AppWindow inherits Window {
     // converged solve. Mode-independent (DC-1: the solver is not a mode);
     // the empty string hides the panel.
     in property <string> solver-result-text: "";
+    // Poly roots overlay (Task 11, carry F): display-only like the Solver
+    // overlay — Rust owns the state and renders title/rows/hint;
+    // `capture-key-pressed` routes the keyboard to the `poly-*` callbacks
+    // while the overlay is open.
+    in property <bool> poly-overlay-open: false;
+    in property <string> poly-overlay-title: "";
+    in property <[string]> poly-overlay-rows: [];
+    in property <string> poly-overlay-hint: "";
+    // Poly result card (Task 11): roots + the optional "roots may be
+    // approximate" note after a compute. Mode-independent (like the
+    // solver); the empty string hides the card.
+    in property <string> poly-result-text: "";
     // STO inline prompt (Task 11): view-owned modal state (no Rust state
     // needed). A letter stores via `store-to-variable`; Esc cancels.
     property <bool> stopping: false;
@@ -136,6 +148,15 @@ export component AppWindow inherits Window {
     callback solver-cancel;
     callback solver-char(string);
     callback solver-backspace;
+    // Poly roots (Task 11, carry F): Ctrl+P opens the overlay from ANY
+    // mode; one coefficient line (space- or comma-separated, high-first),
+    // Enter computes, Esc closes. Mirrors the Solver keyboard set minus
+    // field navigation (one line, no selection).
+    callback poly-open;
+    callback poly-char(string);
+    callback poly-backspace;
+    callback poly-confirm;
+    callback poly-cancel;
 
     FocusScope {
         // The input field owns focus, so typing goes straight to it; the
@@ -324,6 +345,36 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
+            // While the Poly overlay is open it owns the keyboard (Task 11,
+            // carry F): coefficient-line editing; everything else is
+            // consumed so the input field never sees poly keys. Mirrors the
+            // Solver block; the character set is the numeric vocabulary of
+            // the coefficient line (digits, sign, decimal point, the
+            // space/comma separators). No Up/Down — one line, no fields.
+            if (root.poly-overlay-open) {
+                if (event.text == Key.Return) {
+                    root.poly-confirm();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.poly-cancel();
+                    return accept;
+                }
+                if (event.text == Key.Backspace) {
+                    root.poly-backspace();
+                    return accept;
+                }
+                if (event.text.character-count == 1) {
+                    if ((event.text >= "0" && event.text <= "9")
+                            || event.text == "." || event.text == "-"
+                            || event.text == "+" || event.text == ","
+                            || event.text == " ") {
+                        root.poly-char(event.text);
+                    }
+                    return accept;
+                }
+                return accept;
+            }
             // Finance mode shortcuts (Task 8): Ctrl+T TVM solver, Ctrl+I
             // interest quick tools. The mode menu and overlays keep
             // precedence (checked above); STO stays on Ctrl+S in every mode.
@@ -342,6 +393,13 @@ export component AppWindow inherits Window {
             // above; STO stays on Ctrl+S in every mode).
             if (event.modifiers.control && (event.text == "e" || event.text == "E")) {
                 root.solver-open();
+                return accept;
+            }
+            // Poly roots shortcut (Task 11, carry F): Ctrl+P opens the poly
+            // roots overlay from ANY mode (the menu and the overlays keep
+            // precedence, checked above; STO stays on Ctrl+S in every mode).
+            if (event.modifiers.control && (event.text == "p" || event.text == "P")) {
+                root.poly-open();
                 return accept;
             }
             // Stat mode shortcuts (Task 6b): Ctrl+L list editor, Ctrl+1
@@ -514,6 +572,27 @@ export component AppWindow inherits Window {
                     y: 10px;
                     width: parent.width - 20px;
                     text: root.solver-result-text;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    horizontal-alignment: left;
+                }
+            }
+
+            // Poly roots result card (Task 11): roots + the optional
+            // "roots may be approximate" note, in the same card style.
+            // Mode-independent (like the solver); monospace for tabular
+            // numerals.
+            if root.poly-result-text != "": Rectangle {
+                border-radius: 8px;
+                background: #313244;
+                height: poly-panel-text.preferred-height + 20px;
+
+                poly-panel-text := Text {
+                    x: 10px;
+                    y: 10px;
+                    width: parent.width - 20px;
+                    text: root.poly-result-text;
                     color: #cdd6f4;
                     font-family: "monospace";
                     font-size: 15px;
@@ -817,6 +896,46 @@ export component AppWindow inherits Window {
 
             Text {
                 text: root.solver-overlay-hint;
+                color: #585b70;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Poly roots overlay (Task 11, carry F): the polynomial real-roots
+    // panel. Display-only like the Solver overlay: Rust renders title/rows/
+    // hint and owns every state change; `capture-key-pressed` routes keys
+    // to the `poly-*` callbacks while `poly-overlay-open` is true. One
+    // coefficient line — no selection marker (no field navigation).
+    if root.poly-overlay-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #11111bee;
+
+        VerticalLayout {
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            Text {
+                text: root.poly-overlay-title;
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+
+            for row in root.poly-overlay-rows: Text {
+                text: row;
+                color: #9399b2;
+                font-family: "monospace";
+                font-size: 15px;
+            }
+
+            Text {
+                text: root.poly-overlay-hint;
                 color: #585b70;
                 font-family: "monospace";
                 font-size: 12px;

@@ -8,6 +8,7 @@ mod finance;
 mod format;
 mod history;
 mod lists;
+mod poly;
 mod regression;
 mod solver;
 mod stats;
@@ -59,6 +60,10 @@ fn main() -> Result<(), slint::PlatformError> {
     // it from any mode; `apply_mode_display` never touches it. In-memory
     // only in v0.3, like the TVM sheet.
     let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    // Polynomial roots panel state (Task 11, carry F): mode-independent
+    // like the solver — Ctrl+P opens it from any mode. In-memory only in
+    // v0.3, like the TVM sheet and the solver.
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
 
     wire_callbacks(
         &ui,
@@ -72,6 +77,7 @@ fn main() -> Result<(), slint::PlatformError> {
             stat,
             fin,
             solver,
+            poly,
         },
     );
 
@@ -92,6 +98,7 @@ struct UiHandles {
     stat: std::rc::Rc<std::cell::RefCell<StatState>>,
     fin: std::rc::Rc<std::cell::RefCell<FinanceState>>,
     solver: std::rc::Rc<std::cell::RefCell<SolverState>>,
+    poly: std::rc::Rc<std::cell::RefCell<PolyState>>,
 }
 
 /// Wire every UI callback to the shared state. Extracted from `main` so the
@@ -108,6 +115,7 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
         stat,
         fin,
         solver,
+        poly,
     } = handles;
     // Slint stores callbacks on the component itself, so they capture a weak
     // handle: a strong capture would be a reference cycle that leaks the
@@ -1322,6 +1330,131 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
             refresh_solver_view(&ui, &solver.borrow());
         }
     });
+
+    // Poly roots overlay (Task 11, carry F): mirrors the Solver overlay —
+    // Rust owns all state, the view is display-only. One coefficient line
+    // (space- or comma-separated, high-first per carry A); Enter computes,
+    // Esc closes. Errors are inline (`ERR: …` family) and never touch
+    // ANS/history (D-024 family).
+    ui.on_poly_open({
+        let weak = weak.clone();
+        let poly = poly.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = poly.borrow_mut();
+                // Re-opening resets any stale error; the buffer persists
+                // (TVM-sheet precedent).
+                s.open = true;
+                s.error = None;
+            }
+            refresh_poly_view(&ui, &poly.borrow());
+        }
+    });
+
+    ui.on_poly_char({
+        let weak = weak.clone();
+        let poly = poly.clone();
+        move |ch: slint::SharedString| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = poly.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                // Cap keeps the store sane (solver buffer precedent);
+                // typing at the cap is simply ignored.
+                if s.coeffs.len() + ch.len() <= SOLVER_BUFFER_CAP {
+                    s.coeffs.push_str(ch.as_str());
+                }
+                // Real input clears the stale inline error.
+                s.error = None;
+            }
+            refresh_poly_view(&ui, &poly.borrow());
+        }
+    });
+
+    ui.on_poly_backspace({
+        let weak = weak.clone();
+        let poly = poly.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = poly.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                if !s.coeffs.is_empty() {
+                    s.coeffs.pop();
+                    s.error = None;
+                }
+            }
+            refresh_poly_view(&ui, &poly.borrow());
+        }
+    });
+
+    ui.on_poly_confirm({
+        let weak = weak.clone();
+        let cfg = cfg.clone();
+        let poly = poly.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = poly.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                s.error = None;
+                // The coefficient line is required: empty or malformed →
+                // the finance field error string (BAD VALUE family).
+                let coeffs = match parse_poly_coeffs(&s.coeffs) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        s.error = Some(e);
+                        refresh_poly_view(&ui, &s);
+                        return;
+                    }
+                };
+                let out = poly::poly_real_roots(&coeffs);
+                // The result card is owned by the state and pushed by
+                // `refresh_poly_view` (display-only view). A successful
+                // compute closes the panel (solver precedent).
+                let cfg = cfg.borrow();
+                s.result = Some(poly_panel(&out, &cfg));
+                s.open = false;
+            }
+            refresh_poly_view(&ui, &poly.borrow());
+        }
+    });
+
+    ui.on_poly_cancel({
+        let weak = weak.clone();
+        let poly = poly.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            {
+                let mut s = poly.borrow_mut();
+                if !s.open {
+                    return;
+                }
+                // Esc closes the panel and clears any stale error; the
+                // buffer persists (TVM-sheet precedent).
+                s.open = false;
+                s.error = None;
+            }
+            refresh_poly_view(&ui, &poly.borrow());
+        }
+    });
 }
 
 /// Load the named-variable store. A missing file yields an empty store;
@@ -2290,6 +2423,92 @@ fn refresh_solver_view(ui: &AppWindow, s: &SolverState) {
     ui.set_solver_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
     ui.set_solver_overlay_selected(s.selected as i32);
     ui.set_solver_overlay_hint(hint.into());
+}
+
+/// Polynomial roots panel state (Task 11, carry F): mirrors
+/// [`SolverState`] — one coefficient line instead of four fields, so there
+/// is no selection index. Mode-independent like the solver (Ctrl+P opens
+/// it from any mode); the view is display-only; Rust owns every state
+/// change.
+#[derive(Default)]
+struct PolyState {
+    /// The panel is open.
+    open: bool,
+    /// Coefficient buffer: values separated by spaces or commas,
+    /// HIGHEST-degree-first (carry A).
+    coeffs: String,
+    /// The last computed result, pre-rendered as panel text (None until
+    /// the first successful compute). Owned here so the display-only view
+    /// renders from state alone; persists across opens (solver precedent).
+    result: Option<String>,
+    /// Transient inline error (bad coefficient line), shown in the overlay
+    /// hint; cleared on the next action.
+    error: Option<String>,
+}
+
+/// Parse the coefficient line: tokens separated by spaces and/or commas,
+/// HIGHEST-degree-first (carry A), each a finite f64 (same guard as
+/// [`parse_tvm_field`]). Empty tokens are ignored (so `1,,2` and trailing
+/// separators parse); a line with no tokens at all is the BAD VALUE error
+/// (the coefficients are required — finance field precedent). Pure for
+/// unit testing.
+fn parse_poly_coeffs(buf: &str) -> Result<Vec<f64>, String> {
+    let coeffs: Vec<f64> = buf
+        .split([' ', ','])
+        .filter(|t| !t.is_empty())
+        .map(parse_tvm_field)
+        .collect::<Result<_, _>>()?;
+    if coeffs.is_empty() {
+        return Err("ERR: BAD VALUE".to_string());
+    }
+    Ok(coeffs)
+}
+
+/// The poly result panel: the roots (each through
+/// [`format::format_result_with`] like every other result — ruling 1c) and
+/// the DC-6 caveat note when the scan was inconclusive (carry F). Pure for
+/// unit testing.
+fn poly_panel(out: &poly::PolyRoots, cfg: &config::Config) -> String {
+    let roots: Vec<String> = out
+        .roots
+        .iter()
+        .map(|r| format::format_result_with(*r, cfg.notation, cfg.number_format))
+        .collect();
+    let mut text = if roots.is_empty() {
+        "POLY ROOTS\nroots: none".to_string()
+    } else {
+        format!("POLY ROOTS\nroots: {}", roots.join(", "))
+    };
+    if out.inconclusive {
+        text.push_str("\nroots may be approximate");
+    }
+    text
+}
+
+/// Render the open Poly overlay into the view (title/row/hint plus the
+/// persisted result card), like [`refresh_solver_view`]: display-only, Rust
+/// owns all state. A closed panel sets `poly-overlay-open` to false.
+fn refresh_poly_view(ui: &AppWindow, s: &PolyState) {
+    // The result card renders from state (it persists across opens).
+    if let Some(text) = &s.result {
+        ui.set_poly_result_text(text.as_str().into());
+    }
+    if !s.open {
+        ui.set_poly_overlay_open(false);
+        return;
+    }
+    ui.set_poly_overlay_open(true);
+    // One coefficient line — no selection cursor (unlike the four solver
+    // fields, the poly overlay has no field navigation).
+    let rows = [format!("coeffs: {}", s.coeffs)];
+    let hint = s
+        .error
+        .as_deref()
+        .unwrap_or("type coefficients (high-first)  Enter roots  Esc close");
+    let shared: Vec<slint::SharedString> = rows.iter().map(|s| s.as_str().into()).collect();
+    ui.set_poly_overlay_title("POLY ROOTS".into());
+    ui.set_poly_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
+    ui.set_poly_overlay_hint(hint.into());
 }
 
 /// Load the config from the platform path, creating the file with defaults
