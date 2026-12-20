@@ -6,13 +6,26 @@
 //! variables file is ever read or written.
 
 use super::*;
+use slint::Model as _; // row_data for the overlay-row assertions (Task 8).
 
-/// Initialize the testing platform exactly once per process — the platform
-/// slot panics if it is set twice.
-fn init_backend_once() {
-    use std::sync::Once;
-    static ONCE: Once = Once::new();
-    ONCE.call_once(i_slint_backend_testing::init_no_event_loop);
+/// Initialize the testing platform for **this thread**. The testing backend
+/// is thread-local (i-slint-core's `GLOBAL_CONTEXT` is a thread-local slot),
+/// so every test thread must initialize its own — a process-wide `Once`
+/// would leave every other thread without a platform, and `AppWindow::new()`
+/// would fall back to winit and fail. `set_platform` errors when a thread's
+/// slot is already set (the second test on a reused thread), so the flag is
+/// tracked per thread. This is the documented per-thread usage of
+/// `init_no_event_loop` ("each test thread can use its own backend").
+fn init_testing_platform() {
+    std::thread_local! {
+        static INIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    INIT.with(|init| {
+        if !init.get() {
+            i_slint_backend_testing::init_no_event_loop();
+            init.set(true);
+        }
+    });
 }
 
 /// The non-finite-ANS contract (review I1): `evaluate` returns `Ok(inf)` /
@@ -21,20 +34,32 @@ fn init_backend_once() {
 /// untouched — the same D-017 contract as `Err`.
 #[test]
 fn non_finite_results_never_commit_to_ans() {
-    init_backend_once();
+    init_testing_platform();
     let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
     let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
     let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
     let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
     let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
     let ui = AppWindow::new().expect("testing-backend window");
     wire_callbacks(
         &ui,
-        cfg,
-        variables.clone(),
-        history.clone(),
-        last_value.clone(),
-        menu,
+        UiHandles {
+            cfg,
+            variables: variables.clone(),
+            history: history.clone(),
+            last_value: last_value.clone(),
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
     );
 
     // 1. A finite result commits normally: display, ANS, history, cleared line.
@@ -75,4 +100,998 @@ fn non_finite_results_never_commit_to_ans() {
     assert_eq!(ui.get_input_text().as_str(), "sqrt(-2)");
     assert_eq!(*last_value.borrow(), Some(8.0));
     assert_eq!(history.borrow().ans(), Some(8.0));
+}
+
+/// Point the config directory at a temp dir. The mode menu and the list
+/// editor persist immediately, and these tests must never touch the real
+/// config; `config::config_dir` re-reads `XDG_CONFIG_HOME` on every call.
+/// edition 2024 makes env mutation unsafe; test-only, and no other test in
+/// this crate reads or writes the config directory, so the process-wide
+/// mutation cannot race anything that matters.
+fn redirect_config_home() {
+    let dir = std::env::temp_dir().join(format!("oxicalc-6b-cfg-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    unsafe { std::env::set_var("XDG_CONFIG_HOME", &dir) };
+}
+
+/// Task 6b step 2: cycle the mode menu to Stat and confirm; the `stat-mode`
+/// display flag drives the Stat strip, and 1-Var Stats on Task 3's anchor
+/// list `{2,3,5,1,4}` fills the result panel with the golden values.
+#[test]
+fn stat_mode_cycle_shows_stat_display_and_1var_result() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let mut seed = lists::Lists::new();
+    seed.set("L1", vec![2.0, 3.0, 5.0, 1.0, 4.0]).unwrap();
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(seed));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Basic → Scientific → Stat (enum rows apply immediately; Enter on an
+    // enum row is a no-op, so the menu stays open and the display is live).
+    ui.invoke_toggle_mode_menu();
+    ui.invoke_menu_cycle(1);
+    ui.invoke_menu_cycle(1);
+    ui.invoke_menu_confirm();
+    assert!(ui.get_stat_mode());
+    assert!(!ui.get_scientific_mode());
+    assert!(!ui.get_finance_mode());
+    assert_eq!(ui.get_status_text().as_str(), "STAT  DEG  NORMAL");
+
+    // 1-Var on the seeded anchor list fills the result panel (Task 3
+    // golden values; NORMAL renders 10 significant digits).
+    ui.invoke_stat_one_var();
+    let panel = ui.get_stat_result_text().to_string();
+    assert!(panel.contains("n=5"), "{panel}");
+    assert!(panel.contains("x̄=3"), "{panel}");
+    assert!(panel.contains("Sx=1.58113883"), "{panel}");
+    assert!(panel.contains("σx=1.41421356"), "{panel}");
+}
+
+/// Ruling 4: `apply_mode_display` sets exactly one strip flag per mode, and
+/// leaving Stat mode clears the stat panel and closes any open overlay.
+#[test]
+fn apply_mode_display_sets_exactly_one_mode_flag() {
+    init_testing_platform();
+    let ui = AppWindow::new().expect("testing-backend window");
+    for (mode, sci, stat_flag, fin) in [
+        (config::Mode::Basic, false, false, false),
+        (config::Mode::Scientific, true, false, false),
+        (config::Mode::Stat, false, true, false),
+        (config::Mode::Finance, false, false, true),
+    ] {
+        let cfg = config::Config {
+            mode,
+            ..config::Config::default()
+        };
+        apply_mode_display(&ui, &cfg);
+        assert_eq!(
+            (
+                ui.get_scientific_mode(),
+                ui.get_stat_mode(),
+                ui.get_finance_mode()
+            ),
+            (sci, stat_flag, fin),
+            "{mode:?}"
+        );
+    }
+    // Leaving Stat mode hides the panel and any open overlay.
+    let cfg = config::Config {
+        mode: config::Mode::Stat,
+        ..config::Config::default()
+    };
+    apply_mode_display(&ui, &cfg);
+    ui.set_stat_result_text("x̄=3".into());
+    ui.set_stat_overlay_open(true);
+    let cfg = config::Config {
+        mode: config::Mode::Basic,
+        ..config::Config::default()
+    };
+    apply_mode_display(&ui, &cfg);
+    assert_eq!(ui.get_stat_result_text().as_str(), "");
+    assert!(!ui.get_stat_overlay_open());
+    // Leaving Finance mode hides the panel and any open overlay (same
+    // contract, Task 8).
+    let cfg = config::Config {
+        mode: config::Mode::Finance,
+        ..config::Config::default()
+    };
+    apply_mode_display(&ui, &cfg);
+    ui.set_finance_result_text("PMT=-207.2636421".into());
+    ui.set_finance_overlay_open(true);
+    let cfg = config::Config {
+        mode: config::Mode::Scientific,
+        ..config::Config::default()
+    };
+    apply_mode_display(&ui, &cfg);
+    assert_eq!(ui.get_finance_result_text().as_str(), "");
+    assert!(!ui.get_finance_overlay_open());
+}
+
+/// The list editor: Enter opens the buffer, digits type, Enter commits to
+/// the store and persists; a malformed commit keeps the buffer open with an
+/// inline error; Esc cancels the edit first, then closes.
+#[test]
+fn list_editor_edits_commits_and_rejects_bad_values() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let mut seed = lists::Lists::new();
+    seed.set("L1", vec![2.0, 3.0, 5.0, 1.0, 4.0]).unwrap();
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(seed));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists: lists.clone(),
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_stat_open_list();
+    assert!(ui.get_stat_overlay_open());
+    assert_eq!(ui.get_stat_overlay_selected(), 0);
+    // Up/Down moves the selection and the current list together.
+    ui.invoke_stat_move(1);
+    assert_eq!(ui.get_stat_overlay_selected(), 1);
+    ui.invoke_stat_move(-1);
+    assert_eq!(ui.get_stat_overlay_selected(), 0);
+
+    // Enter opens the edit buffer; the typed values replace L1.
+    ui.invoke_stat_confirm();
+    for ch in ["7", " ", "8", " ", "9"] {
+        ui.invoke_stat_digit(ch.into());
+    }
+    ui.invoke_stat_confirm();
+    assert_eq!(lists.borrow().get("L1"), Some(&[7.0, 8.0, 9.0][..]));
+
+    // A malformed commit keeps the buffer open with the inline error.
+    ui.invoke_stat_confirm();
+    for ch in ["1", ".", "2", ".", "3"] {
+        ui.invoke_stat_digit(ch.into());
+    }
+    ui.invoke_stat_confirm();
+    assert_eq!(lists.borrow().get("L1"), Some(&[7.0, 8.0, 9.0][..]));
+    assert!(ui.get_stat_overlay_open());
+    assert!(
+        ui.get_stat_overlay_hint().contains("BAD VALUE"),
+        "hint: {}",
+        ui.get_stat_overlay_hint()
+    );
+    // Esc cancels the edit first, then closes (mode-menu precedent).
+    ui.invoke_stat_cancel();
+    assert!(ui.get_stat_overlay_open());
+    ui.invoke_stat_cancel();
+    assert!(!ui.get_stat_overlay_open());
+}
+
+/// The distribution flow: pick Normal, cycle to CDF, enter mu/sigma/x one
+/// parameter at a time; the last commit computes (anchor `normal_cdf(0,1,0)`
+/// == 0.5) and closes. A malformed parameter fails inline (ruling 3) and
+/// keeps the buffer open.
+#[test]
+fn dist_flow_computes_normal_cdf_and_validates_params() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_stat_open_dist();
+    ui.invoke_stat_confirm(); // Normal → kind stage
+    ui.invoke_stat_move(1); // pdf → cdf
+    ui.invoke_stat_confirm(); // → parameter stage (mu)
+    assert_eq!(ui.get_stat_overlay_selected(), 0);
+
+    // A malformed parameter fails inline and keeps the buffer open.
+    for ch in ["1", ".", "2", ".", "3"] {
+        ui.invoke_stat_digit(ch.into());
+    }
+    ui.invoke_stat_confirm();
+    assert!(
+        ui.get_stat_overlay_hint().contains("BAD PARAM"),
+        "hint: {}",
+        ui.get_stat_overlay_hint()
+    );
+    assert_eq!(ui.get_stat_overlay_selected(), 0);
+    for _ in 0..5 {
+        ui.invoke_stat_backspace();
+    }
+
+    // mu = 0, sigma = 1, x = 0 → compute, close, panel.
+    ui.invoke_stat_digit("0".into());
+    ui.invoke_stat_confirm();
+    assert_eq!(ui.get_stat_overlay_selected(), 1);
+    ui.invoke_stat_digit("1".into());
+    ui.invoke_stat_confirm();
+    assert_eq!(ui.get_stat_overlay_selected(), 2);
+    ui.invoke_stat_digit("0".into());
+    ui.invoke_stat_confirm();
+    assert!(!ui.get_stat_overlay_open());
+    let panel = ui.get_stat_result_text().to_string();
+    assert!(panel.contains("Normal CDF"), "{panel}");
+    assert!(panel.contains("mu=0  sigma=1  x=0"), "{panel}");
+    assert!(panel.contains("value: 0.5"), "{panel}");
+}
+
+/// Task 8 step 2: cycle the mode menu to Finance and confirm; the
+/// `finance-mode` display flag drives the Finance strip, and the TVM
+/// solver runs Task 7's loan anchor (finance.rs `anchor_a_car_loan_pmt`:
+/// N=48, I%=5, PV=9000, FV=0, P/Y=C/Y=12 → PMT ≈ −207.26364213581928)
+/// end to end; the displayed root matches the value pinned there.
+#[test]
+fn finance_mode_cycle_solves_tvm_and_shows_panel() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Basic → Scientific → Stat → Finance (enum rows apply immediately;
+    // Enter on an enum row is a no-op, so the menu stays open and the
+    // display is live).
+    ui.invoke_toggle_mode_menu();
+    ui.invoke_menu_cycle(1);
+    ui.invoke_menu_cycle(1);
+    ui.invoke_menu_cycle(1);
+    ui.invoke_menu_confirm();
+    assert!(ui.get_finance_mode());
+    assert!(!ui.get_stat_mode());
+    assert_eq!(ui.get_status_text().as_str(), "FINANCE  DEG  NORMAL");
+
+    // TVM solver: pick PMT as the solve-for target (three down-moves in
+    // the picker), then fill the worksheet.
+    ui.invoke_fin_open_tvm();
+    assert!(ui.get_finance_overlay_open());
+    for _ in 0..3 {
+        ui.invoke_fin_move(1);
+    }
+    assert_eq!(ui.get_finance_overlay_selected(), 3); // PMT row
+    ui.invoke_fin_confirm(); // picker → field entry
+
+    // N = 48: the field is fresh, so the first digit replaces the default
+    // "0" (TI-84 focus semantics).
+    ui.invoke_fin_digit("4".into());
+    ui.invoke_fin_digit("8".into());
+    ui.invoke_fin_move(1); // → I%
+    ui.invoke_fin_digit("5".into());
+    ui.invoke_fin_move(1); // → PV (inflow positive, ruling 1e)
+    for ch in ["9", "0", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    // PMT and FV stay 0; P/Y and C/Y become 12.
+    ui.invoke_fin_move(1); // → PMT
+    ui.invoke_fin_move(1); // → FV
+    ui.invoke_fin_move(1); // → P/Y
+    ui.invoke_fin_digit("1".into());
+    ui.invoke_fin_digit("2".into());
+    ui.invoke_fin_move(1); // → C/Y
+    ui.invoke_fin_digit("1".into());
+    ui.invoke_fin_digit("2".into());
+    ui.invoke_fin_confirm(); // solve → panel, overlay closes
+
+    assert!(!ui.get_finance_overlay_open());
+    let panel = ui.get_finance_result_text().to_string();
+    assert!(panel.contains("solve for PMT"), "{panel}");
+    assert!(panel.contains("N=48"), "{panel}");
+    assert!(panel.contains("I%=5"), "{panel}");
+    assert!(panel.contains("PV=9000"), "{panel}");
+    // finance.rs anchor (a)'s pinned root (NORMAL renders 10 significant
+    // digits).
+    assert!(panel.contains("PMT=-207.2636421"), "{panel}");
+
+    // The sheet persists across overlay opens (TI keeps TVM values):
+    // re-open and the cursor lands on N with its typed value.
+    ui.invoke_fin_open_tvm();
+    ui.invoke_fin_confirm(); // picker → fields
+    assert_eq!(
+        ui.get_finance_overlay_rows().row_data(0).as_deref(),
+        Some("N: 48|")
+    );
+}
+
+/// The interest quick tools (ruling 1a): the Simple tool computes the
+/// INTEREST and labels it "Interest:"; the Compound tool computes the
+/// ACCUMULATED amount and labels it distinctly. Anchors pinned in
+/// finance.rs: `simple_interest(1000, 0.05, 3) == 150` and
+/// `compound_interest(1000, 0.05, 12, 3) ≈ 1161.4722313334678`. I% is
+/// entered as a percent (5) and converted to the decimal internally.
+#[test]
+fn interest_tools_label_interest_vs_accumulated() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Simple: P=1000, I%=5, t=3 → Interest: 150.
+    ui.invoke_fin_open_interest();
+    assert!(ui.get_finance_overlay_open());
+    ui.invoke_fin_confirm(); // tool picker → parameter entry
+    for ch in ["1", "0", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // commit P
+    ui.invoke_fin_digit("5".into());
+    ui.invoke_fin_confirm(); // commit I%
+    ui.invoke_fin_digit("3".into());
+    ui.invoke_fin_confirm(); // commit t → compute, close
+    assert!(!ui.get_finance_overlay_open());
+    let panel = ui.get_finance_result_text().to_string();
+    assert!(panel.contains("Simple interest"), "{panel}");
+    assert!(panel.contains("P=1000  I%=5  t=3"), "{panel}");
+    assert!(panel.contains("Interest: 150"), "{panel}");
+    // Simple shows the INTEREST, never the accumulated amount (ruling 1a).
+    assert!(!panel.contains("Accumulated"), "{panel}");
+
+    // Compound: one down-move in the picker, then P=1000, I%=5, n=12,
+    // t=3 → Accumulated value: 1161.472231.
+    ui.invoke_fin_open_interest();
+    ui.invoke_fin_move(1); // Simple → Compound
+    ui.invoke_fin_confirm();
+    for ch in ["1", "0", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // commit P
+    ui.invoke_fin_digit("5".into());
+    ui.invoke_fin_confirm(); // commit I%
+    for ch in ["1", "2"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // commit n
+    ui.invoke_fin_digit("3".into());
+    ui.invoke_fin_confirm(); // commit t → compute, close
+    assert!(!ui.get_finance_overlay_open());
+    let panel = ui.get_finance_result_text().to_string();
+    assert!(panel.contains("Compound interest"), "{panel}");
+    assert!(panel.contains("P=1000  I%=5  n=12  t=3"), "{panel}");
+    assert!(panel.contains("Accumulated value: 1161.472231"), "{panel}");
+}
+
+/// The Finance error paths (rulings 1b/1f + stale-error discipline): a
+/// diverging solve shows a readable message inline and keeps the overlay
+/// open (never a raw variant dump); a negative I% is rejected both by the
+/// solver's domain and by the interest parameter parse; a no-op keystroke
+/// must not hide a visible inline error; Esc steps the worksheet back to
+/// the picker before closing.
+#[test]
+fn finance_errors_stay_inline_and_readable() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Solve-for I% with no sign change in the equation of value diverges
+    // (finance.rs `no_convergence_when_no_sign_change`: N=5, PV=100,
+    // everything else 0 → Rate never converges).
+    ui.invoke_fin_open_tvm();
+    ui.invoke_fin_move(1); // N → I%
+    ui.invoke_fin_confirm(); // → field entry
+    ui.invoke_fin_digit("5".into()); // N = 5
+    ui.invoke_fin_move(1); // → I% (stays 0)
+    ui.invoke_fin_move(1); // → PV
+    for ch in ["1", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // solve → NoConvergence
+    assert!(ui.get_finance_overlay_open());
+    let hint = ui.get_finance_overlay_hint().to_string();
+    assert!(hint.contains("no convergence"), "{hint}");
+
+    // A negative I% is rejected by the solver's domain (ruling 1f): move
+    // back up to I%, type −5, solve again.
+    ui.invoke_fin_move(-1); // PV → I%
+    for ch in ["-", "5"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm();
+    assert!(ui.get_finance_overlay_open());
+    let hint = ui.get_finance_overlay_hint().to_string();
+    assert!(hint.contains("cannot be negative"), "{hint}");
+
+    // Esc steps back from field entry to the picker, then closes.
+    ui.invoke_fin_cancel();
+    assert!(ui.get_finance_overlay_open());
+    ui.invoke_fin_cancel();
+    assert!(!ui.get_finance_overlay_open());
+
+    // Interest: a negative I% is rejected at parse (ruling 1f), and a
+    // no-op arrow at the parameter stage must not hide that error.
+    ui.invoke_fin_open_interest();
+    ui.invoke_fin_confirm(); // → parameter entry (P)
+    for ch in ["1", "0", "0", "0"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // commit P
+    for ch in ["-", "5"] {
+        ui.invoke_fin_digit(ch.into());
+    }
+    ui.invoke_fin_confirm(); // → rejected at the I% slot
+    let hint = ui.get_finance_overlay_hint().to_string();
+    assert!(hint.contains("ERR: I% ≥ 0"), "{hint}");
+    assert!(ui.get_finance_overlay_open());
+    ui.invoke_fin_move(1); // no-op at the parameter stage
+    assert_eq!(
+        ui.get_finance_overlay_hint().as_str(),
+        "ERR: I% ≥ 0",
+        "a no-op keystroke must not clear the inline error"
+    );
+
+    // Repair the buffer: real input clears the error and the flow
+    // completes (I%=5, t=3 → Interest: 150).
+    ui.invoke_fin_backspace();
+    ui.invoke_fin_backspace();
+    ui.invoke_fin_digit("5".into());
+    ui.invoke_fin_confirm(); // commit I% = 5
+    ui.invoke_fin_digit("3".into());
+    ui.invoke_fin_confirm(); // commit t → compute, close
+    assert!(!ui.get_finance_overlay_open());
+    let panel = ui.get_finance_result_text().to_string();
+    assert!(panel.contains("Interest: 150"), "{panel}");
+}
+
+/// Solver flow (Task 10, carry H anchor): open the panel (Basic mode —
+/// the solver is mode-independent, DC-1), type `X^2-4`, guess 1, Iterate
+/// → the result panel shows the root 2 plus the iteration count (DC-5;
+/// the count is an OxiCalc addition). Task 9 golden: `x^2-4=0`, guess 1
+/// → root 2. Buffers persist across re-opens (TVM-sheet precedent).
+#[test]
+fn solver_opens_types_iterates_and_shows_root() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Open the solver from Basic mode (the real app fires this on Ctrl+E).
+    ui.invoke_solver_open();
+    assert!(ui.get_solver_overlay_open());
+
+    // Equation field (row 0): X^2-4.
+    for ch in ["X", "^", "2", "-", "4"] {
+        ui.invoke_solver_char(ch.into());
+    }
+    // Guess field (row 1): 1.
+    ui.invoke_solver_move(1);
+    assert_eq!(ui.get_solver_overlay_selected(), 1);
+    ui.invoke_solver_char("1".into());
+
+    // Iterate → converged: the overlay closes and the result panel shows
+    // the root and the iteration count.
+    ui.invoke_solver_confirm();
+    assert!(!ui.get_solver_overlay_open());
+    let panel = ui.get_solver_result_text().to_string();
+    assert!(panel.contains("X=2"), "{panel}");
+    assert!(panel.contains("iterations"), "{panel}");
+
+    // The buffers persist across re-opens; the cursor lands on the
+    // equation field.
+    ui.invoke_solver_open();
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): X^2-4|")
+    );
+}
+
+/// Non-converging equation (`X^2+1` has no real roots → cap →
+/// `NoConvergence`, pinned in Task 9): the panel shows ONE inline error
+/// (covering TI's ITERATIONS + NO SIGN CHNG classes — the math layer
+/// conflates them; research §6) and stays open with the equation and
+/// guess preserved. The main input line and result are untouched
+/// (D-024 family: a failed solve never mutates ANS/history/input).
+#[test]
+fn solver_nonconvergence_stays_inline_with_input_preserved() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_solver_open();
+    for ch in ["X", "^", "2", "+", "1"] {
+        ui.invoke_solver_char(ch.into());
+    }
+    ui.invoke_solver_move(1); // → X=
+    ui.invoke_solver_char("1".into());
+    ui.invoke_solver_confirm();
+
+    // Inline error, panel stays open, buffers preserved (row 0 has no
+    // cursor — the guess field is selected).
+    assert!(ui.get_solver_overlay_open());
+    let hint = ui.get_solver_overlay_hint().to_string();
+    assert!(hint.contains("NO CONVERGENCE"), "{hint}");
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): X^2+1")
+    );
+
+    // The main screen is untouched: no result, no history entry, input
+    // line empty.
+    assert_eq!(ui.get_result_text().to_string(), "");
+    assert_eq!(ui.get_history_text().to_string(), "");
+    assert_eq!(ui.get_input_text().to_string(), "");
+}
+
+/// BAD GUESS (carry B, Task 9 ruling): with BOTH bounds given and the
+/// guess outside `[left, right]`, the panel pre-validates and shows the
+/// exact inline "ERR: BAD GUESS" without calling `solve_equation`. The
+/// exact-string assertion proves the math layer was not reached: a solve
+/// of `X^2-4` from guess 9 under bounds [0, 5] could only surface
+/// `NoConvergence` (the bounds hard constraint), never BAD GUESS.
+#[test]
+fn solver_bad_guess_is_rejected_before_the_solve() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_solver_open();
+    for ch in ["X", "^", "2", "-", "4"] {
+        ui.invoke_solver_char(ch.into());
+    }
+    ui.invoke_solver_move(1); // → X=
+    ui.invoke_solver_move(1); // → left=
+    ui.invoke_solver_char("0".into());
+    ui.invoke_solver_move(1); // → right=
+    ui.invoke_solver_char("5".into());
+    ui.invoke_solver_move(-1); // → left=
+    ui.invoke_solver_move(-1); // → X= (guess)
+    ui.invoke_solver_char("9".into()); // 9 ∉ [0, 5]
+    ui.invoke_solver_confirm();
+
+    assert!(ui.get_solver_overlay_open());
+    assert_eq!(ui.get_solver_overlay_hint().as_str(), "ERR: BAD GUESS");
+
+    // Real input clears the stale error (stale-error discipline).
+    ui.invoke_solver_backspace();
+    assert_eq!(
+        ui.get_solver_overlay_hint().as_str(),
+        "Up/Down field  type value  Enter iterate  Esc close"
+    );
+    // Retype a legal guess (4 ∈ [0, 5]) and the solve runs.
+    ui.invoke_solver_char("4".into());
+    ui.invoke_solver_confirm();
+    assert!(!ui.get_solver_overlay_open());
+    let panel = ui.get_solver_result_text().to_string();
+    assert!(panel.contains("X=2"), "{panel}");
+}
+
+/// Cancel (Esc) closes the panel and clears any inline error; the buffers
+/// persist (TVM-sheet precedent) and a re-open shows the default hint —
+/// the stale-error discipline of the Stat/Finance overlays.
+#[test]
+fn solver_cancel_closes_and_leaves_state_clean() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // First trigger an inline error (X^2+1 does not converge from 1).
+    ui.invoke_solver_open();
+    for ch in ["X", "^", "2", "+", "1"] {
+        ui.invoke_solver_char(ch.into());
+    }
+    ui.invoke_solver_move(1); // → X=
+    ui.invoke_solver_char("1".into());
+    ui.invoke_solver_confirm();
+    let hint = ui.get_solver_overlay_hint().to_string();
+    assert!(hint.contains("NO CONVERGENCE"), "{hint}");
+
+    // Esc closes; the error is cleared with it.
+    ui.invoke_solver_cancel();
+    assert!(!ui.get_solver_overlay_open());
+
+    // Re-open: buffers persist, the cursor is back on the equation field,
+    // and the hint is the default help — not the stale error.
+    ui.invoke_solver_open();
+    assert!(ui.get_solver_overlay_open());
+    let hint = ui.get_solver_overlay_hint().to_string();
+    assert!(!hint.contains("NO CONVERGENCE"), "{hint}");
+    assert_eq!(ui.get_solver_overlay_selected(), 0);
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): X^2+1|")
+    );
+}
+
+/// Poly roots overlay (Task 11, carry F): open → type the coefficients of
+/// `x²−4` on one line (`1 0 -4`, high-first per carry A) → Enter computes →
+/// the overlay closes and the result card lists the roots `-2, 2`. The
+/// buffers persist across re-opens (TVM-sheet precedent).
+#[test]
+fn poly_opens_types_computes_and_shows_roots() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Open the poly overlay from Basic mode (the real app fires this on
+    // Ctrl+P).
+    ui.invoke_poly_open();
+    assert!(ui.get_poly_overlay_open());
+
+    // Coefficient line: 1 0 -4 (high-first, space-separated).
+    for ch in ["1", " ", "0", " ", "-", "4"] {
+        ui.invoke_poly_char(ch.into());
+    }
+
+    // Enter computes: the overlay closes and the result card shows the
+    // roots.
+    ui.invoke_poly_confirm();
+    assert!(!ui.get_poly_overlay_open());
+    let panel = ui.get_poly_result_text().to_string();
+    assert!(panel.contains("roots: -2, 2"), "{panel}");
+
+    // The buffer persists across re-opens.
+    ui.invoke_poly_open();
+    assert!(ui.get_poly_overlay_open());
+    assert_eq!(
+        ui.get_poly_overlay_rows().row_data(0).as_deref(),
+        Some("coeffs: 1 0 -4")
+    );
+}
+
+/// Carry D path end-to-end: `(x−1)²` has a double root with NO sign change,
+/// so the derivative path finds it and the result carries the honest
+/// "roots may be approximate" note (DC-6 caveat).
+#[test]
+fn poly_repeated_root_shows_approximate_note() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_poly_open();
+    // 1 -2 1 → (x−1)²: double root 1, no sign change.
+    for ch in ["1", " ", "-", "2", " ", "1"] {
+        ui.invoke_poly_char(ch.into());
+    }
+    ui.invoke_poly_confirm();
+
+    assert!(!ui.get_poly_overlay_open());
+    let panel = ui.get_poly_result_text().to_string();
+    assert!(panel.contains("roots: 1"), "{panel}");
+    assert!(panel.contains("roots may be approximate"), "{panel}");
+}
+
+/// Bad coefficient line: Enter shows the inline "ERR: BAD VALUE" (the
+/// finance/solver error family) and stays open with the buffer preserved;
+/// the main screen is untouched (D-024 family: a failed compute never
+/// mutates ANS/history/input). Real input then clears the stale error and
+/// the corrected line computes.
+#[test]
+fn poly_bad_input_is_inline_and_keeps_input_preserved() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_poly_open();
+    // "1 -" — the trailing bare minus is not a number.
+    for ch in ["1", " ", "-"] {
+        ui.invoke_poly_char(ch.into());
+    }
+    ui.invoke_poly_confirm();
+
+    // Inline error, panel stays open, buffer preserved.
+    assert!(ui.get_poly_overlay_open());
+    assert_eq!(ui.get_poly_overlay_hint().as_str(), "ERR: BAD VALUE");
+    assert_eq!(
+        ui.get_poly_overlay_rows().row_data(0).as_deref(),
+        Some("coeffs: 1 -")
+    );
+
+    // The main screen is untouched: no result, no history entry, input
+    // line empty.
+    assert_eq!(ui.get_result_text().to_string(), "");
+    assert_eq!(ui.get_history_text().to_string(), "");
+    assert_eq!(ui.get_input_text().to_string(), "");
+
+    // Real input clears the stale error (stale-error discipline), and the
+    // corrected line computes: x−4 → root 4.
+    ui.invoke_poly_char("4".into());
+    assert!(
+        !ui.get_poly_overlay_hint().to_string().contains("ERR"),
+        "{}",
+        ui.get_poly_overlay_hint()
+    );
+    ui.invoke_poly_confirm();
+    assert!(!ui.get_poly_overlay_open());
+    let panel = ui.get_poly_result_text().to_string();
+    assert!(panel.contains("roots: 4"), "{panel}");
 }

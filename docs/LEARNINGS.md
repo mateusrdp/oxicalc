@@ -66,3 +66,133 @@ Durable product/architecture decisions live in `DECISIONS.md`, not here.
   `claude-md-and-agents-md`. To never fall back: `claude-md`.
 - A personal `~/.claude/CLAUDE.md` does NOT block the fallback; it loads
   alongside `AGENTS.md`. The blocker must be repo-or-above.
+
+## 2026-12-19 — extracting math reference data from the web (golden-test workflow)
+
+How to get citable math values out of the main maths/reference websites and
+turn them into implementation anchors. Method for every milestone that adds
+math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
+(`docs/superpowers/specs/*-ti84-research.md`) are the worked examples.
+
+- **Tool reality on this machine:** the Firecrawl MCP tools are unavailable
+  (anonymous keyless access error) — do not plan around them. Use native
+  `websearch` (discovery), `webfetch` (page → markdown), `shell` `curl`
+  (downloads, save under `/tmp/opencode`), and `read` (reads PDFs directly —
+  the PDF-parsing route when a source is a guidebook/table PDF).
+- **Source hierarchy** (strongest citation first):
+  1. Published tables and textbooks — OpenStax (openstax.org, free, stable
+     URLs), NIST Digital Library of Mathematics (dlmf.nist.gov), standard
+     z/t/binomial/Poisson table reprints. Cite edition/page/table number.
+  2. Vendor documentation — TI Education (education.ti.com) hosts the TI-84
+     Plus / BA II Plus guidebook PDFs; fetch with `curl`, read with `read`.
+     Cite guidebook edition + page. TI-Planet / TI forums only for
+     reproducible-behavior reports, with a link and the reported inputs.
+  3. Wolfram Alpha — math truth (roots, special-function values, exact
+     forms). Its results page is JS-rendered, so `webfetch` often returns
+     little; prefer **MathWorld** (mathworld.wolfram.com, static HTML) for
+     definitions/formula citations, and cross-check numeric claims by
+     computing locally (Rust test or `python3 -c`) and citing the method.
+- **Extraction workflow:** `websearch` for candidates → pick the most
+  authoritative → `webfetch` (or `curl` + `read` for PDFs) → record the exact
+  URL, the citation string, and the access date in the research doc. Every
+  published value gets its citation **in the research doc row**, not just in
+  a sources list at the bottom.
+- **Cross-check rule:** any numerically delicate value (exact binomial/
+  Poisson fractions, TVM results, roots of polynomials) is confirmed against
+  a second independent source OR a local computation before it is published.
+  Two sources disagreeing → record both, choose one, justify in
+  `docs/DECISIONS.md`.
+- **Use in testing:** each cited value becomes a golden-test anchor following
+  the `oxicalc-core/tests/golden.rs` convention — comparison policy per row
+  (`Exact` for provably exact values, `Value` 1e-9 for transcendental/inexact
+  results, plus `NaN`/`Err` rows), source cited in the test comment. Tests
+  must be offline: goldens are static constants, never fetched at test time.
+- **Archaic-precision choices** (e.g. TI's fixed digit counts): record the
+  behavior, recommend replicate-with-citation or documented deviation; the
+  decision goes in `DECISIONS.md`, not in test comments alone.
+- **Field notes — v0.3 Task 1 (2026-12-19), routes that actually worked:**
+  - TI-84 Plus Guidebook (2010 ed.) PDF from TI Education: fetch with
+    `curl`, extract with `pdftotext` (installed) or `read`; page attribution
+    via form-feed pagemap — printed page = PDF page − 7 (verify the offset
+    per edition, don't assume).
+  - Published tables that fetched cleanly: Devore *Probability and Statistics
+    for Engineering and the Sciences* 7th ed. appendix tables (z/t/
+    binomial/Poisson); NIST/SEMATECH e-Handbook sections eda3671–eda3672;
+    a university-hosted Poisson table (UH) when a textbook extraction was
+    column-garbled. MathWorld for formula/definition citations.
+  - Verification pattern that worked: recompute every published f64 anchor
+    with one throwaway Python script (`/tmp/opencode/.../verify_*.py`), and
+    cross-check closed forms against bisection where both exist; document
+    any drift (e.g. 3e-11 PV round-trip) in the research doc so golden-test
+    tolerances are chosen from evidence, not guessed.
+  - Sources to DROP when unverifiable (and say so in the doc): image-only
+    PDFs (tables not re-extractable), dead links, extractions whose columns
+    can't be trusted. An unverifiable citation is worse than none.
+
+## 2026-12-20 — Xvfb keyboard injection: the keycode gotcha (supersedes the "environmentally broken" session diagnosis)
+
+- Keyboard injection under Xvfb **works** — the earlier in-session diagnosis
+  "environmentally broken" was wrong. Real bug: XTEST `fake_input`'s `detail`
+  field for key events takes a keyboard **keycode** (a byte), not a keysym.
+  Passing a keysym (e.g. `0xFFE3` for Escape) fails with `struct.error: 'B'
+  format requires 0 <= number <= 255`. Convert with
+  `display.keysym_to_keycode(sym)` — note this python-xlib returns a **plain
+  int**, not a list (unpacking `[code]` fails).
+- Modifiers: send `Ctrl`/`Shift` as held keysyms (press keycode before the
+  target key, release after); XTEST applies no modifiers of its own.
+- Proven live end-to-end (Task 10 solver flow): Ctrl+E (modifier+letter),
+  `^` via Shift+6, Up/Down arrows, Return, Escape — full overlay open/type/
+  iterate/close cycle on the real app window.
+- Config seeding for mode-specific captures: temp `XDG_CONFIG_HOME` with
+  `oxicalc/config.toml` containing e.g. `mode = "stat"` — the app reads it
+  at startup; oxicalc window is 420x620.
+- Working driver kept at `/tmp/opencode/solver-verify-driver.py` (recreate
+  from this entry if /tmp is wiped): XTEST with keycode translation,
+  modifier holding, per-stage window captures.
+
+## 2026-12-20 — subagent dispatch: bound the exploration or they die at the design boundary
+
+- Two Task-10 implementer dispatches died silently (475K/784K input tokens,
+  85–148 messages, zero code): unbounded "read everything and design it"
+  prompts blow the local-35B context on exploration, and a subagent that
+  completes WITHOUT a text response has done zero work.
+- The working pattern (Task 10 attempt 3, Task 11): numbered pipeline;
+  bounded read list with exact line ranges; pre-approved design (all open
+  decisions pinned as carries/rulings before dispatch); anti-loop brake
+  (">5 tool calls on a design decision → pick simplest, move on");
+  controller keeps Xvfb verification + docs commits; subagent job =
+  tests + impl + gates + feat commit only, report to a file, ≤15-line
+  status back. Successful sessions: 23–52K input tokens.
+- Always verify tree/gates directly around dispatches — never trust a
+  silent completion. `~/.local/share/opencode/opencode.db` (`session_v2`/
+  `session_part` tables) is the forensic source for dead sessions.
+- Review dispatches are a different, healthy seat: full-diff review prompts
+  have never died (Task 9 review 55K, Task 10 review similar).
+
+## 2026-12-20 — Xvfb injection: symbol keysyms and input focus (matrix session)
+
+- python-xlib's `XK.string_to_keysym` resolves **alphanumerics only**:
+  `"+"/"-"/"("/space/"," return 0, and `keysym_to_keycode(0)` yields keycode
+  0 — a silently dropped event. Symbols need their XK constant, holding
+  Shift where the char sits on the shifted level (US: `+` = Shift+equal,
+  `(` = Shift+9, `)` = Shift+0). Same trap for `Ctrl+1`: pass
+  `XK.string_to_keysym("1")` (keycode 10), never the raw string `"1"`.
+- Without a window manager nothing focuses the app's input field, and
+  `capture-key-pressed` rejects plain chars unless it has focus: click
+  inside the input rectangle first (matrix driver: x=210, y=580 on the
+  420x620 window), or typed expressions arrive mangled.
+- The matrix driver with all fixes lives at `/tmp/opencode/matrix-driver.py`
+  (15 captures: modes, strips, overlays, computations).
+
+## 2026-12-20 — gate pipelines: never let `| tail` eat the exit code
+
+- `cargo test --all | tail -5; echo $?` reports **tail's** status. Use
+  `set -o pipefail` or redirect to a file and check `$?` immediately;
+  a green-looking pipe hid nothing but proved nothing either.
+
+## 2026-12-20 — `pkill -f` self-match hazard
+
+- `pkill -f <pattern>` matches the pkill command line itself when the
+  pattern appears in it (or in the wrapping shell) — it can kill its own
+  shell. Kill by explicit PID, or `pkill -x <exact-process-name>` /
+  `pgrep -x` first. Bit me killing the Xvfb driver's parent shell.

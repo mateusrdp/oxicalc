@@ -1,12 +1,13 @@
 //! Config persistence: TOML file in the platform config directory.
 //! v0.1 stores mode ("basic"), angle unit and the input/depth limits
 //! (D-013). v0.2 adds `Mode::Scientific`, `notation` (NORMAL/SCI/ENG) and
-//! `number_format` (float/fraction); struct-level `#[serde(default)]` keeps
-//! v0.1 config files loadable.
+//! `number_format` (float/fraction); v0.3 adds `Mode::Stat`/`Mode::Finance`.
+//! Struct-level `#[serde(default)]` keeps older config files loadable.
 
 use std::path::{Path, PathBuf};
 
-/// Calculator mode. v0.2 adds Scientific; Basic stays the default.
+/// Calculator mode. v0.2 adds Scientific; v0.3 adds Stat and Finance; Basic
+/// stays the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
@@ -14,6 +15,10 @@ pub enum Mode {
     Basic,
     #[serde(rename = "scientific")]
     Scientific,
+    /// Statistics mode (v0.3): list/statistics workflow (Task 6b UI).
+    Stat,
+    /// Finance mode (v0.3): TVM workflow (Task 8 UI).
+    Finance,
 }
 
 /// Result notation (TI-84 MODE: NORMAL / SCI / ENG).
@@ -344,6 +349,40 @@ mod tests {
         assert_eq!(cfg.mode, Mode::Basic);
         assert_eq!(cfg.notation, Notation::Normal);
         assert_eq!(cfg.number_format, NumberFormat::Float);
+    }
+
+    // --- v0.3 Task 6a: Stat and Finance modes ---
+
+    #[test]
+    fn stat_finance_mode_round_trip() {
+        for (mode, expected) in [
+            (Mode::Stat, "mode = \"stat\""),
+            (Mode::Finance, "mode = \"finance\""),
+        ] {
+            let cfg = Config {
+                mode,
+                ..Config::default()
+            };
+            let text = toml::to_string(&cfg).unwrap();
+            assert!(text.contains(expected), "{text}");
+            let back: Config = toml::from_str(&text).unwrap();
+            assert_eq!(back, cfg);
+            assert_eq!(back.mode, mode);
+        }
+    }
+
+    #[test]
+    fn v0_2_config_file_still_loads() {
+        // A v0.2 config file (mode = "scientific" plus the v0.2 fields)
+        // still loads after Mode grew Stat/Finance.
+        let text = "mode = \"scientific\"\nangle_unit = \"rad\"\nnotation = \"sci\"\n\
+                    number_format = \"frac\"\nmax_input_length = 256\n\
+                    max_expression_depth = 256\n";
+        let cfg: Config = toml::from_str(text).unwrap();
+        assert_eq!(cfg.mode, Mode::Scientific);
+        assert_eq!(cfg.angle_unit, AngleUnit::Rad);
+        assert_eq!(cfg.notation, Notation::Sci);
+        assert_eq!(cfg.number_format, NumberFormat::Frac);
     }
 
     #[test]

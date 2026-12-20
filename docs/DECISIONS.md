@@ -261,6 +261,12 @@ diverge. Future milestones: when research surfaces a TI-84 quirk that
 reduces precision, record the deviation here-family rather than replicate
 the quirk.
 
+v0.3 confirmation (2026-12-20): the finance/TVM and solver math compute
+in f64, not the TI-84's 14-digit internal precision (research §1); the
+PMT closed form is derived from the equation of value rather than quoted
+from the glyph-garbled guidebook text (research §1; S8-verified,
+mortgage residual −2.9e-11).
+
 ## D-023 — Headless UI contract tests via i-slint-backend-testing (accepted, 2026-12-19)
 
 The non-finite-commit contract (D-024) lives in the app layer and is
@@ -286,3 +292,264 @@ maps inf/NaN to `ERR: OVERFLOW` / `ERR: NONREAL ANS` (format.rs). Without
 the gate, `exp(710)` stored +inf in ANS and `1/ans` then silently returned
 0. Pinned by `ui_tests::non_finite_results_never_commit_to_ans` and
 verified on the live UI (Xvfb).
+
+## D-025 — `statrs` for statistical distributions in `oxicalc-app` (accepted, 2026-12-19)
+
+Task 5 lands the distributions module (`distributions.rs`: validated
+normal/binomial/Poisson/Student-t pdf/cdf wrappers). Reimplementing the
+underlying specials (normal CDF via erf, binomial tail sums, incomplete
+gamma/beta for Poisson and t) from scratch invites numerical error;
+`statrs` provides accurate, widely used algorithms. Research §5 ruling:
+the contract is agreement with published TI-84/table values, while
+internal algorithms may deviate from TI's — statrs's algorithms supersede
+TI internals where they differ.
+
+`statrs = { version = "0.18", default-features = false }` in
+`oxicalc-app` only; `oxicalc-core` stays dependency-free (D-007/D-008).
+`default-features = false` drops the optional `nalgebra` and `rand`
+features (0.18's defaults), which this module does not need.
+
+Version pin rationale (verified against the crates.io dependency API):
+0.18.0's only non-optional dependencies are `approx ^0.5` and
+`num-traits ^0.2.14` with **default (std) features**, so numerics run
+through std `f64` math — the reference path the golden tests are pinned
+against (Devore/NIST/table values verified with independent std-math
+reference computations). 0.19.x flips `num-traits` to
+`default-features = false, features = ["libm"]` (libm-based math for
+no_std portability) and adds a `thiserror` dependency; a later task may
+re-evaluate 0.19 once golden values are re-verified against it.
+
+License: MIT — permissive, GPL-3.0-compatible (policy item 4).
+Transitive additions: `approx` + `num-traits` only (verified with
+`cargo tree` after the manifest change).
+
+## D-026 — Stat lists get their own store, not the a–Z map (accepted, 2026-12-19)
+
+Design call DC-2 (v0.3 design spec). Stat lists `L1`..`L6` (the TI-84's
+six) live in a dedicated `lists.rs` store persisted to
+`<config dir>/oxicalc/lists.toml`, a sibling of `variables.toml` — not in
+the a–Z scalar store: lists are vectors, shape-incompatible with
+`BTreeMap<char, f64>`. Modelled on `variables.rs` (D-017): same load
+pattern (missing file → empty store; unreadable/corrupt content errors and
+the caller degrades with a warning, never fatal — D-012 family),
+deterministic `BTreeMap` serialization, names accepted case-insensitively
+and stored lowercase (`l1`..`l6`); anything else is
+`ListsError::InvalidName`. Corrupt or hand-edited files error at load
+rather than silently dropping entries. Lists are **not** expression
+variables: the evaluator never resolves `L1` (a Stat-mode concern only);
+expression-level list access is a recorded, unbuilt later extension.
+
+Temporary module-level `#![allow(dead_code)]` on `lists.rs` (D-015
+precedent): the store lands in plan task 2, before its consumers — Stat
+mode UI wires it in task 6b — and `oxicalc-app` is a binary crate, so
+unused `pub` items trip `dead_code` under `-D warnings`. The allowance
+must be removed when task 6b wires the store into `main.rs`, at which
+point this entry's allowance clause is resolved.
+
+Status (Task 6b, 2026-12-20): the module-level allowance is removed — the
+Stat-mode UI (`main.rs`) consumes the store (list editor, 1-Var,
+regression pickers). One scoped allow remains: `Lists::clear` has no
+wired consumer yet (TI's STAT ▸ EDIT ▸ Clear Entry is outside Task 6b's
+approved callback set; the list editor clears an entry by committing an
+empty value list), so it stays behind a scoped `#[allow(dead_code)]` with
+a reason comment until the clear-entry UI task lands. Store semantics:
+lists are sparse — a never-stored name reads back as `None`, and `clear`
+removes the entry entirely (Task 2 review carry m2).
+
+## D-027 — Temporary `dead_code` allowance on `oxicalc-app::stats` (accepted, 2026-12-19)
+
+Task 3 lands the 1-Var stats math (`stats.rs`: `OneVarStats`,
+`one_var_stats`, `StatsError`) before its consumers exist: the Stat-mode
+UI wires it in tasks 5/6b. `oxicalc-app` is a binary crate, so `pub`
+items nothing in-crate calls trip `dead_code` under `-D warnings`. The
+module carries a module-level `#![allow(dead_code)]` (D-015 precedent;
+same pattern as D-026's allowance clause for `lists.rs`) until the task
+that wires `one_var_stats` into `main.rs` removes it, at which point this
+entry's allowance clause is resolved.
+
+Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
+removed; the Stat-mode 1-Var Stats result panel (`main.rs`) consumes
+`one_var_stats` directly.
+
+## D-028 — Temporary `dead_code` allowance on `oxicalc-app::regression` (accepted, 2026-12-19)
+
+Task 4 lands the regression math (`regression.rs`: `LinReg`, `QuadReg`,
+`ExpReg`, `LnReg`, `linreg`, `quadreg`, `expreg`, `logreg`, `RegError`)
+before its consumers exist: the Stat-mode UI wires it in task 6b.
+`oxicalc-app` is a binary crate, so `pub` items nothing in-crate calls
+trip `dead_code` under `-D warnings`. The module carries a module-level
+`#![allow(dead_code)]` (D-015 precedent; same pattern as D-026/D-027's
+allowance clauses for `lists.rs`/`stats.rs`) until the task that wires
+the regressions into `main.rs` removes it, at which point this entry's
+allowance clause is resolved.
+
+Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
+removed; the Stat-mode regression flow (`main.rs`) consumes all four
+regression types through the overlay picker and result panel.
+
+## D-029 — Temporary `dead_code` allowance on `oxicalc-app::distributions` (accepted, 2026-12-19)
+
+Task 5 lands the distributions math (`distributions.rs`: `normal_pdf`,
+`normal_cdf`, `binom_pdf`, `binom_cdf`, `poisson_pdf`, `poisson_cdf`,
+`t_pdf`, `t_cdf`, `DistError`) before its consumers exist: the Stat-mode
+UI wires it in task 6b. `oxicalc-app` is a binary crate, so `pub` items
+nothing in-crate calls trip `dead_code` under `-D warnings`. The module
+carries a module-level `#![allow(dead_code)]` (D-015 precedent; same
+pattern as D-026/D-027/D-028's allowance clauses for
+`lists.rs`/`stats.rs`/`regression.rs`) until the task that wires the
+distributions into `main.rs` removes it, at which point this entry's
+allowance clause is resolved.
+
+Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
+removed; the Stat-mode distribution flow (`main.rs`) consumes the pdf/cdf
+wrappers through the overlay picker, with UI-side finite-input validation
+so ±inf never reaches the math (Task 5 carry, ruling 3).
+
+## D-030 — Temporary `dead_code` allowance on `oxicalc-app::finance` (accepted, 2026-12-20)
+
+Task 7 lands the finance math (`finance.rs`: `Tvm`, `SolveFor`,
+`tvm_solve`, `simple_interest`, `compound_interest`, `continuous_interest`,
+`FinanceError`) before its consumers exist: the Finance-mode UI wires it
+in task 8. `oxicalc-app` is a binary crate, so `pub` items nothing in-crate
+calls trip `dead_code` under `-D warnings`. The module carries a
+module-level `#![allow(dead_code)]` (D-015 precedent; same pattern as
+D-026/D-027/D-028/D-029's allowance clauses for
+`lists.rs`/`stats.rs`/`regression.rs`/`distributions.rs`) until the task
+that wires `tvm_solve` and the interest functions into `main.rs` removes
+it, at which point this entry's allowance clause is resolved.
+
+Status (Task 8, 2026-12-20): resolved — the module-level allowance is
+removed (clippy `-D warnings` stays clean without it); the Finance-mode UI
+(`main.rs`) consumes `tvm_solve` through the TVM solver overlay and the
+three interest functions through the interest quick tools, with
+UI-side parsing (`parse_tvm_field` / `parse_interest_param`) gating
+non-finite buffers before they reach the math (ruling 1c).
+
+## D-031 — Temporary `dead_code` allowance on `oxicalc-app::solver` (accepted, 2026-12-20)
+
+Task 9 lands the solver math (`solver.rs`: `solve`, `solve_equation`,
+`SolveOutcome`, `SolveError`) before its consumers exist: the Solver-mode
+UI wires it in task 10 (task 9 adds only the `mod solver;` declaration).
+`oxicalc-app` is a binary crate, so `pub` items nothing in-crate calls
+trip `dead_code` under `-D warnings`. The module carries a module-level
+`#![allow(dead_code)]` (D-015 precedent; same pattern as
+D-026/D-027/D-028/D-029's allowance clauses for
+`lists.rs`/`stats.rs`/`regression.rs`/`distributions.rs` and D-030's for
+`finance.rs`) until task 10 wires the Solver-mode UI onto `solve_equation`
+and removes it, at which point this entry gains a resolution status
+clause.
+
+Status (Task 10, 2026-12-20): resolved — the module-level allowance is
+removed (clippy `-D warnings` stays clean without it); the Solver panel UI
+(`main.rs`, Ctrl+E overlay reachable from any mode per DC-1) consumes
+`solve_equation` through the equation/guess/bounds flow, with UI-side
+pre-validation (guess outside both bounds → inline "ERR: BAD GUESS" before
+the math call, per Task 9's bounds hard-constraint ruling) and `SolveOutcome`
+root + iteration count rendered on the result card.
+
+## D-032 — Singleton and empty stat-list semantics, the R2 ruling (accepted, 2026-12-20)
+
+Task 3's 1-Var Stats math had to pin two inputs for which the TI-84
+documents no behavior (research §3, R2 ruling):
+
+- **Singleton list `[x]` (n=1):** `Sx` requires division by (n−1) = 0.
+  The TI ROM computes Sx through a shared FP division with divisor (n−1)
+  (S6 stats-re.md, `_Minus1` at 3A:677C), so n=1 is division by zero
+  on-device; community sources conflict (claims of 0, NaN, and errors),
+  none authoritative. The guidebook's only documented stance on an
+  undefined std dev is the freqlist precedent (S1 p. 200: undefined,
+  values not displayed). **Ruling: `sx = NaN` (undefined)** — NaN follows
+  the guidebook's undefined-result precedent and the ROM's divide-by-(n−1)
+  structure, not a community claim. `σx` (population std dev, divisor
+  n=1) is defined: **σx = 0.0**.
+- **Empty list:** **`Err(Empty)`** — an OxiCalc convention; the TI-84
+  guidebook does not document 1-Var Stats on an empty list.
+
+Implemented in `stats.rs` (`OneVarStats.sx`/`sigma_x` doc comments +
+`StatsError::Empty`, pinned by the `empty_and_singleton` tests). A
+documented deviation from TI's *undocumented* behavior in the D-022
+family: semantics fidelity where TI is silent.
+
+## D-033 — Regression naming pin: y = ax + b, a = slope (accepted, 2026-12-20)
+
+TI's two linear-regression variants disagree: `LinReg(ax+b)` gives
+a=slope, b=y-intercept (S1 p. 201); `LinReg(a+bx)` swaps them
+(a=intercept, b=slope, S1 p. 202) (research §4). OxiCalc's
+`LinReg { a, b, r, r2 }` pins **y = ax + b (a = slope, b = y-intercept)**,
+matching TI's `LinReg(ax+b)`. The pin is fixed by the Task-4 anchors
+(`{(1,2),(2,4),(3,6)}` → a=2, b=0; ROM cross-check L1={1..5},
+L2={6,11,18,27,38} → a=8.0, b=−4.0, S6/S8) and recorded in a code
+comment in `regression.rs` per the research §4 ruling. ExpReg/LnReg
+follow TI's pinned model forms (y = a·bˣ; y = a + b·ln(x), S1 p. 202).
+
+## D-034 — Solver algorithm deviations per DC-4 (accepted, 2026-12-20)
+
+Task 9's solver (`solver.rs`) deviates from the RE-documented TI
+behavior (research §6) where TI publishes no algorithm:
+
+- **Hybrid Newton (numerical derivative) with bisection fallback** when
+  the derivative is ~0 or a step leaves the bracket — TI's internal
+  algorithm is undocumented; DC-4 pins the hybrid.
+- **Iteration cap ~100** with a scale-aware relative tolerance; no
+  user-configurable tolerance — TI's TOL NOT MET error (S1 p. 397) is
+  unreachable by design.
+- **`NoConvergence` conflates** TI's ITERATIONS and NO SIGN CHNG error
+  classes (S1 p. 396) into one inline message: the 2010 guidebook
+  documents no Iterate softkey, so OxiCalc's explicit iterate-on-Enter UX
+  has no TI counterpart to split against; the conflation is documented
+  at the decision site in `main.rs`.
+- **Iteration count shown** on the result card — an addition, not a
+  replication (the Solver chapter shows no count; "iterations" appears
+  only in SinReg, S1 p. 204, and amortization, p. 389).
+- **Bounds are a hard constraint:** `solve`/`solve_equation` never return
+  a root outside [left−tol, right+tol] (Task 9 ruling); TI's BAD GUESS
+  error (S1 p. 394) is enforced as UI pre-validation (Task 10) rather
+  than a math-layer error class.
+
+Semantics fidelity (real-only, equation=0, guess+bounds,
+closest-to-guess) is replicated per DC-5/research §6; the algorithm is
+OxiCalc's own (D-022 family).
+
+## D-035 — Polynomial real roots: design and even-multiplicity limitation (accepted, 2026-12-20)
+
+The TI-84 Plus has no built-in polynomial-root finder (D-022; the
+guidebook lists "Polynomial Root Finder and Simultaneous Equation
+Solver" only as a downloadable application, S1 p. 251 / p. 295). This is
+a new OxiCalc feature with no TI behavior to replicate: ruling DEVIATE
+(research §7), design pinned by DC-6. Shipped in `oxicalc-app/src/poly.rs`
+(task 11):
+
+- **Real roots only**, sorted ascending, deduplicated within
+  `1e-9 · max(1, |a|, |b|)`; **no degree cap** (DC-6). Coefficients are
+  **highest-degree-first** (SDD ruling R3): `x²−4` → `[1, 0, −4]`.
+- **Algorithm:** sign-change scan over `[-K, K]` with K the Cauchy bound
+  `1 + max|aᵢ/aₙ|` (scan capped at ±1e4) on a 20 000-interval grid; each
+  bracket refined by bisection (≤100 halvings or width < 1e-12). Not
+  deflation-only — deflation is numerically unstable at high degree
+  (research §7).
+- **Even-multiplicity limitation:** a pure sign-change scan cannot see
+  roots like `(x−1)²` — an even-multiplicity zero is indistinguishable
+  from a local minimum touching zero (DFZERO case-4 parallel, S7).
+  Mechanism: scan sign changes of the analytic derivative f′, refine to
+  an extremum r, include r as a root when `|f(r)| ≤ 1e-8`. This path
+  always sets `inconclusive = true` and the UI shows **"roots may be
+  approximate"** — the note IS the honest disclosure.
+- **`inconclusive` semantics:** true when K > 1e4 (roots beyond the cap
+  may exist), a bracket refinement exhausts its iteration budget, the
+  derivative path contributes a root, or input is degenerate (empty /
+  all-zero coefficients → empty roots). No error variant: the UI's job
+  is the note, not a dialog.
+- **UI:** Ctrl+P overlay "POLY ROOTS" (reachable from any mode, DC-1
+  family), one coefficient line (high-first, space/comma separated),
+  Enter computes (closes the panel; the result card is root-level and
+  persists across opens), Esc closes; inline "ERR: BAD VALUE" family on
+  bad input; ANS/history untouched (D-024 family).
+- Closest TI anchor: the Chapter-17 quadratic-formula activity (S1 pp.
+  295–296), cited for the "no real roots" framing only ("does not cross
+  the x-axis, so it has a complex solution").
+
+Golden anchors (research §7, cited per row; Value 1e-9 policy —
+bisection-approximated roots): `[1,0,−4]`→`[−2, 2]`; `[1,0,−1,0]`→
+`[−1, 0, 1]`; `[1,0,−7,6]`→`[−3, 1, 2]`; `[1,0,1]`→`[]` (discriminant
+−4, not an error); `[1,−2,1]`→`[1]` + inconclusive (double root, no
+sign change).

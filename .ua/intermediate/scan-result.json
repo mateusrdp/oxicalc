@@ -24,13 +24,19 @@
     {
       "path": "AGENTS.md",
       "language": "markdown",
-      "sizeLines": 90,
+      "sizeLines": 97,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "CLAUDE.md",
+      "language": "markdown",
+      "sizeLines": 40,
       "fileCategory": "docs"
     },
     {
       "path": "Cargo.toml",
       "language": "toml",
-      "sizeLines": 17,
+      "sizeLines": 20,
       "fileCategory": "config"
     },
     {
@@ -42,19 +48,25 @@
     {
       "path": "ROADMAP.md",
       "language": "markdown",
-      "sizeLines": 169,
+      "sizeLines": 198,
       "fileCategory": "docs"
     },
     {
       "path": "docs/DECISIONS.md",
       "language": "markdown",
-      "sizeLines": 262,
+      "sizeLines": 555,
       "fileCategory": "docs"
     },
     {
       "path": "docs/DEPENDENCIES.md",
       "language": "markdown",
-      "sizeLines": 23,
+      "sizeLines": 29,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/LEARNINGS.md",
+      "language": "markdown",
+      "sizeLines": 198,
       "fileCategory": "docs"
     },
     {
@@ -78,13 +90,25 @@
     {
       "path": "docs/journal/003-v0.2-scientific.md",
       "language": "markdown",
-      "sizeLines": 29,
+      "sizeLines": 44,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/journal/004-v0.3-stats-solver-finance.md",
+      "language": "markdown",
+      "sizeLines": 26,
       "fileCategory": "docs"
     },
     {
       "path": "docs/superpowers/plans/2026-12-18-v0.2-scientific.md",
       "language": "markdown",
       "sizeLines": 355,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-19-v0.3-stats-solver-finance.md",
+      "language": "markdown",
+      "sizeLines": 315,
       "fileCategory": "docs"
     },
     {
@@ -100,9 +124,21 @@
       "fileCategory": "docs"
     },
     {
+      "path": "docs/superpowers/specs/2026-12-19-v0.3-stats-solver-finance-design.md",
+      "language": "markdown",
+      "sizeLines": 158,
+      "fileCategory": "docs"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-12-19-v0.3-ti84-research.md",
+      "language": "markdown",
+      "sizeLines": 431,
+      "fileCategory": "docs"
+    },
+    {
       "path": "oxicalc-app/Cargo.toml",
       "language": "toml",
-      "sizeLines": 18,
+      "sizeLines": 23,
       "fileCategory": "config"
     },
     {
@@ -120,7 +156,19 @@
     {
       "path": "oxicalc-app/src/config.rs",
       "language": "rust",
-      "sizeLines": 356,
+      "sizeLines": 395,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/distributions.rs",
+      "language": "rust",
+      "sizeLines": 462,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/finance.rs",
+      "language": "rust",
+      "sizeLines": 586,
       "fileCategory": "code"
     },
     {
@@ -136,9 +184,45 @@
       "fileCategory": "code"
     },
     {
+      "path": "oxicalc-app/src/lists.rs",
+      "language": "rust",
+      "sizeLines": 285,
+      "fileCategory": "code"
+    },
+    {
       "path": "oxicalc-app/src/main.rs",
       "language": "rust",
-      "sizeLines": 692,
+      "sizeLines": 2732,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/poly.rs",
+      "language": "rust",
+      "sizeLines": 286,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/regression.rs",
+      "language": "rust",
+      "sizeLines": 607,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/solver.rs",
+      "language": "rust",
+      "sizeLines": 639,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/stats.rs",
+      "language": "rust",
+      "sizeLines": 201,
+      "fileCategory": "code"
+    },
+    {
+      "path": "oxicalc-app/src/ui_tests.rs",
+      "language": "rust",
+      "sizeLines": 1097,
       "fileCategory": "code"
     },
     {
@@ -150,7 +234,7 @@
     {
       "path": "oxicalc-app/ui/app.slint",
       "language": "slint",
-      "sizeLines": 363,
+      "sizeLines": 951,
       "fileCategory": "code"
     },
     {
@@ -162,7 +246,7 @@
     {
       "path": "oxicalc-core/src/domain.rs",
       "language": "rust",
-      "sizeLines": 500,
+      "sizeLines": 522,
       "fileCategory": "code"
     },
     {
@@ -186,7 +270,7 @@
     {
       "path": "oxicalc-core/src/parser.rs",
       "language": "rust",
-      "sizeLines": 821,
+      "sizeLines": 826,
       "fileCategory": "code"
     },
     {
@@ -198,32 +282,40 @@
     {
       "path": "oxicalc-core/tests/golden.rs",
       "language": "rust",
-      "sizeLines": 495,
+      "sizeLines": 501,
       "fileCategory": "code"
     }
   ],
-  "totalFiles": 31,
+  "totalFiles": 45,
   "filteredByIgnore": 0,
   "estimatedComplexity": "moderate",
   "importMap": {
     ".github/workflows/ci.yml": [],
     "AGENTS.md": [],
+    "CLAUDE.md": [],
     "Cargo.toml": [],
     "README.md": [],
     "ROADMAP.md": [],
     "docs/DECISIONS.md": [],
     "docs/DEPENDENCIES.md": [],
+    "docs/LEARNINGS.md": [],
     "docs/RUNBOOK.md": [],
     "docs/journal/001-kickoff-scaffold.md": [],
     "docs/journal/002-v0.1.md": [],
     "docs/journal/003-v0.2-scientific.md": [],
+    "docs/journal/004-v0.3-stats-solver-finance.md": [],
     "docs/superpowers/plans/2026-12-18-v0.2-scientific.md": [],
+    "docs/superpowers/plans/2026-12-19-v0.3-stats-solver-finance.md": [],
     "docs/superpowers/specs/2026-12-18-v0.2-scientific-design.md": [],
     "docs/superpowers/specs/2026-12-18-v0.2-ti84-research.md": [],
+    "docs/superpowers/specs/2026-12-19-v0.3-stats-solver-finance-design.md": [],
+    "docs/superpowers/specs/2026-12-19-v0.3-ti84-research.md": [],
     "oxicalc-app/Cargo.toml": [],
     "oxicalc-app/build.rs": [],
     "oxicalc-app/src/approx.rs": [],
     "oxicalc-app/src/config.rs": [],
+    "oxicalc-app/src/distributions.rs": [],
+    "oxicalc-app/src/finance.rs": [],
     "oxicalc-app/src/format.rs": [
       "oxicalc-app/src/approx.rs",
       "oxicalc-app/src/config.rs"
@@ -231,13 +323,27 @@
     "oxicalc-app/src/history.rs": [
       "oxicalc-app/src/format.rs"
     ],
+    "oxicalc-app/src/lists.rs": [],
     "oxicalc-app/src/main.rs": [
       "oxicalc-app/src/approx.rs",
       "oxicalc-app/src/config.rs",
+      "oxicalc-app/src/distributions.rs",
+      "oxicalc-app/src/finance.rs",
       "oxicalc-app/src/format.rs",
       "oxicalc-app/src/history.rs",
+      "oxicalc-app/src/lists.rs",
+      "oxicalc-app/src/poly.rs",
+      "oxicalc-app/src/regression.rs",
+      "oxicalc-app/src/solver.rs",
+      "oxicalc-app/src/stats.rs",
+      "oxicalc-app/src/ui_tests.rs",
       "oxicalc-app/src/variables.rs"
     ],
+    "oxicalc-app/src/poly.rs": [],
+    "oxicalc-app/src/regression.rs": [],
+    "oxicalc-app/src/solver.rs": [],
+    "oxicalc-app/src/stats.rs": [],
+    "oxicalc-app/src/ui_tests.rs": [],
     "oxicalc-app/src/variables.rs": [],
     "oxicalc-app/ui/app.slint": [],
     "oxicalc-core/Cargo.toml": [],
@@ -264,5 +370,5 @@
     ],
     "oxicalc-core/tests/golden.rs": []
   },
-  "contentDigest": "f8c274fc95625934e068a7f22d4a19c1d2dbe7c65c383d800f86e8a24d3c0b79"
+  "contentDigest": "a3ee2ebb7855aae5cd027bdedd7e255280bbd820846fdf02165e927bb9d1c5d0"
 }

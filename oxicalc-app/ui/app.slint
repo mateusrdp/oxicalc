@@ -6,9 +6,13 @@ import { Button } from "std-widgets.slint";
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
 // field), `result-text`, `history-text`, `status-text`, `max-input-length`,
 // `mode-menu-open`/`menu-rows`/`menu-selected` (Task 10), `scientific-mode`
-// (Task 11); callbacks `submit`, `recall-previous`, `recall-next`,
-// `clear-input`, `store-to-variable`, `insert-token`, and the
-// `toggle-mode-menu`/`menu-*` navigation set. The STO prompt (`stopping`)
+// (Task 11), `stat-mode`/`finance-mode` (v0.3 Tasks 6b/8), the `stat-*`
+// overlay/result set (Task 6b), the `finance-*` overlay/result set
+// (Task 8) and the `solver-*` overlay/result set (Task 10); callbacks
+// `submit`, `recall-previous`, `recall-next`,
+// `clear-input`, `store-to-variable`, `insert-token`, the
+// `toggle-mode-menu`/`menu-*` navigation set, `stat-*` (Task 6b),
+// `fin-*` (Task 8) and `solver-*` (Task 10). The STO prompt (`stopping`)
 // and the keypad are view-owned state.
 
 export component AppWindow inherits Window {
@@ -39,6 +43,58 @@ export component AppWindow inherits Window {
     // Scientific keypad strip (Task 11): shown only when the mode is
     // Scientific; Rust keeps it in sync with the config.
     in property <bool> scientific-mode: false;
+    // Stat/Finance keypad strips (v0.3): Rust sets these from the config
+    // (apply_mode_display); the Stat (Task 6b) and Finance (Task 8) strips
+    // consume them. Declared here because Slint generates setters only for
+    // declared properties.
+    in property <bool> stat-mode: false;
+    in property <bool> finance-mode: false;
+    // Stat overlays (Task 6b): display-only like the mode menu — Rust owns
+    // the state and renders title/rows/hint; `capture-key-pressed` routes
+    // the keyboard to the `stat-*` callbacks while an overlay is open.
+    in property <bool> stat-overlay-open: false;
+    in property <string> stat-overlay-title: "";
+    in property <[string]> stat-overlay-rows: [];
+    in property <int> stat-overlay-selected: 0;
+    in property <string> stat-overlay-hint: "";
+    // Stat result panel (Task 6b): multi-line stats output shown in Stat
+    // mode once an action has run; the empty string hides the panel.
+    in property <string> stat-result-text: "";
+    // Finance overlays (Task 8): display-only like the Stat overlays —
+    // Rust owns the state and renders title/rows/hint; `capture-key-pressed`
+    // routes the keyboard to the `fin-*` callbacks while an overlay is open.
+    in property <bool> finance-overlay-open: false;
+    in property <string> finance-overlay-title: "";
+    in property <[string]> finance-overlay-rows: [];
+    in property <int> finance-overlay-selected: 0;
+    in property <string> finance-overlay-hint: "";
+    // Finance result panel (Task 8): TVM/interest output shown in Finance
+    // mode once an action has run; the empty string hides the panel.
+    in property <string> finance-result-text: "";
+    // Solver overlay (Task 10): display-only like the Stat/Finance overlays —
+    // Rust owns the state and renders title/rows/hint; `capture-key-pressed`
+    // routes the keyboard to the `solver-*` callbacks while the overlay is open.
+    in property <bool> solver-overlay-open: false;
+    in property <string> solver-overlay-title: "";
+    in property <[string]> solver-overlay-rows: [];
+    in property <int> solver-overlay-selected: 0;
+    in property <string> solver-overlay-hint: "";
+    // Solver result panel (Task 10): root + iteration count after a
+    // converged solve. Mode-independent (DC-1: the solver is not a mode);
+    // the empty string hides the panel.
+    in property <string> solver-result-text: "";
+    // Poly roots overlay (Task 11, carry F): display-only like the Solver
+    // overlay — Rust owns the state and renders title/rows/hint;
+    // `capture-key-pressed` routes the keyboard to the `poly-*` callbacks
+    // while the overlay is open.
+    in property <bool> poly-overlay-open: false;
+    in property <string> poly-overlay-title: "";
+    in property <[string]> poly-overlay-rows: [];
+    in property <string> poly-overlay-hint: "";
+    // Poly result card (Task 11): roots + the optional "roots may be
+    // approximate" note after a compute. Mode-independent (like the
+    // solver); the empty string hides the card.
+    in property <string> poly-result-text: "";
     // STO inline prompt (Task 11): view-owned modal state (no Rust state
     // needed). A letter stores via `store-to-variable`; Esc cancels.
     property <bool> stopping: false;
@@ -61,6 +117,46 @@ export component AppWindow inherits Window {
     // Keypad token insertion (Task 11): Rust appends the token to the input
     // line (all-or-nothing against the input cap).
     callback insert-token(string);
+    // Stat mode (Task 6b): strip entries (LIST/1-VAR/REG/DIST) and the
+    // overlay keyboard set, fired from `capture-key-pressed` and the strip.
+    callback stat-open-list;
+    callback stat-one-var;
+    callback stat-open-reg;
+    callback stat-open-dist;
+    callback stat-move(int);
+    callback stat-confirm;
+    callback stat-cancel;
+    callback stat-digit(string);
+    callback stat-backspace;
+    // Finance mode (Task 8): strip entries (TVM/INT) and the overlay
+    // keyboard set, fired from `capture-key-pressed` and the strip.
+    callback fin-open-tvm;
+    callback fin-open-interest;
+    callback fin-move(int);
+    callback fin-confirm;
+    callback fin-cancel;
+    callback fin-digit(string);
+    callback fin-backspace;
+    // Solver (Task 10, DC-1): Ctrl+E opens the panel from ANY mode; the
+    // overlay keyboard set below drives equation/guess/bounds editing and the
+    // explicit Iterate action (Enter). Carry E: the 2010 TI guidebook
+    // documents NO Iterate softkey — TI iterates automatically on guess/bounds
+    // entry; OxiCalc keeps an explicit Iterate because it has no softkeys.
+    callback solver-open;
+    callback solver-move(int);
+    callback solver-confirm;
+    callback solver-cancel;
+    callback solver-char(string);
+    callback solver-backspace;
+    // Poly roots (Task 11, carry F): Ctrl+P opens the overlay from ANY
+    // mode; one coefficient line (space- or comma-separated, high-first),
+    // Enter computes, Esc closes. Mirrors the Solver keyboard set minus
+    // field navigation (one line, no selection).
+    callback poly-open;
+    callback poly-char(string);
+    callback poly-backspace;
+    callback poly-confirm;
+    callback poly-cancel;
 
     FocusScope {
         // The input field owns focus, so typing goes straight to it; the
@@ -132,6 +228,201 @@ export component AppWindow inherits Window {
                     return accept;
                 }
                 return accept;
+            }
+            // While a Stat overlay is open it owns the keyboard (Task 6b):
+            // navigation and value editing; everything else is consumed so
+            // the input field never sees overlay keys.
+            if (root.stat-overlay-open) {
+                if (event.text == Key.UpArrow) {
+                    root.stat-move(-1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.stat-move(1);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
+                    root.stat-confirm();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.stat-cancel();
+                    return accept;
+                }
+                if (event.text == Key.Backspace) {
+                    root.stat-backspace();
+                    return accept;
+                }
+                if (event.text.character-count == 1) {
+                    if (event.text == "0" || event.text == "1" || event.text == "2"
+                            || event.text == "3" || event.text == "4" || event.text == "5"
+                            || event.text == "6" || event.text == "7" || event.text == "8"
+                            || event.text == "9" || event.text == "." || event.text == "-"
+                            || event.text == " " || event.text == ",") {
+                        root.stat-digit(event.text);
+                    }
+                    return accept;
+                }
+                return accept;
+            }
+            // While a Finance overlay is open it owns the keyboard (Task 8):
+            // TVM/interest field navigation and value editing; everything
+            // else is consumed so the input field never sees overlay keys.
+            // Mirrors the Stat overlay block above (no space/comma: TVM
+            // fields are single numbers, not lists).
+            if (root.finance-overlay-open) {
+                if (event.text == Key.UpArrow) {
+                    root.fin-move(-1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.fin-move(1);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
+                    root.fin-confirm();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.fin-cancel();
+                    return accept;
+                }
+                if (event.text == Key.Backspace) {
+                    root.fin-backspace();
+                    return accept;
+                }
+                if (event.text.character-count == 1) {
+                    if (event.text == "0" || event.text == "1" || event.text == "2"
+                            || event.text == "3" || event.text == "4" || event.text == "5"
+                            || event.text == "6" || event.text == "7" || event.text == "8"
+                            || event.text == "9" || event.text == "." || event.text == "-") {
+                        root.fin-digit(event.text);
+                    }
+                    return accept;
+                }
+                return accept;
+            }
+            // While the Solver overlay is open it owns the keyboard (Task 10):
+            // field navigation and equation/number editing; everything else is
+            // consumed so the input field never sees solver keys. Mirrors the
+            // Finance block above; the character set is wider because the
+            // equation line takes the parser's full vocabulary.
+            if (root.solver-overlay-open) {
+                if (event.text == Key.UpArrow) {
+                    root.solver-move(-1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.solver-move(1);
+                    return accept;
+                }
+                if (event.text == Key.Return) {
+                    root.solver-confirm();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.solver-cancel();
+                    return accept;
+                }
+                if (event.text == Key.Backspace) {
+                    root.solver-backspace();
+                    return accept;
+                }
+                if (event.text.character-count == 1) {
+                    // Letters, digits and the arithmetic vocabulary the
+                    // parser accepts (`=` splits into f−g=0, `^` powers).
+                    if ((event.text >= "a" && event.text <= "z")
+                            || (event.text >= "A" && event.text <= "Z")
+                            || (event.text >= "0" && event.text <= "9")
+                            || event.text == "." || event.text == "-"
+                            || event.text == "+" || event.text == "*"
+                            || event.text == "/" || event.text == "^"
+                            || event.text == "(" || event.text == ")"
+                            || event.text == "=") {
+                        root.solver-char(event.text);
+                    }
+                    return accept;
+                }
+                return accept;
+            }
+            // While the Poly overlay is open it owns the keyboard (Task 11,
+            // carry F): coefficient-line editing; everything else is
+            // consumed so the input field never sees poly keys. Mirrors the
+            // Solver block; the character set is the numeric vocabulary of
+            // the coefficient line (digits, sign, decimal point, the
+            // space/comma separators). No Up/Down — one line, no fields.
+            if (root.poly-overlay-open) {
+                if (event.text == Key.Return) {
+                    root.poly-confirm();
+                    return accept;
+                }
+                if (event.text == Key.Escape) {
+                    root.poly-cancel();
+                    return accept;
+                }
+                if (event.text == Key.Backspace) {
+                    root.poly-backspace();
+                    return accept;
+                }
+                if (event.text.character-count == 1) {
+                    if ((event.text >= "0" && event.text <= "9")
+                            || event.text == "." || event.text == "-"
+                            || event.text == "+" || event.text == ","
+                            || event.text == " ") {
+                        root.poly-char(event.text);
+                    }
+                    return accept;
+                }
+                return accept;
+            }
+            // Finance mode shortcuts (Task 8): Ctrl+T TVM solver, Ctrl+I
+            // interest quick tools. The mode menu and overlays keep
+            // precedence (checked above); STO stays on Ctrl+S in every mode.
+            if (root.finance-mode && event.modifiers.control) {
+                if (event.text == "t" || event.text == "T") {
+                    root.fin-open-tvm();
+                    return accept;
+                }
+                if (event.text == "i" || event.text == "I") {
+                    root.fin-open-interest();
+                    return accept;
+                }
+            }
+            // Solver shortcut (Task 10, DC-1): Ctrl+E opens the Solver from
+            // ANY mode (the menu and the overlays keep precedence, checked
+            // above; STO stays on Ctrl+S in every mode).
+            if (event.modifiers.control && (event.text == "e" || event.text == "E")) {
+                root.solver-open();
+                return accept;
+            }
+            // Poly roots shortcut (Task 11, carry F): Ctrl+P opens the poly
+            // roots overlay from ANY mode (the menu and the overlays keep
+            // precedence, checked above; STO stays on Ctrl+S in every mode).
+            if (event.modifiers.control && (event.text == "p" || event.text == "P")) {
+                root.poly-open();
+                return accept;
+            }
+            // Stat mode shortcuts (Task 6b): Ctrl+L list editor, Ctrl+1
+            // 1-Var Stats, Ctrl+R regression, Ctrl+D distributions. The
+            // mode menu keeps precedence (checked above); STO stays on
+            // Ctrl+S in every mode.
+            if (root.stat-mode && event.modifiers.control) {
+                if (event.text == "l" || event.text == "L") {
+                    root.stat-open-list();
+                    return accept;
+                }
+                if (event.text == "1") {
+                    root.stat-one-var();
+                    return accept;
+                }
+                if (event.text == "r" || event.text == "R") {
+                    root.stat-open-reg();
+                    return accept;
+                }
+                if (event.text == "d" || event.text == "D") {
+                    root.stat-open-dist();
+                    return accept;
+                }
             }
             // Ctrl+S opens the STO inline prompt (works in both modes; the
             // keypad's STO button does the same in Scientific mode).
@@ -227,6 +518,88 @@ export component AppWindow inherits Window {
                 horizontal-alignment: right;
             }
 
+            // Stat result panel (Task 6b): multi-line stats output in a
+            // subtle card, shown in Stat mode once an action has run.
+            // Monospace for tabular numerals; left-aligned to read like the
+            // TI-84 stat screens.
+            if root.stat-mode && root.stat-result-text != "": Rectangle {
+                border-radius: 8px;
+                background: #313244;
+                height: stat-panel-text.preferred-height + 20px;
+
+                stat-panel-text := Text {
+                    x: 10px;
+                    y: 10px;
+                    width: parent.width - 20px;
+                    text: root.stat-result-text;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    horizontal-alignment: left;
+                }
+            }
+
+            // Finance result panel (Task 8): TVM/interest output in the same
+            // card style, shown in Finance mode once an action has run.
+            // Monospace for tabular numerals.
+            if root.finance-mode && root.finance-result-text != "": Rectangle {
+                border-radius: 8px;
+                background: #313244;
+                height: fin-panel-text.preferred-height + 20px;
+
+                fin-panel-text := Text {
+                    x: 10px;
+                    y: 10px;
+                    width: parent.width - 20px;
+                    text: root.finance-result-text;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    horizontal-alignment: left;
+                }
+            }
+
+            // Solver result panel (Task 10): root + iteration count after a
+            // converged solve, in the same card style. Mode-independent
+            // (DC-1); monospace for tabular numerals.
+            if root.solver-result-text != "": Rectangle {
+                border-radius: 8px;
+                background: #313244;
+                height: solver-panel-text.preferred-height + 20px;
+
+                solver-panel-text := Text {
+                    x: 10px;
+                    y: 10px;
+                    width: parent.width - 20px;
+                    text: root.solver-result-text;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    horizontal-alignment: left;
+                }
+            }
+
+            // Poly roots result card (Task 11): roots + the optional
+            // "roots may be approximate" note, in the same card style.
+            // Mode-independent (like the solver); monospace for tabular
+            // numerals.
+            if root.poly-result-text != "": Rectangle {
+                border-radius: 8px;
+                background: #313244;
+                height: poly-panel-text.preferred-height + 20px;
+
+                poly-panel-text := Text {
+                    x: 10px;
+                    y: 10px;
+                    width: parent.width - 20px;
+                    text: root.poly-result-text;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    horizontal-alignment: left;
+                }
+            }
+
             // STO inline prompt (Task 11): shown while `stopping`. Type one
             // letter (a–Z) to store the last result under it; Esc cancels.
             if root.stopping: Text {
@@ -314,6 +687,64 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+
+            // Stat keypad strip (Task 6b): the four Stat entries. Overlays
+            // are display-only (Rust renders title/rows/hint); 1-VAR runs
+            // on the current list and fills the result panel above.
+            if root.stat-mode: VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: "LIST";
+                        clicked => {
+                            root.stat-open-list();
+                        }
+                    }
+                    Button {
+                        text: "1-VAR";
+                        clicked => {
+                            root.stat-one-var();
+                        }
+                    }
+                    Button {
+                        text: "REG";
+                        clicked => {
+                            root.stat-open-reg();
+                        }
+                    }
+                    Button {
+                        text: "DIST";
+                        clicked => {
+                            root.stat-open-dist();
+                        }
+                    }
+                }
+            }
+
+            // Finance keypad strip (Task 8): the two Finance entries.
+            // Overlays are display-only (Rust renders title/rows/hint);
+            // solving fills the result panel above.
+            if root.finance-mode: VerticalLayout {
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: "TVM";
+                        clicked => {
+                            root.fin-open-tvm();
+                        }
+                    }
+                    Button {
+                        text: "INT";
+                        clicked => {
+                            root.fin-open-interest();
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -348,6 +779,163 @@ export component AppWindow inherits Window {
 
             Text {
                 text: "Up/Down move   Left/Right change   Enter edit   Esc close";
+                color: #585b70;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Stat overlay (Task 6b): list editor, regression and distribution
+    // flows. Display-only like the mode menu: Rust renders title/rows/hint
+    // and owns every state change; `capture-key-pressed` routes keys to the
+    // `stat-*` callbacks while `stat-overlay-open` is true.
+    if root.stat-overlay-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #11111bee;
+
+        VerticalLayout {
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            Text {
+                text: root.stat-overlay-title;
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+
+            for row[i] in root.stat-overlay-rows: Text {
+                text: i == root.stat-overlay-selected ? "> " + row : "  " + row;
+                color: i == root.stat-overlay-selected ? #cdd6f4 : #9399b2;
+                font-family: "monospace";
+                font-size: 15px;
+            }
+
+            Text {
+                text: root.stat-overlay-hint;
+                color: #585b70;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Finance overlay (Task 8): TVM solver and interest quick tools.
+    // Display-only like the Stat overlay: Rust renders title/rows/hint and
+    // owns every state change; `capture-key-pressed` routes keys to the
+    // `fin-*` callbacks while `finance-overlay-open` is true.
+    if root.finance-overlay-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #11111bee;
+
+        VerticalLayout {
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            Text {
+                text: root.finance-overlay-title;
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+
+            for row[i] in root.finance-overlay-rows: Text {
+                text: i == root.finance-overlay-selected ? "> " + row : "  " + row;
+                color: i == root.finance-overlay-selected ? #cdd6f4 : #9399b2;
+                font-family: "monospace";
+                font-size: 15px;
+            }
+
+            Text {
+                text: root.finance-overlay-hint;
+                color: #585b70;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Solver overlay (Task 10): the TI-84-like equation solver panel.
+    // Display-only like the Stat/Finance overlays: Rust renders title/rows/
+    // hint and owns every state change; `capture-key-pressed` routes keys to
+    // the `solver-*` callbacks while `solver-overlay-open` is true.
+    if root.solver-overlay-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #11111bee;
+
+        VerticalLayout {
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            Text {
+                text: root.solver-overlay-title;
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+
+            for row[i] in root.solver-overlay-rows: Text {
+                text: i == root.solver-overlay-selected ? "> " + row : "  " + row;
+                color: i == root.solver-overlay-selected ? #cdd6f4 : #9399b2;
+                font-family: "monospace";
+                font-size: 15px;
+            }
+
+            Text {
+                text: root.solver-overlay-hint;
+                color: #585b70;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+
+    // Poly roots overlay (Task 11, carry F): the polynomial real-roots
+    // panel. Display-only like the Solver overlay: Rust renders title/rows/
+    // hint and owns every state change; `capture-key-pressed` routes keys
+    // to the `poly-*` callbacks while `poly-overlay-open` is true. One
+    // coefficient line — no selection marker (no field navigation).
+    if root.poly-overlay-open: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #11111bee;
+
+        VerticalLayout {
+            alignment: center;
+            padding: 32px;
+            spacing: 10px;
+
+            Text {
+                text: root.poly-overlay-title;
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 18px;
+                horizontal-alignment: center;
+            }
+
+            for row in root.poly-overlay-rows: Text {
+                text: row;
+                color: #9399b2;
+                font-family: "monospace";
+                font-size: 15px;
+            }
+
+            Text {
+                text: root.poly-overlay-hint;
                 color: #585b70;
                 font-family: "monospace";
                 font-size: 12px;

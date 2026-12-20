@@ -1,1 +1,4 @@
 /target
+
+# understand-anything scratch (delayed-purge trash dirs)
+.ua/.trash-*/
