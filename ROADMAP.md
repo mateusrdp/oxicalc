@@ -28,7 +28,7 @@ pulled earlier on request.**
 
 ---
 
-## v0.1 — Core engine + Basic mode  (difficulty: easy) ← current milestone
+## v0.1 — Core engine + Basic mode  (difficulty: easy) — done (merged, PR #1)
 
 - [x] Cargo workspace (`oxicalc-core`, `oxicalc-app`), Slint wired up
       (done in session 01 scaffold)
@@ -44,20 +44,29 @@ pulled earlier on request.**
 
 Out of scope: any advanced function, any graphing, mouse-driven UI.
 
-## v0.2 — Scientific mode + notation polish  (easy–moderate)
+## v0.2 — Scientific mode + notation polish  (easy–moderate) — done (session 03)
 
-- [ ] Scientific mode: sin/cos/tan (DEG/RAD toggle, TI-84 semantics incl.
+- [x] Scientific mode: sin/cos/tan (DEG/RAD toggle, TI-84 semantics incl.
       trig of multiples of pi), asin/acos/atan, ln/log, exp, sqrt/nth root,
       factorial, abs, round/int, min/max, nPr/nCr, 10^x, e^x
-- [ ] Fraction/decimal display toggle; scientific/engineering notation
+- [x] Fraction/decimal display toggle; scientific/engineering notation
       formats (NORMAL/SCI/ENG like the TI-84)
-- [ ] Memory: ANS, STO/RCL to named variables, 27-letter-style variable
+- [x] Memory: ANS, STO/RCL to named variables, 27-letter-style variable
       storage (simplified: a–Z single letters fine)
-- [ ] Mode menu with persistence of the selected mode
-- [ ] `1E5`-style scientific-notation input (tokenizer + parser)
-- [ ] Implicit multiplication (`2π`, `2(3+4)`, `3 sin(30)`)
+- [x] Mode menu with persistence of the selected mode
+- [x] `1E5`-style scientific-notation input (tokenizer + parser)
+- [x] Implicit multiplication (`2π`, `2(3+4)`, `3 sin(30)`)
 
-Carry-overs from v0.1 (session 02):
+Review pass (session 03, post-milestone): whole-branch review findings
+fixed TDD — **C1** `ncr` hang on huge operands (symmetry reduction, golden
+pin), **I1** non-finite `Ok` results never commit to ANS/history/STO/input
+(D-024, headless UI test via `i-slint-backend-testing`, D-023), **M-1**
+unreachable postfix guard documented. UI verified on a private Xvfb display
+(recipe in `docs/LEARNINGS.md`); the on-device pass remains with the user.
+
+Carry-overs from v0.1 (session 02) — addressed in v0.2 (session 03); the
+on-device visual/keyboard pass itself remains with the user (UI debt in
+`docs/journal/003-v0.2-scientific.md`):
 
 - ANS already resolves through the evaluator's single-variable hook
   (`evaluate_with_vars`); STO/RCL should generalize that hook into a named
@@ -77,7 +86,19 @@ Confirmed v0.2 scope (user decision, session 02): `1E5`-style
 scientific-notation input and implicit multiplication (`2π`, `2(3+4)`)
 are both IN v0.2.
 
-## v0.3 — Statistics + numeric solver + Finance mode  (moderate)
+## v0.3 — Statistics + numeric solver + Finance mode  (moderate) ← current milestone
+
+Learned in v0.2 that apply here:
+
+- The mode-menu overlay (Task 10) and scientific keypad strip (Task 11) are
+  the patterns to extend for Statistics/Finance modes and their function
+  strips; `MENU_ROWS` is a constant if more rows are needed.
+- Golden-table infrastructure (`golden_table_v2` + cited-source rows) is the
+  template for published statistics/finance table tests.
+- `statrs` for distributions is a new dependency: justify in
+  `docs/DEPENDENCIES.md` + `docs/DECISIONS.md` first (v0.1/v0.2 policy).
+- Named variables (a–Z, `variables.toml`) exist; decide whether stat lists
+  reuse them or get their own storage before designing the list editor.
 
 - [ ] Numeric solver: solve f(x)=g(x) for x (Newton/secant/bisection hybrid
       with TI-84-like Solver UX)

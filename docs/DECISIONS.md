@@ -83,7 +83,7 @@ implementation (golden tests cite the reference behavior):
 - Identifiers are lowercased at lex time, so `ANS`, `Ans`, and `ans` all
   resolve to the same variable.
 
-## D-011 — v0.1 display format: 10 decimal places, not TI-84 significant digits (accepted, 2026-12-18)
+## D-011 — v0.1 display format: 10 decimal places, not TI-84 significant digits (accepted, 2026-12-18; resolved by v0.2 task 8)
 
 `format_result` renders fixed-point with up to 10 decimal places (trailing
 zeros and a dangling dot trimmed) and auto-falls back to `{:.9e}` at
@@ -94,6 +94,13 @@ deliberate for v0.1: the milestone plan specified `{:.10}`, and ROADMAP v0.2
 owns display notation (NORMAL/SCI/ENG modes, fraction/decimal toggle). Do
 not "fix" this ad hoc in later milestones; fold it into the v0.2 notation
 work instead.
+
+**Resolved:** v0.2 task 8 (session 03) replaced the fixed 10-decimal
+rendering with `format_result_with`: NORMAL now replicates TI-84 FLOAT —
+10 significant digits, auto-switch to scientific outside
+0.001 ≤ |x| < 1e10 (research §6; the plan's 0.01 lower bound was
+superseded by cited sources). The `{:.10}` deviation is retired; the
+fraction layer is D-016.
 
 ## D-012 — Corrupt config falls back to defaults with a warning (accepted, 2026-12-18)
 
@@ -132,3 +139,150 @@ evaluates to 0.005. The TI-84's behaviour for repeated percents is not
 documented in any citable source found during review, so the behaviour is
 kept (simpler than rejecting) and documented in `parser.rs` and here,
 flagged for review once a citable reference is available.
+
+## D-015 — Temporary `dead_code` allowance on `oxicalc-app::variables` (accepted, 2026-12-18; resolved in task 9)
+
+Plan task 7 lands the a–Z variable store (`variables.rs`) before its
+consumers exist: STO/RCL wiring is task 9. `oxicalc-app` is a binary
+crate, so `pub` items nothing in-crate calls trip `dead_code` under
+`-D warnings`. The module carries a module-level `#![allow(dead_code)]`
+until task 9 wires `load`/`save`/`get`/`store` into `main.rs`. The
+allowance must be removed in the task 9 commit, at which point this
+decision is resolved. (`#[expect(dead_code)]` was considered and
+rejected: in test builds the items are used, so the expectation would be
+unfulfilled and fail `--all-targets -D warnings`.)
+
+**Resolved:** task 9 wired the store into `main.rs` (startup load, vars
+closure in submit, STO handler) and removed the allowance; every item is
+now used in-crate.
+
+## D-016 — Fraction display: display-layer rational approximation, tolerance 1e-12 (accepted, 2026-12-18; tolerance set by user 2026-12-19)
+
+The fraction/decimal toggle shows `a/b` only when a rational approximation of
+the float result round-trips within tolerance; otherwise the value renders in
+the chosen notation. Mechanism: continued-fraction convergents
+(`oxicalc-app/src/approx.rs`, hand-rolled, no deps), denominator cap 10⁶,
+relative round-trip tolerance **1e-12**. Improper fractions only (no mixed
+numbers); a denominator of 1 prints as a plain integer.
+
+The tolerance is the **user's session-close decision (2026-12-19)**: the
+research doc had flagged a refinement to 1e-14 (which would keep π, e and √2
+decimal like the TI-84), but the user chose 1e-12 — per D-022, TI-84
+fidelity is not the goal. Consequence: in Frac mode π displays as
+1146408/364913 (rel err 5.1e-13) and e as 1084483/398959 (rel err
+1.77e-13) — both *more precise* than the 10-digit decimal — while √2's best
+in-cap fraction (rel err 1.13e-12, research §8) exceeds the tolerance and
+stays decimal. Simple rationals (1/3, 3/10, 22/7) convert as before.
+
+This **deviates** from the TI-84's digit caps (≤ 6 numerator digits,
+denominator ≤ 9999): the denominator cap is 10⁶ and the round-trip test does
+the filtering. The approximate-at-display approach itself was
+user-approved at design time. No core changes — v0.8 replaces
+approximation with exact rational arithmetic (D-008).
+
+Note: the research doc §8 cites this approach as "D-015"; that label was a
+misprint (registry D-015 is the variables `dead_code` allowance). This entry
+is the canonical record.
+
+## D-017 — Named variables a–Z in a separate `variables.toml` (accepted, 2026-12-18)
+
+STO/RCL stores single-letter variables (a–Z; `parse_store_key` accepts one
+ASCII letter, case-insensitive) in `<config dir>/oxicalc/variables.toml`,
+**separate from `config.toml`**: a corrupt variables file must not wipe user
+memory, and config holds mode/settings only (design spec, call 8). Same
+load pattern as config: unreadable/corrupt file warns on stderr and starts
+empty, never fatal (D-012 family).
+
+ANS is not a STO target (TI-84's ANS is read-only; research §10): the STO
+handler rejects anything `parse_store_key` rejects. The v0.1 carry-over is
+honoured: `evaluate_with_vars`' single-variable hook is generalised, not
+duplicated — the submit closure passed to `evaluate_with_settings` resolves
+`ans` from history and every other name against the letter map; unresolved
+names stay `ERR: UNDEFINED` (v0.1 mapping). STO with nothing computed yet
+(`last_value` is None) is a no-op; errors leave ANS and the input line
+intact (TI-84 behaviour).
+
+## D-018 — `nPr`/`nCr` are reserved infix keywords, not dedicated tokens (accepted, 2026-12-18)
+
+`nPr`/`nCr` tokenize as ordinary identifiers (lowercased); the parser's
+infix matcher recognises `Ident("npr")`/`Ident("ncr")` with precedence 3
+(left-assoc, between `*`/`/` at 2 and `^` at 4). A bare `npr`/`ncr` not used
+infix is rejected (`Unexpected`) — the identifiers are effectively reserved,
+matching the TI-84's dedicated-key behaviour without inventing new token
+variants. The implicit-multiplication pre-pass excludes them from its
+right-hand set, so `3 nPr 4` is not parsed as `3 × nPr 4`.
+
+Precedence pins (golden tests): `2+3nPr4` = 2, `2*3nPr4` = 0 (i.e.
+`(2*3)nPr4`), `2^3nPr4` = 1680 (i.e. `(2^3)nPr4`). Non-integer or negative
+operands → `ERR: DOMAIN` (research §4/§5).
+
+## D-019 — `π` is a glyph alias of `pi` (accepted, 2026-12-18)
+
+The tokenizer maps the Unicode character `π` (U+03C0) to `Ident("pi")`;
+`Pi`/`PI` already lowercased to the same identifier. Rationale: the TI-84's
+π key produces the same constant, and users typing `2π` get implicit
+multiplication with the constant (design call 4). `π` is the **only** Unicode
+math glyph in v0.2; anything beyond is deferred (design out-of-scope list).
+
+## D-020 — Overflow bounds follow the f64 range, not the TI-84 display limits (accepted, 2026-12-18)
+
+Research §10 ruling: **DEVIATE**. The TI-84 refuses values beyond its display
+range (factorial overflows past 69! ≈ 1.7e98; `e^x` input is capped at
+230.25850929940). OxiCalc's float backend instead uses the f64 range:
+170! = 7.257415615307999e306 computes; n ≥ 171 overflows to ±inf →
+`ERR: OVERFLOW` (the existing v0.1 mapping). `exp` computes up to x ≈ 709.78
+(exp(709) = 8.218e307; exp(710) = inf → `ERR: OVERFLOW`); same inf→OVERFLOW
+path for nPr/nCr overflow. Non-integer/negative factorial and nPr/nCr
+operands remain `ERR: DOMAIN` (D-018). Pinned by golden/domain tests.
+
+## D-021 — Trig of π multiples uses f64 π, not the TI's 14-digit π (accepted, 2026-12-18)
+
+Research §1 ruling: **DEVIATE** (archaic-TI family). The TI-84 evaluates trig
+of π multiples against a ~14-digit π approximation, so e.g. its cos(π) is not
+exactly −1. OxiCalc uses `std::f64::consts::PI`, giving the IEEE-exact
+results: sin(π) = 1.2246467991473532e-16, cos(π) = −1, tan(π/2) =
+1.633123935319537e16, sin(π/6) = 0.49999999999999994. All pinned in
+`golden_table_v2` with the f64 reference values (Wolfram-cited); DEG-mode
+counterparts likewise (cos(90°) = 6.123233995736766e-17 → display
+"6.123233996E-17"). The deviation is invisible at display precision except
+in these edge cases, where the golden tests document it.
+
+## D-022 — TI-84 is inspiration, not spec: prefer the most precise form (accepted, 2026-12-19)
+
+Product principle stated by the owner at v0.2 session close: "TI-84 is only
+and INSPIRATION. Always prefer the most precise form and implementation."
+Where TI-84 behaviour and precision conflict, OxiCalc chooses precision —
+this confirms D-020 (f64 overflow range over TI display limits), D-021 (f64
+π over the TI's 14-digit π) and the D-016 tolerance (1e-12, so π/e display
+as their best in-cap fractions). TI-84 fidelity still guides *semantics*
+(error classes, operator precedence, key mental model) and *display style*
+(NORMAL/SCI/ENG shapes), but is not a correctness target where the two
+diverge. Future milestones: when research surfaces a TI-84 quirk that
+reduces precision, record the deviation here-family rather than replicate
+the quirk.
+
+## D-023 — Headless UI contract tests via i-slint-backend-testing (accepted, 2026-12-19)
+
+The non-finite-commit contract (D-024) lives in the app layer and is
+invisible to core golden tests. Session-03 review ruling: pin it with
+headless UI tests. `i-slint-backend-testing` is an internal slint crate
+with no semver and must exactly match the slint version, hence the exact
+pin `=1.19.1` (dev-dependency only, never shipped). `init_no_event_loop()`
+runs once per process; tests invoke the generated `invoke_*` callbacks
+synchronously against in-memory state — no event loop, no window system,
+no file I/O. To make the real wiring testable, the callback setup was
+extracted from `main()` into `wire_callbacks(ui, cfg, variables, history,
+last_value, menu)`; `main()` calls it. Worked example:
+`oxicalc-app/src/ui_tests.rs`.
+
+## D-024 — Non-finite evaluation results never commit (accepted, 2026-12-19)
+
+`evaluate` returns `Ok(inf)` / `Ok(NaN)` for overflow and non-real results
+(D-020/D-021, golden-pinned) — that pass-through is deliberate. The app
+layer must not treat those as successes: `last_value`, `history.push` and
+the input-line clear are gated on `value.is_finite()`, extending the D-017
+contract (errors leave state untouched) to the Ok side. Display already
+maps inf/NaN to `ERR: OVERFLOW` / `ERR: NONREAL ANS` (format.rs). Without
+the gate, `exp(710)` stored +inf in ANS and `1/ans` then silently returned
+0. Pinned by `ui_tests::non_finite_results_never_commit_to_ans` and
+verified on the live UI (Xvfb).

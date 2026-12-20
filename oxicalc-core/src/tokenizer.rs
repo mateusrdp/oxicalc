@@ -25,10 +25,14 @@ pub enum Token {
     Caret,
     /// `%` (postfix percent, TI-84 semantics: value / 100)
     Percent,
+    /// `!` (postfix factorial)
+    Fact,
     /// `(`
     LParen,
     /// `)`
     RParen,
+    /// `,` (function-call argument separator)
+    Comma,
 }
 
 impl Token {
@@ -42,8 +46,10 @@ impl Token {
             Self::Slash => "/".into(),
             Self::Caret => "^".into(),
             Self::Percent => "%".into(),
+            Self::Fact => "!".into(),
             Self::LParen => "(".into(),
             Self::RParen => ")".into(),
+            Self::Comma => ",".into(),
         }
     }
 }
@@ -73,6 +79,12 @@ pub(crate) fn tokenize_with_positions(input: &str) -> Result<Vec<(Token, usize)>
             i = next;
             continue;
         }
+        if ch == 'π' {
+            // Greek small letter pi is an alias of the `pi` identifier.
+            tokens.push((Token::Ident("pi".into()), i));
+            i += ch.len_utf8();
+            continue;
+        }
         if ch.is_ascii_alphabetic() {
             let start = i;
             while i < input.len()
@@ -93,8 +105,10 @@ pub(crate) fn tokenize_with_positions(input: &str) -> Result<Vec<(Token, usize)>
             '/' => Token::Slash,
             '^' => Token::Caret,
             '%' => Token::Percent,
+            '!' => Token::Fact,
             '(' => Token::LParen,
             ')' => Token::RParen,
+            ',' => Token::Comma,
             _ => return Err(CalcError::InvalidCharacter { ch, position: i }),
         };
         tokens.push((token, i));
@@ -104,7 +118,10 @@ pub(crate) fn tokenize_with_positions(input: &str) -> Result<Vec<(Token, usize)>
 }
 
 /// Scan a numeric literal starting at `start`; returns the token and the
-/// byte index just past the literal.
+/// byte index just past the literal. Accepts an optional scientific
+/// exponent (`1E5`, `2.5e-3`): the exponent is consumed only when at least
+/// one digit follows `E`/`e` (optionally signed); otherwise the letter is
+/// left for identifier lexing (`1E` → number `1`, identifier `e`).
 fn scan_number(input: &str, start: usize) -> Result<(Token, usize), CalcError> {
     let mut i = start;
     let mut dots = 0;
@@ -121,14 +138,31 @@ fn scan_number(input: &str, start: usize) -> Result<(Token, usize), CalcError> {
             break;
         }
     }
-    let text = &input[start..i];
     if dots > 1 || digits == 0 {
         return Err(CalcError::InvalidNumber {
-            text: text.to_string(),
+            text: input[start..i].to_string(),
             position: start,
         });
     }
-    Ok((Token::Number(text.to_string()), i))
+    // Optional exponent: E/e, optional sign, then ≥1 digit. All exponent
+    // characters are ASCII, so byte indexing is safe here.
+    let bytes = input.as_bytes();
+    let mut end = i;
+    if i < input.len() && (bytes[i] == b'E' || bytes[i] == b'e') {
+        let mut j = i + 1;
+        if j < input.len() && (bytes[j] == b'+' || bytes[j] == b'-') {
+            j += 1;
+        }
+        let mut exp_digits = 0;
+        while j < input.len() && bytes[j].is_ascii_digit() {
+            exp_digits += 1;
+            j += 1;
+        }
+        if exp_digits > 0 {
+            end = j;
+        }
+    }
+    Ok((Token::Number(input[start..end].to_string()), end))
 }
 
 #[cfg(test)]
@@ -251,5 +285,78 @@ mod tests {
     fn empty_input_is_empty_tokens() {
         assert_eq!(tokenize("").unwrap(), Vec::<Token>::new());
         assert_eq!(tokenize("   ").unwrap(), Vec::<Token>::new());
+    }
+
+    #[test]
+    fn scientific_literals() {
+        assert_eq!(
+            tokenize("1E5 1e5 2.5E-3 1.").unwrap(),
+            vec![
+                Token::Number("1E5".into()),
+                Token::Number("1e5".into()),
+                Token::Number("2.5E-3".into()),
+                Token::Number("1.".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn e_without_digits_is_identifier() {
+        // No digit after E/e (with or without sign): the letter falls through
+        // to identifier lexing instead of being consumed as an exponent.
+        assert_eq!(
+            tokenize("1E").unwrap(),
+            vec![Token::Number("1".into()), Token::Ident("e".into())]
+        );
+        assert_eq!(
+            tokenize("1E+").unwrap(),
+            vec![
+                Token::Number("1".into()),
+                Token::Ident("e".into()),
+                Token::Plus,
+            ]
+        );
+        assert_eq!(
+            tokenize("1E-").unwrap(),
+            vec![
+                Token::Number("1".into()),
+                Token::Ident("e".into()),
+                Token::Minus,
+            ]
+        );
+    }
+
+    #[test]
+    fn pi_glyph_is_pi_identifier() {
+        assert_eq!(tokenize("π").unwrap(), vec![Token::Ident("pi".into())]);
+        assert_eq!(
+            tokenize("2π").unwrap(),
+            vec![Token::Number("2".into()), Token::Ident("pi".into())]
+        );
+    }
+
+    #[test]
+    fn factorial_token() {
+        assert_eq!(
+            tokenize("3!").unwrap(),
+            vec![Token::Number("3".into()), Token::Fact]
+        );
+        assert_eq!(Token::Fact.describe(), "!");
+    }
+
+    #[test]
+    fn comma_token() {
+        assert_eq!(
+            tokenize("sin(1,2)").unwrap(),
+            vec![
+                Token::Ident("sin".into()),
+                Token::LParen,
+                Token::Number("1".into()),
+                Token::Comma,
+                Token::Number("2".into()),
+                Token::RParen,
+            ]
+        );
+        assert_eq!(Token::Comma.describe(), ",");
     }
 }

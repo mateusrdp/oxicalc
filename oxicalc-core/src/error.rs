@@ -17,8 +17,24 @@ pub enum CalcError {
     Unexpected { found: String, position: usize },
     /// An identifier is neither a known constant nor a known variable.
     UnknownIdentifier { name: String, position: usize },
+    /// A function was called with the wrong number of arguments (TI-84:
+    /// `ERR:ARGUMENT`; OxiCalc maps it to `ERR: SYNTAX`). `expected` is the
+    /// inclusive range of accepted argument counts (`(1, 2)` for `round`).
+    WrongArgumentCount {
+        /// The function name.
+        name: String,
+        /// Inclusive range of accepted argument counts.
+        expected: (usize, usize),
+        /// The argument count actually found.
+        found: usize,
+    },
     /// Division by zero (TI-84: `ERR:DIVIDE BY 0`).
     DivideByZero,
+    /// A function received an operand outside its domain (TI-84:
+    /// `ERR:DOMAIN`): ln/log of x ≤ 0, asin/acos outside [-1, 1],
+    /// factorial or nPr/nCr of a non-integer or negative value
+    /// (research items 3–5). Mapped to "ERR: DOMAIN" by the format layer.
+    DomainError,
     /// A domain declined to provide a constant (e.g. exact domains and `pi`).
     UnsupportedConstant { name: &'static str },
     /// Expression nesting exceeded the parser's configured depth limit
@@ -44,7 +60,32 @@ impl fmt::Display for CalcError {
             Self::UnknownIdentifier { name, position } => {
                 write!(f, "unknown identifier '{name}' at position {position}")
             }
+            Self::WrongArgumentCount {
+                name,
+                expected,
+                found,
+            } => {
+                if expected.0 == expected.1 {
+                    let plural = if expected.0 == 1 {
+                        "argument"
+                    } else {
+                        "arguments"
+                    };
+                    write!(
+                        f,
+                        "function '{name}' expects {} {plural}, found {found}",
+                        expected.0
+                    )
+                } else {
+                    write!(
+                        f,
+                        "function '{name}' expects {}–{} arguments, found {found}",
+                        expected.0, expected.1
+                    )
+                }
+            }
             Self::DivideByZero => write!(f, "divide by zero"),
+            Self::DomainError => write!(f, "domain error"),
             Self::UnsupportedConstant { name } => write!(f, "unsupported constant '{name}'"),
             Self::ExpressionTooDeep { depth } => write!(f, "expression too deep (depth {depth})"),
         }

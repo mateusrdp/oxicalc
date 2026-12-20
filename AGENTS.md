@@ -3,6 +3,10 @@
 Conventions for coding agents and contributors. User instructions in a
 kickoff brief or direct request take precedence over this file.
 
+**Audience: OpenCode sessions.** Claude Code sessions use `CLAUDE.md`
+instead; keep the two files audience-specific (system/machine context goes
+in `CLAUDE.md` + `docs/LEARNINGS.md`, not here).
+
 ## Quality gates
 
 All gates must be green before every commit and before any PR is merged:
@@ -39,7 +43,10 @@ reason in `docs/DECISIONS.md`.
 - Context is scarce (128k window): read only `AGENTS.md`, `ROADMAP.md`, the
   milestone's section, and the specific files needed. Use search/grep instead
   of reading whole files or trees; never dump large files into context.
-- At session start: read the latest entry in `docs/journal/`.
+- At session start: read the latest entry in `docs/journal/` and
+  `docs/LEARNINGS.md` (the stack/machine learnings register).
+- When you learn something reusable about the stack or this machine, append
+  it to `docs/LEARNINGS.md` in the same session.
 - **Math correctness guardrail:** every milestone ships golden-file tests —
   known-good expected outputs verified against TI-84 behavior, Wolfram, or
   published tables. Never accept "looks right" for math.
