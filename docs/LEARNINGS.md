@@ -169,6 +169,27 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
 - Review dispatches are a different, healthy seat: full-diff review prompts
   have never died (Task 9 review 55K, Task 10 review similar).
 
+## 2026-12-20 — Xvfb injection: symbol keysyms and input focus (matrix session)
+
+- python-xlib's `XK.string_to_keysym` resolves **alphanumerics only**:
+  `"+"/"-"/"("/space/"," return 0, and `keysym_to_keycode(0)` yields keycode
+  0 — a silently dropped event. Symbols need their XK constant, holding
+  Shift where the char sits on the shifted level (US: `+` = Shift+equal,
+  `(` = Shift+9, `)` = Shift+0). Same trap for `Ctrl+1`: pass
+  `XK.string_to_keysym("1")` (keycode 10), never the raw string `"1"`.
+- Without a window manager nothing focuses the app's input field, and
+  `capture-key-pressed` rejects plain chars unless it has focus: click
+  inside the input rectangle first (matrix driver: x=210, y=580 on the
+  420x620 window), or typed expressions arrive mangled.
+- The matrix driver with all fixes lives at `/tmp/opencode/matrix-driver.py`
+  (15 captures: modes, strips, overlays, computations).
+
+## 2026-12-20 — gate pipelines: never let `| tail` eat the exit code
+
+- `cargo test --all | tail -5; echo $?` reports **tail's** status. Use
+  `set -o pipefail` or redirect to a file and check `$?` immediately;
+  a green-looking pipe hid nothing but proved nothing either.
+
 ## 2026-12-20 — `pkill -f` self-match hazard
 
 - `pkill -f <pattern>` matches the pkill command line itself when the

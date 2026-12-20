@@ -86,7 +86,7 @@ Confirmed v0.2 scope (user decision, session 02): `1E5`-style
 scientific-notation input and implicit multiplication (`2π`, `2(3+4)`)
 are both IN v0.2.
 
-## v0.3 — Statistics + numeric solver + Finance mode  (moderate) ← current milestone
+## v0.3 — Statistics + numeric solver + Finance mode  (moderate) — done (session 04, PR pending)
 
 Learned in v0.2 that apply here:
 
@@ -100,24 +100,46 @@ Learned in v0.2 that apply here:
 - Named variables (a–Z, `variables.toml`) exist; decide whether stat lists
   reuse them or get their own storage before designing the list editor.
 
-- [ ] Numeric solver: solve f(x)=g(x) for x (Newton/secant/bisection hybrid
-      with TI-84-like Solver UX)
-- [ ] Polynomials: roots up to reasonable degree
-- [ ] Statistics mode: enter/edit lists, 1-var stats (mean, median, sX, sY,
-      σx, σy, min/max, sum), linear + a few regressions, basic distributions
-      (normal CDF/pdf, binomial, Poisson, t) via `statrs`
-- [ ] **Finance mode (important):** TVM solver (N, I%, PV, PMT, FV, P/Y,
-      C/Y — solve any one), simple/compound interest quick tools. Pure
-      arithmetic, no new deps
-- [ ] Golden tests from published statistics/finance tables
+- [x] Numeric solver: solve f(x)=g(x) for x (Newton/secant/bisection hybrid
+      with TI-84-like Solver UX; bounds are a hard constraint, D-034)
+- [x] Polynomials: real roots only, no degree cap; sign-change scan +
+      bisection/Newton; "roots may be approximate" note when inconclusive
+      (DC-6, D-035)
+- [x] Statistics mode: enter/edit lists (L1–L6, `lists.toml`, D-026), 1-var
+      stats (mean, median, Sx/σx, min/max, sum), Lin/Quad/Exp/Ln regressions,
+      normal/binomial/Poisson/t via `statrs` (D-025)
+- [x] **Finance mode:** TVM solver (N, I%, PV, PMT, FV — solve any one),
+      simple/compound/continuous interest quick tools. Pure arithmetic,
+      no new deps
+- [x] Golden tests from published statistics/finance tables (cited sources;
+      anchor-fidelity rule for last-ULP deviations)
+- [x] Full-matrix Xvfb verification: all 4 modes + solver + list editor +
+      TVM + interest + poly overlays render and compute (session 04,
+      journal 004)
 
-## v0.4 — Matrix mode  (moderate)
+Deferred from v0.3 (recorded, user-approved): see journal 004 debt list —
+sci-strip row clipped at preferred 620px height (v0.2 origin) and the
+polish carry-overs now listed under v0.4.
+
+## v0.4 — Matrix mode  (moderate) ← next milestone
 
 - [ ] Matrix editor (dimensioned entry), `+ - * /`, transpose, determinant,
       inverse, RREF, identity
 - [ ] Decide `nalgebra` vs in-core (v0.3-era dep policy applies)
 - [ ] Complex numbers only if already free from earlier milestones;
       otherwise skip
+
+Polish carry-overs to fold in (recorded in journal 004, user-approved
+deferrals):
+
+- [ ] Fix Scientific strip last-row clipping at the app's preferred 620px
+      height (v0.2 origin; tighten sci-strip row heights/spacing or raise
+      `preferred-height`; re-verify with the Xvfb matrix driver)
+- [ ] History display ignores the configured notation mode (M2 debt)
+- [ ] Remove dead clamp in `main.rs` (M4 debt)
+- [ ] Close the `69!` / `1E5+1` golden-test gap
+- [ ] Replace the `÷` glyph with an accepted notation
+- [ ] De-duplicate the verbatim slint overlay blocks (Task 11 review M3)
 
 ## v0.5 — Basic graphing  (moderate–hard) — deliberately scoped down
 
