@@ -68,6 +68,13 @@ const FUN_TOL: f64 = 1e-12;
 /// convergence requires it AND `|f(x)| ≤ FUN_TOL` (DC-4).
 const STEP_TOL: f64 = 1e-12;
 
+/// Bounds-constraint slack (controller ruling, fix round 1): a
+/// converged root counts as within `[left, right]` when each bound is
+/// within `BOUNDS_TOL · max(1, |root|)` — a small scale-aware slack
+/// for boundary floating point, wider than [`STEP_TOL`] so a root
+/// converging onto a bound is never falsely rejected.
+const BOUNDS_TOL: f64 = 1e-9;
+
 /// Central-difference step scale: `h = 1e-6 · max(1, |x|)`.
 const DERIV_H: f64 = 1e-6;
 
@@ -118,14 +125,25 @@ impl std::error::Error for SolveError {}
 /// bracketed by `[left, right]` (the TI's `bound={lower,upper}`, S1
 /// p. 44). See the module docs for the algorithm (DC-4).
 ///
-/// Bounds semantics: the bracket is used only when both bounds are
-/// finite, ordered, evaluate to finite values, and the guess lies
-/// inside them — otherwise the solve proceeds Newton-only. DEVIATION
-/// from TI: an out-of-range guess raises BAD GUESS on the TI (S1
-/// p. 394), but the error interface here has no BadGuess variant, so
-/// an out-of-range guess silently disables the bracket safeguard
-/// instead. Bounds that fail to evaluate likewise disable it: a
-/// broken safeguard must not invalidate the Newton path.
+/// Bounds semantics — HARD CONSTRAINT (controller ruling, fix round
+/// 1): when both bounds are given, a returned root always lies within
+/// `[left − tol, right + tol]` ([`root_within_bounds`]; tol is
+/// [`BOUNDS_TOL`]·max(1,|root|), a small scale-aware slack for
+/// boundary floating point). Converging outside the bounds, or no
+/// in-bounds root within [`MAX_ITER`], surfaces as
+/// [`SolveError::NoConvergence`]. The bracket safeguard is armed only
+/// when both bounds are finite, ordered, evaluate to finite values,
+/// and the guess lies inside them; otherwise the solve proceeds
+/// Newton-only — but any root it converges to is still constrained,
+/// so an out-of-bounds guess that converges outside the bounds is
+/// rejected too. TI correspondence (research §6): BAD GUESS for an
+/// out-of-range guess (S1 p. 394) and NO SIGN CHNG when no sign
+/// change is detected within the bounds (S1 p. 396); the brief's
+/// [`SolveError`] has no BadGuess/NoSignChng variants, so both
+/// surface as `NoConvergence` — task 10's UI pre-validates the guess
+/// to render the TI-faithful BAD GUESS message. Bounds that fail to
+/// evaluate disable the bracket (a broken safeguard must not
+/// invalidate the Newton path); the constraint still applies.
 ///
 /// Never panics and never returns NaN/inf: every evaluation is checked
 /// for finiteness, and the iteration is bounded by [`MAX_ITER`].
@@ -143,6 +161,13 @@ pub fn solve(
         _ => return Err(SolveError::NoConvergence),
     };
     if fx == 0.0 {
+        // The hard constraint covers every Ok return: a guess that is
+        // itself a root outside the bounds is rejected too (TI's BAD
+        // GUESS fires before any iteration; task 10 pre-validates the
+        // guess for that message).
+        if !root_within_bounds(guess, left, right) {
+            return Err(SolveError::NoConvergence);
+        }
         return Ok(SolveOutcome {
             root: guess,
             iterations: 0,
@@ -153,8 +178,9 @@ pub fn solve(
     // bounds are finite, ordered, evaluate to finite values, and the
     // guess lies inside them. Bounds that fail to evaluate disable it
     // rather than poison the Newton path; a guess outside the bounds
-    // disables it too (the documented BAD GUESS deviation — the error
-    // interface has no BadGuess variant).
+    // disables it too — but the hard-constraint contract still applies
+    // to any root the Newton-only path converges to (see
+    // `root_within_bounds`).
     let mut bracket: Option<(f64, f64)> = None;
     if let (Some(lo), Some(hi)) = (left, right)
         && lo.is_finite()
@@ -206,6 +232,14 @@ pub fn solve(
         if f_next == 0.0
             || (f_next.abs() <= FUN_TOL && (next - x).abs() <= STEP_TOL * next.abs().max(1.0))
         {
+            // Hard-constraint contract: with both bounds given, never
+            // return a root outside them — a Newton-only convergence
+            // to an out-of-bounds root (no sign change to arm the
+            // bracket) is rejected. TI surfaces BAD GUESS / NO SIGN
+            // CHNG here; NoConvergence is the in-interface error.
+            if !root_within_bounds(next, left, right) {
+                return Err(SolveError::NoConvergence);
+            }
             return Ok(SolveOutcome {
                 root: next,
                 iterations: iteration,
@@ -226,6 +260,24 @@ pub fn solve(
         fx = f_next;
     }
     Err(SolveError::NoConvergence)
+}
+
+/// The bounds hard-constraint check (controller ruling, fix round 1):
+/// when BOTH bounds are `Some`, a returned root must lie within
+/// `[lo − tol, hi + tol]` with `tol = BOUNDS_TOL · max(1, |root|)` —
+/// scale-aware slack so a root converging onto a bound is not falsely
+/// rejected. One bound `None` ⇒ unconstrained. NaN bounds make
+/// containment unverifiable ⇒ `false` (the solve then surfaces
+/// [`SolveError::NoConvergence`]); infinite bounds constrain only the
+/// other side, by natural comparison semantics.
+fn root_within_bounds(root: f64, left: Option<f64>, right: Option<f64>) -> bool {
+    match (left, right) {
+        (Some(lo), Some(hi)) => {
+            let tol = BOUNDS_TOL * root.abs().max(1.0);
+            root >= lo - tol && root <= hi + tol
+        }
+        _ => true,
+    }
 }
 
 /// Central-difference derivative at `x`, or `None` when unusable: an
@@ -434,15 +486,20 @@ mod tests {
         assert!(rel_close(got.root, 0.5671432904097838), "got {}", got.root);
     }
 
-    /// Bounds (S1 p. 44): `left`/`right` give a bracket; the solver
-    /// tightens it on sign changes and falls back to bisection when a
-    /// Newton step leaves it (DC-4). x²−4 on [−3, 1] brackets −2
-    /// (f(−3)=5>0, f(1)=−3<0); the guess 0.5's first Newton step
-    /// (4.25) leaves the bracket and is replaced by bisection. The
-    /// second solve covers the documented deviation: a guess outside
-    /// the bounds disables the bracket (TI would raise BAD GUESS, S1
-    /// p. 394; the error interface has no BadGuess variant) and the
-    /// Newton-only path still finds 2.
+    /// Bounds (S1 p. 44) under the hard-constraint contract
+    /// (controller ruling, fix round 1): with both bounds given, the
+    /// solver never returns a root outside them. POSITIVE: x²−4 on
+    /// [−3, 1] brackets −2 (f(−3)=5>0, f(1)=−3<0 → sign change, the
+    /// bracket arms); the guess 0.5 is in bounds, the bracket tightens
+    /// on sign changes and bisection replaces the Newton step (4.25)
+    /// that leaves it → Ok(−2), in bounds. NEGATIVE: the guess 5 is
+    /// out of bounds, so the bracket stays disabled (Newton-only from
+    /// 5), converges to 2 — outside [−3, 1] — and the root is
+    /// rejected → Err(NoConvergence). TI correspondence: BAD GUESS
+    /// for an out-of-range guess (S1 p. 394); the brief's SolveError
+    /// has no BadGuess variant, so NoConvergence is the in-interface
+    /// error — task 10's UI pre-validates the guess to render the
+    /// TI-faithful BAD GUESS message.
     #[test]
     fn bounds_bracket_finds_root() {
         let bracketed = solve_equation(
@@ -462,9 +519,54 @@ mod tests {
             5.0,
             Some(-3.0),
             Some(1.0),
-        )
-        .unwrap();
-        assert!(rel_close(outside.root, 2.0), "got {}", outside.root);
+        );
+        assert!(
+            matches!(outside, Err(SolveError::NoConvergence)),
+            "got {outside:?}"
+        );
+    }
+
+    /// The closed leak (review finding Important #1, second case):
+    /// bounds given, the guess INSIDE them, but no sign change in the
+    /// bounds and no root in them — the bracket does not arm, the
+    /// Newton-only path converges to a root OUTSIDE the bounds, which
+    /// the hard-constraint contract rejects → Err(NoConvergence) (TI
+    /// would report NO SIGN CHNG, S1 p. 396). f(x)=x²−25 (roots ±5)
+    /// on [−3, 1]: f(−3)=−16, f(1)=−24 — both negative, no sign
+    /// change; the guess 0.5 is in bounds. Newton (traced
+    /// independently): 0.5 → 25.25 → 13.12 → 7.51 → 5.42 → 5.016 →
+    /// 5.000027 → 5.0, converging to 5, outside the bounds →
+    /// rejected. Before the fix this returned Ok(5.0). The second
+    /// assertion pins the same constraint at the guess-is-a-root
+    /// return: f(5)=0 exactly, but 5 is outside [−3, 1] → rejected
+    /// (TI's BAD GUESS fires before any iteration; task 10
+    /// pre-validates the guess for that message).
+    #[test]
+    fn bounds_reject_outside_roots() {
+        let no_sign_change = solve_equation(
+            "x^2-25",
+            Limits::default(),
+            AngleUnit::Rad,
+            0.5,
+            Some(-3.0),
+            Some(1.0),
+        );
+        assert!(
+            matches!(no_sign_change, Err(SolveError::NoConvergence)),
+            "got {no_sign_change:?}"
+        );
+        let guess_is_root = solve_equation(
+            "x^2-25",
+            Limits::default(),
+            AngleUnit::Rad,
+            5.0,
+            Some(-3.0),
+            Some(1.0),
+        );
+        assert!(
+            matches!(guess_is_root, Err(SolveError::NoConvergence)),
+            "got {guess_is_root:?}"
+        );
     }
 
     /// A guess that is already a root returns immediately: the exact
