@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "gitCommitHash": "2f1a5cab367bbed1532d8f745b951650053cdc79",
-  "generatedAt": "2026-12-18T16:14:55.550Z",
+  "gitCommitHash": "8af65c2ab147524b6337f905c921972328324dfb",
+  "generatedAt": "2026-12-20T12:50:11.676Z",
   "files": {
     ".github/workflows/ci.yml": {
       "filePath": ".github/workflows/ci.yml",
@@ -15,22 +15,32 @@
     },
     "AGENTS.md": {
       "filePath": "AGENTS.md",
-      "contentHash": "7f8d9dba1ebddfdf30d7b36faa872cb3f520dce0a242e428c411f8344adc74ac",
+      "contentHash": "e5a00aff7fbeff14063d1ee54d40edbab5b87d2be7a2c59eaec5cd4473799782",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 91,
+      "totalLines": 98,
+      "hasStructuralAnalysis": false
+    },
+    "CLAUDE.md": {
+      "filePath": "CLAUDE.md",
+      "contentHash": "18a0c1ec4c555d303d5925cae9a122ad6b044548809d2229aa915cfcd07bafc9",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 41,
       "hasStructuralAnalysis": false
     },
     "Cargo.toml": {
       "filePath": "Cargo.toml",
-      "contentHash": "0b91b535ea951f175d8ea1dbb2ffefa54d80502a4848abacd2d151a654a0c5ba",
+      "contentHash": "b84dfb935b1ba31edc2a8d770746abe9c5117f44af1d066053a7387bc4f83f96",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 18,
+      "totalLines": 21,
       "hasStructuralAnalysis": false
     },
     "README.md": {
@@ -45,32 +55,42 @@
     },
     "ROADMAP.md": {
       "filePath": "ROADMAP.md",
-      "contentHash": "454f3674afadf094d5b910cdef1a521e84d00fd75f18cdcc86ecef2acf7f7872",
+      "contentHash": "e3966dfc3e7821c8b0372755851e5c4b18fa94906a2a7a94df51739fd2ca57f0",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 170,
+      "totalLines": 199,
       "hasStructuralAnalysis": false
     },
     "docs/DECISIONS.md": {
       "filePath": "docs/DECISIONS.md",
-      "contentHash": "9ffb4a274d960727bbadd92361f7d4e1aa9efc21452ed9e213dd2e20e56dc06e",
+      "contentHash": "962b76d3807c4a9c35922c5d3393e45e1a5b10da4389401164e740d9842290ea",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 263,
+      "totalLines": 556,
       "hasStructuralAnalysis": false
     },
     "docs/DEPENDENCIES.md": {
       "filePath": "docs/DEPENDENCIES.md",
-      "contentHash": "42a1a8cbbac69477be57fe5989ce5538005930b68bdf6ebb38b52adcdce091d1",
+      "contentHash": "81a428f395b2057103efac990cc6f2a6899b6cb8b9dd541dde2ef9de74984029",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 24,
+      "totalLines": 30,
+      "hasStructuralAnalysis": false
+    },
+    "docs/LEARNINGS.md": {
+      "filePath": "docs/LEARNINGS.md",
+      "contentHash": "c42fae4690d375735c61b24ba00572c9f2c9af74db249241bcf93f9d5360f14e",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 199,
       "hasStructuralAnalysis": false
     },
     "docs/RUNBOOK.md": {
@@ -105,12 +125,22 @@
     },
     "docs/journal/003-v0.2-scientific.md": {
       "filePath": "docs/journal/003-v0.2-scientific.md",
-      "contentHash": "3841ce7fb87dff62dd27bed350e31f5c0e7bdf1cd1bbabb8b24ee3c695bd3662",
+      "contentHash": "20113f32ea39fd80d8355a2df784acbd07c471c8fc56c0c0d96b1ae6a16a33a4",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 30,
+      "totalLines": 45,
+      "hasStructuralAnalysis": false
+    },
+    "docs/journal/004-v0.3-stats-solver-finance.md": {
+      "filePath": "docs/journal/004-v0.3-stats-solver-finance.md",
+      "contentHash": "85db91249c4b855e9205486b39574e45bf96d81e8000a9449e8a4890788eea92",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 27,
       "hasStructuralAnalysis": false
     },
     "docs/superpowers/plans/2026-12-18-v0.2-scientific.md": {
@@ -121,6 +151,16 @@
       "imports": [],
       "exports": [],
       "totalLines": 356,
+      "hasStructuralAnalysis": false
+    },
+    "docs/superpowers/plans/2026-12-19-v0.3-stats-solver-finance.md": {
+      "filePath": "docs/superpowers/plans/2026-12-19-v0.3-stats-solver-finance.md",
+      "contentHash": "a73cf7d321c420211bb67b58414dd998c2565e8aadbf05f2f3198b3e1d143d8d",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 316,
       "hasStructuralAnalysis": false
     },
     "docs/superpowers/specs/2026-12-18-v0.2-scientific-design.md": {
@@ -143,14 +183,34 @@
       "totalLines": 288,
       "hasStructuralAnalysis": false
     },
-    "oxicalc-app/Cargo.toml": {
-      "filePath": "oxicalc-app/Cargo.toml",
-      "contentHash": "74dd6ad76cb8773b9bf33e0ad7817941971031104bf0e27fc9b8ddbdd770ad39",
+    "docs/superpowers/specs/2026-12-19-v0.3-stats-solver-finance-design.md": {
+      "filePath": "docs/superpowers/specs/2026-12-19-v0.3-stats-solver-finance-design.md",
+      "contentHash": "1a5c486757c5820b631852207c46f5b049f09bbf5760025db45bd8f296d7dc50",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 19,
+      "totalLines": 159,
+      "hasStructuralAnalysis": false
+    },
+    "docs/superpowers/specs/2026-12-19-v0.3-ti84-research.md": {
+      "filePath": "docs/superpowers/specs/2026-12-19-v0.3-ti84-research.md",
+      "contentHash": "081de8c521398df58771a97b13c168700c164e01624bbab2568800ab8e79a4a7",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 432,
+      "hasStructuralAnalysis": false
+    },
+    "oxicalc-app/Cargo.toml": {
+      "filePath": "oxicalc-app/Cargo.toml",
+      "contentHash": "bc242495696546e3e89a91e6b945f8adad9d396f7de1c6c1474ebfb2772b44bb",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 24,
       "hasStructuralAnalysis": false
     },
     "oxicalc-app/build.rs": {
@@ -208,7 +268,7 @@
     },
     "oxicalc-app/src/config.rs": {
       "filePath": "oxicalc-app/src/config.rs",
-      "contentHash": "0dae9f910a75a2c15d2ade3f4f8f8101ef146f5fc0e052bddecb98d286a9b2df",
+      "contentHash": "2c8511b0af4353de3bbd4034b3ed254cf80e6656375f0496288ec32b28402e8f",
       "functions": [
         {
           "name": "from",
@@ -290,10 +350,12 @@
           "methods": [],
           "properties": [
             "Basic",
-            "Scientific"
+            "Scientific",
+            "Stat",
+            "Finance"
           ],
           "exported": true,
-          "lineCount": 6
+          "lineCount": 10
         },
         {
           "name": "Notation",
@@ -377,7 +439,450 @@
         "load",
         "save"
       ],
-      "totalLines": 357,
+      "totalLines": 396,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/distributions.rs": {
+      "filePath": "oxicalc-app/src/distributions.rs",
+      "contentHash": "14bdb0e303287504bfec9f4f3490fa0116d1f923729381894437e88de27ea6bc",
+      "functions": [
+        {
+          "name": "fmt",
+          "owner": null,
+          "params": [
+            "f"
+          ],
+          "returnType": "std::fmt::Result",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "require_finite",
+          "owner": "",
+          "params": [
+            "message",
+            "v"
+          ],
+          "returnType": "Result<(), DistError>",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "require_count",
+          "owner": "",
+          "params": [
+            "message",
+            "v"
+          ],
+          "returnType": "Result<u64, DistError>",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "validated_normal",
+          "owner": "",
+          "params": [
+            "mu",
+            "sigma"
+          ],
+          "returnType": "Result<Normal, DistError>",
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "validated_binomial",
+          "owner": "",
+          "params": [
+            "n",
+            "p",
+            "k"
+          ],
+          "returnType": "Result<(Binomial, u64), DistError>",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "validated_poisson",
+          "owner": "",
+          "params": [
+            "lambda",
+            "k"
+          ],
+          "returnType": "Result<(Poisson, u64), DistError>",
+          "exported": false,
+          "lineCount": 11
+        },
+        {
+          "name": "validated_students_t",
+          "owner": "",
+          "params": [
+            "dof"
+          ],
+          "returnType": "Result<StudentsT, DistError>",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "normal_pdf",
+          "owner": "",
+          "params": [
+            "mu",
+            "sigma",
+            "x"
+          ],
+          "returnType": "Result<f64, DistError>",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "normal_cdf",
+          "owner": "",
+          "params": [
+            "mu",
+            "sigma",
+            "x"
+          ],
+          "returnType": "Result<f64, DistError>",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "binom_pdf",
+          "owner": "",
+          "params": [
+            "n",
+            "p",
+            "k"
+          ],
+          "returnType": "Result<f64, DistError>",
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "binom_cdf",
+          "owner": "",
+          "params": [
+            "n",
+            "p",
+            "k"
+          ],
+          "returnType": "Result<f64, DistError>",
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "poisson_pdf",
+          "owner": "",
+          "params": [
+            "lambda",
+            "k"
+          ],
+          "returnType": "Result<f64, DistError>",
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "poisson_cdf",
+          "owner": "",
+          "params": [
+            "lambda",
+            "k"
+          ],
+          "returnType": "Result<f64, DistError>",
+          "exported": true,
+          "lineCount": 4
+        },
+        {
+          "name": "t_pdf",
+          "owner": "",
+          "params": [
+            "dof",
+            "x"
+          ],
+          "returnType": "Result<f64, DistError>",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "t_cdf",
+          "owner": "",
+          "params": [
+            "dof",
+            "x"
+          ],
+          "returnType": "Result<f64, DistError>",
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "classes": [
+        {
+          "name": "DistError",
+          "methods": [
+            "fmt"
+          ],
+          "properties": [
+            "InvalidParam"
+          ],
+          "exported": true,
+          "lineCount": 5
+        }
+      ],
+      "imports": [
+        {
+          "source": "statrs::distribution",
+          "specifiers": [
+            "Binomial",
+            "Continuous",
+            "ContinuousCDF",
+            "Discrete",
+            "DiscreteCDF",
+            "Normal",
+            "Poisson",
+            "StudentsT"
+          ]
+        }
+      ],
+      "exports": [
+        "DistError",
+        "normal_pdf",
+        "normal_cdf",
+        "binom_pdf",
+        "binom_cdf",
+        "poisson_pdf",
+        "poisson_cdf",
+        "t_pdf",
+        "t_cdf"
+      ],
+      "totalLines": 463,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/finance.rs": {
+      "filePath": "oxicalc-app/src/finance.rs",
+      "contentHash": "9d429c0c495ae4b0f5acfdd830e26912bc8bc624dca8e0c1c5bb607d925d33b7",
+      "functions": [
+        {
+          "name": "fmt",
+          "owner": null,
+          "params": [
+            "f"
+          ],
+          "returnType": "std::fmt::Result",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "validate",
+          "owner": "",
+          "params": [
+            "tvm"
+          ],
+          "returnType": "Result<(), FinanceError>",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "periodic_rate",
+          "owner": "",
+          "params": [
+            "rate_percent",
+            "cpy",
+            "ppy"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "invert_rate",
+          "owner": "",
+          "params": [
+            "i",
+            "ppy",
+            "cpy"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "annuity",
+          "owner": "",
+          "params": [
+            "i",
+            "n"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "discount",
+          "owner": "",
+          "params": [
+            "i",
+            "n"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "solve_rate",
+          "owner": "",
+          "params": [
+            "tvm"
+          ],
+          "returnType": "Result<f64, FinanceError>",
+          "exported": false,
+          "lineCount": 30
+        },
+        {
+          "name": "solve_n",
+          "owner": "",
+          "params": [
+            "tvm",
+            "i"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "solve_pv",
+          "owner": "",
+          "params": [
+            "tvm",
+            "i"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "solve_pmt",
+          "owner": "",
+          "params": [
+            "tvm",
+            "i"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "solve_fv",
+          "owner": "",
+          "params": [
+            "tvm",
+            "i"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "tvm_solve",
+          "owner": "",
+          "params": [
+            "tvm",
+            "solve"
+          ],
+          "returnType": "Result<f64, FinanceError>",
+          "exported": true,
+          "lineCount": 11
+        },
+        {
+          "name": "simple_interest",
+          "owner": "",
+          "params": [
+            "p",
+            "r",
+            "t"
+          ],
+          "returnType": "f64",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "compound_interest",
+          "owner": "",
+          "params": [
+            "p",
+            "r",
+            "n",
+            "t"
+          ],
+          "returnType": "f64",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "continuous_interest",
+          "owner": "",
+          "params": [
+            "p",
+            "r",
+            "t"
+          ],
+          "returnType": "f64",
+          "exported": true,
+          "lineCount": 3
+        }
+      ],
+      "classes": [
+        {
+          "name": "Tvm",
+          "methods": [],
+          "properties": [
+            "n",
+            "rate",
+            "pv",
+            "pmt",
+            "fv",
+            "ppy",
+            "cpy"
+          ],
+          "exported": true,
+          "lineCount": 20
+        },
+        {
+          "name": "SolveFor",
+          "methods": [],
+          "properties": [
+            "N",
+            "Rate",
+            "Pv",
+            "Pmt",
+            "Fv"
+          ],
+          "exported": true,
+          "lineCount": 13
+        },
+        {
+          "name": "FinanceError",
+          "methods": [
+            "fmt"
+          ],
+          "properties": [
+            "InvalidInput",
+            "NoConvergence"
+          ],
+          "exported": true,
+          "lineCount": 10
+        }
+      ],
+      "imports": [],
+      "exports": [
+        "Tvm",
+        "SolveFor",
+        "FinanceError",
+        "tvm_solve",
+        "simple_interest",
+        "compound_interest",
+        "continuous_interest"
+      ],
+      "totalLines": 587,
       "hasStructuralAnalysis": true
     },
     "oxicalc-app/src/format.rs": {
@@ -616,9 +1121,164 @@
       "totalLines": 169,
       "hasStructuralAnalysis": true
     },
+    "oxicalc-app/src/lists.rs": {
+      "filePath": "oxicalc-app/src/lists.rs",
+      "contentHash": "b7c7f8d34da8fca7ba98234f8b6d3ee452703d7cf82e1d80e2c7856983785240",
+      "functions": [
+        {
+          "name": "new",
+          "owner": "Lists",
+          "params": [],
+          "returnType": "Self",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "get",
+          "owner": "Lists",
+          "params": [
+            "name"
+          ],
+          "returnType": "Option<&[f64]>",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "set",
+          "owner": "Lists",
+          "params": [
+            "name",
+            "values"
+          ],
+          "returnType": "Result<(), ListsError>",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "clear",
+          "owner": "Lists",
+          "params": [
+            "name"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "fmt",
+          "owner": null,
+          "params": [
+            "f"
+          ],
+          "returnType": "std::fmt::Result",
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "canonical_name",
+          "owner": "",
+          "params": [
+            "name"
+          ],
+          "returnType": "Option<&'static str>",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "lists_path",
+          "owner": "",
+          "params": [],
+          "returnType": "Option<PathBuf>",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
+          "name": "load",
+          "owner": "",
+          "params": [
+            "path"
+          ],
+          "returnType": "Result<Lists, ListsError>",
+          "exported": true,
+          "lineCount": 7
+        },
+        {
+          "name": "save",
+          "owner": "",
+          "params": [
+            "lists",
+            "path"
+          ],
+          "returnType": "Result<(), ListsError>",
+          "exported": true,
+          "lineCount": 7
+        }
+      ],
+      "classes": [
+        {
+          "name": "Lists",
+          "methods": [
+            "new",
+            "get",
+            "set",
+            "clear"
+          ],
+          "properties": [],
+          "exported": true,
+          "lineCount": 1
+        },
+        {
+          "name": "ListsError",
+          "methods": [
+            "fmt"
+          ],
+          "properties": [
+            "Io",
+            "Parse",
+            "Ser",
+            "InvalidName"
+          ],
+          "exported": true,
+          "lineCount": 7
+        }
+      ],
+      "imports": [
+        {
+          "source": "std::collections",
+          "specifiers": [
+            "BTreeMap"
+          ]
+        },
+        {
+          "source": "std::path",
+          "specifiers": [
+            "Path",
+            "PathBuf"
+          ]
+        },
+        {
+          "source": "crate",
+          "specifiers": [
+            "config"
+          ]
+        }
+      ],
+      "exports": [
+        "Lists",
+        "new",
+        "get",
+        "set",
+        "clear",
+        "ListsError",
+        "lists_path",
+        "load",
+        "save"
+      ],
+      "totalLines": 286,
+      "hasStructuralAnalysis": true
+    },
     "oxicalc-app/src/main.rs": {
       "filePath": "oxicalc-app/src/main.rs",
-      "contentHash": "09caac1235824b10fbdeefc78ca3e4413251b500eb59f4a26373a1c0255bbddc",
+      "contentHash": "d7fdd006cb1c4b5768dfdc7b61fcaf258ebf4294d579a18a3f95813dbc486a4b",
       "functions": [
         {
           "name": "main",
@@ -626,7 +1286,17 @@
           "params": [],
           "returnType": "Result<(), slint::PlatformError>",
           "exported": false,
-          "lineCount": 353
+          "lineCount": 64
+        },
+        {
+          "name": "wire_callbacks",
+          "owner": "",
+          "params": [
+            "ui",
+            "handles"
+          ],
+          "exported": false,
+          "lineCount": 1352
         },
         {
           "name": "load_variables",
@@ -644,23 +1314,10 @@
           ],
           "returnType": "String",
           "exported": false,
-          "lineCount": 18
+          "lineCount": 20
         },
         {
-          "name": "cycle_two",
-          "owner": "",
-          "params": [
-            "cur",
-            "delta",
-            "first",
-            "second"
-          ],
-          "returnType": "T",
-          "exported": false,
-          "lineCount": 8
-        },
-        {
-          "name": "cycle_three",
+          "name": "cycle_n",
           "owner": "",
           "params": [
             "cur",
@@ -681,7 +1338,7 @@
           ],
           "returnType": "bool",
           "exported": false,
-          "lineCount": 31
+          "lineCount": 34
         },
         {
           "name": "menu_rows",
@@ -692,7 +1349,7 @@
           ],
           "returnType": "Vec<String>",
           "exported": false,
-          "lineCount": 46
+          "lineCount": 48
         },
         {
           "name": "parse_menu_number",
@@ -737,6 +1394,285 @@
           "lineCount": 6
         },
         {
+          "name": "apply_mode_display",
+          "owner": "",
+          "params": [
+            "ui",
+            "cfg"
+          ],
+          "exported": false,
+          "lineCount": 18
+        },
+        {
+          "name": "cycle_index",
+          "owner": "",
+          "params": [
+            "cur",
+            "delta",
+            "len"
+          ],
+          "returnType": "usize",
+          "exported": false,
+          "lineCount": 3
+        },
+        {
+          "name": "load_lists",
+          "owner": "",
+          "params": [],
+          "returnType": "lists::Lists",
+          "exported": false,
+          "lineCount": 12
+        },
+        {
+          "name": "save_lists",
+          "owner": "",
+          "params": [
+            "lists"
+          ],
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "stat_list_rows",
+          "owner": "",
+          "params": [
+            "lists",
+            "cfg"
+          ],
+          "returnType": "Vec<String>",
+          "exported": false,
+          "lineCount": 18
+        },
+        {
+          "name": "parse_list_values",
+          "owner": "",
+          "params": [
+            "buf"
+          ],
+          "returnType": "Result<Vec<f64>, String>",
+          "exported": false,
+          "lineCount": 14
+        },
+        {
+          "name": "parse_stat_param",
+          "owner": "",
+          "params": [
+            "buf"
+          ],
+          "returnType": "Result<String, String>",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "one_var_panel",
+          "owner": "",
+          "params": [
+            "name",
+            "s",
+            "cfg"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 15
+        },
+        {
+          "name": "regression_panel",
+          "owner": "",
+          "params": [
+            "ty",
+            "xs",
+            "ys",
+            "cfg"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 53
+        },
+        {
+          "name": "dist_panel",
+          "owner": "",
+          "params": [
+            "ty",
+            "kind",
+            "params",
+            "cfg"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 34
+        },
+        {
+          "name": "refresh_stat_view",
+          "owner": "",
+          "params": [
+            "ui",
+            "cfg",
+            "lists",
+            "stat"
+          ],
+          "exported": false,
+          "lineCount": 78
+        },
+        {
+          "name": "default",
+          "owner": null,
+          "params": [],
+          "returnType": "Self",
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "parse_tvm_field",
+          "owner": "",
+          "params": [
+            "buf"
+          ],
+          "returnType": "Result<f64, String>",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "parse_interest_param",
+          "owner": "",
+          "params": [
+            "buf",
+            "is_rate"
+          ],
+          "returnType": "Result<String, String>",
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "solve_tvm",
+          "owner": "",
+          "params": [
+            "sheet",
+            "solve_for"
+          ],
+          "returnType": "Result<(finance::Tvm, f64), String>",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "tvm_panel",
+          "owner": "",
+          "params": [
+            "tvm",
+            "target",
+            "result",
+            "cfg"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "interest_panel",
+          "owner": "",
+          "params": [
+            "ty",
+            "params",
+            "cfg"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 32
+        },
+        {
+          "name": "refresh_fin_view",
+          "owner": "",
+          "params": [
+            "ui",
+            "fin"
+          ],
+          "exported": false,
+          "lineCount": 73
+        },
+        {
+          "name": "solver_field_mut",
+          "owner": "",
+          "params": [
+            "s"
+          ],
+          "returnType": "&mut String",
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "solver_field",
+          "owner": "",
+          "params": [
+            "s",
+            "i"
+          ],
+          "returnType": "&str",
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "parse_solver_bounds",
+          "owner": "",
+          "params": [
+            "left",
+            "right"
+          ],
+          "returnType": "Result<(Option<f64>, Option<f64>), String>",
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "solver_panel",
+          "owner": "",
+          "params": [
+            "outcome",
+            "cfg"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "refresh_solver_view",
+          "owner": "",
+          "params": [
+            "ui",
+            "s"
+          ],
+          "exported": false,
+          "lineCount": 28
+        },
+        {
+          "name": "parse_poly_coeffs",
+          "owner": "",
+          "params": [
+            "buf"
+          ],
+          "returnType": "Result<Vec<f64>, String>",
+          "exported": false,
+          "lineCount": 11
+        },
+        {
+          "name": "poly_panel",
+          "owner": "",
+          "params": [
+            "out",
+            "cfg"
+          ],
+          "returnType": "String",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "refresh_poly_view",
+          "owner": "",
+          "params": [
+            "ui",
+            "s"
+          ],
+          "exported": false,
+          "lineCount": 22
+        },
+        {
           "name": "load_config",
           "owner": "",
           "params": [],
@@ -747,6 +1683,24 @@
       ],
       "classes": [
         {
+          "name": "UiHandles",
+          "methods": [],
+          "properties": [
+            "cfg",
+            "variables",
+            "history",
+            "last_value",
+            "menu",
+            "lists",
+            "stat",
+            "fin",
+            "solver",
+            "poly"
+          ],
+          "exported": false,
+          "lineCount": 12
+        },
+        {
           "name": "MenuState",
           "methods": [],
           "properties": [
@@ -756,11 +1710,710 @@
           ],
           "exported": false,
           "lineCount": 8
+        },
+        {
+          "name": "StatState",
+          "methods": [],
+          "properties": [
+            "current",
+            "overlay",
+            "error"
+          ],
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "StatOverlay",
+          "methods": [],
+          "properties": [
+            "ListEditor",
+            "Reg",
+            "Dist"
+          ],
+          "exported": false,
+          "lineCount": 22
+        },
+        {
+          "name": "RegStage",
+          "methods": [],
+          "properties": [
+            "Type",
+            "X",
+            "Y"
+          ],
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "FinanceState",
+          "methods": [],
+          "properties": [
+            "tvm",
+            "overlay",
+            "error"
+          ],
+          "exported": false,
+          "lineCount": 10
+        },
+        {
+          "name": "TvmSheet",
+          "methods": [
+            "default"
+          ],
+          "properties": [
+            "fields",
+            "fresh"
+          ],
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "FinanceOverlay",
+          "methods": [],
+          "properties": [
+            "Tvm",
+            "Interest"
+          ],
+          "exported": false,
+          "lineCount": 17
+        },
+        {
+          "name": "SolverState",
+          "methods": [],
+          "properties": [
+            "open",
+            "equation",
+            "guess",
+            "left",
+            "right",
+            "selected",
+            "result",
+            "error"
+          ],
+          "exported": false,
+          "lineCount": 23
+        },
+        {
+          "name": "PolyState",
+          "methods": [],
+          "properties": [
+            "open",
+            "coeffs",
+            "result",
+            "error"
+          ],
+          "exported": false,
+          "lineCount": 14
         }
       ],
       "imports": [],
       "exports": [],
-      "totalLines": 693,
+      "totalLines": 2733,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/poly.rs": {
+      "filePath": "oxicalc-app/src/poly.rs",
+      "contentHash": "b37ac90511cf6eec4f0c0ad0d37ef565dd167c34fe62bdc201f71394546a5bf2",
+      "functions": [
+        {
+          "name": "poly_real_roots",
+          "owner": "",
+          "params": [
+            "coeffs"
+          ],
+          "returnType": "PolyRoots",
+          "exported": true,
+          "lineCount": 105
+        },
+        {
+          "name": "horner",
+          "owner": "",
+          "params": [
+            "coeffs",
+            "x"
+          ],
+          "returnType": "f64",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "bisect",
+          "owner": "",
+          "params": [
+            "f",
+            "lo",
+            "hi"
+          ],
+          "returnType": "Option<f64>",
+          "exported": false,
+          "lineCount": 20
+        },
+        {
+          "name": "dedup",
+          "owner": "",
+          "params": [
+            "roots"
+          ],
+          "returnType": "Vec<f64>",
+          "exported": false,
+          "lineCount": 10
+        }
+      ],
+      "classes": [
+        {
+          "name": "PolyRoots",
+          "methods": [],
+          "properties": [
+            "roots",
+            "inconclusive"
+          ],
+          "exported": true,
+          "lineCount": 9
+        }
+      ],
+      "imports": [],
+      "exports": [
+        "PolyRoots",
+        "poly_real_roots"
+      ],
+      "totalLines": 287,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/regression.rs": {
+      "filePath": "oxicalc-app/src/regression.rs",
+      "contentHash": "f7ffc0b58edc0c85bcb73da772b19a1a1ae598272bf080868ea0b6c54502c223",
+      "functions": [
+        {
+          "name": "fmt",
+          "owner": null,
+          "params": [
+            "f"
+          ],
+          "returnType": "std::fmt::Result",
+          "exported": false,
+          "lineCount": 7
+        },
+        {
+          "name": "check_inputs",
+          "owner": "",
+          "params": [
+            "xs",
+            "ys",
+            "min_points"
+          ],
+          "returnType": "Result<(), RegError>",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "count_distinct",
+          "owner": "",
+          "params": [
+            "xs"
+          ],
+          "returnType": "usize",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "linfit",
+          "owner": "",
+          "params": [
+            "xs",
+            "ys"
+          ],
+          "returnType": "Result<(f64, f64, f64, f64), RegError>",
+          "exported": false,
+          "lineCount": 27
+        },
+        {
+          "name": "linreg",
+          "owner": "",
+          "params": [
+            "xs",
+            "ys"
+          ],
+          "returnType": "Result<LinReg, RegError>",
+          "exported": true,
+          "lineCount": 5
+        },
+        {
+          "name": "quadreg",
+          "owner": "",
+          "params": [
+            "xs",
+            "ys"
+          ],
+          "returnType": "Result<QuadReg, RegError>",
+          "exported": true,
+          "lineCount": 49
+        },
+        {
+          "name": "solve3",
+          "owner": "",
+          "params": [
+            "m",
+            "rhs"
+          ],
+          "returnType": "Option<[f64; 3]>",
+          "exported": false,
+          "lineCount": 37
+        },
+        {
+          "name": "expreg",
+          "owner": "",
+          "params": [
+            "xs",
+            "ys"
+          ],
+          "returnType": "Result<ExpReg, RegError>",
+          "exported": true,
+          "lineCount": 21
+        },
+        {
+          "name": "logreg",
+          "owner": "",
+          "params": [
+            "xs",
+            "ys"
+          ],
+          "returnType": "Result<LnReg, RegError>",
+          "exported": true,
+          "lineCount": 21
+        }
+      ],
+      "classes": [
+        {
+          "name": "LinReg",
+          "methods": [],
+          "properties": [
+            "a",
+            "b",
+            "r",
+            "r2"
+          ],
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "QuadReg",
+          "methods": [],
+          "properties": [
+            "a",
+            "b",
+            "c",
+            "r2"
+          ],
+          "exported": true,
+          "lineCount": 12
+        },
+        {
+          "name": "ExpReg",
+          "methods": [],
+          "properties": [
+            "a",
+            "b",
+            "r",
+            "r2"
+          ],
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "LnReg",
+          "methods": [],
+          "properties": [
+            "a",
+            "b",
+            "r",
+            "r2"
+          ],
+          "exported": true,
+          "lineCount": 10
+        },
+        {
+          "name": "RegError",
+          "methods": [
+            "fmt"
+          ],
+          "properties": [
+            "LengthMismatch",
+            "TooFewPoints",
+            "Degenerate"
+          ],
+          "exported": true,
+          "lineCount": 15
+        }
+      ],
+      "imports": [],
+      "exports": [
+        "LinReg",
+        "QuadReg",
+        "ExpReg",
+        "LnReg",
+        "RegError",
+        "linreg",
+        "quadreg",
+        "expreg",
+        "logreg"
+      ],
+      "totalLines": 608,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/solver.rs": {
+      "filePath": "oxicalc-app/src/solver.rs",
+      "contentHash": "89c1d7e2dcc772840212a0eb09fa74c31fa333f3420faf26ac4343aa2dd6d603",
+      "functions": [
+        {
+          "name": "fmt",
+          "owner": null,
+          "params": [
+            "f"
+          ],
+          "returnType": "std::fmt::Result",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "solve",
+          "owner": "",
+          "params": [
+            "f",
+            "guess",
+            "left",
+            "right"
+          ],
+          "returnType": "Result<SolveOutcome, SolveError>",
+          "exported": true,
+          "lineCount": 114
+        },
+        {
+          "name": "root_within_bounds",
+          "owner": "",
+          "params": [
+            "root",
+            "left",
+            "right"
+          ],
+          "returnType": "bool",
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "numerical_derivative",
+          "owner": "",
+          "params": [
+            "f",
+            "x"
+          ],
+          "returnType": "Option<f64>",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "propose_step",
+          "owner": "",
+          "params": [
+            "f",
+            "x",
+            "fx",
+            "bracket",
+            "prev"
+          ],
+          "returnType": "Option<f64>",
+          "exported": false,
+          "lineCount": 32
+        },
+        {
+          "name": "solve_equation",
+          "owner": "",
+          "params": [
+            "input",
+            "limits",
+            "angle",
+            "guess",
+            "left",
+            "right"
+          ],
+          "returnType": "Result<SolveOutcome, SolveError>",
+          "exported": true,
+          "lineCount": 19
+        },
+        {
+          "name": "parse_equation",
+          "owner": "",
+          "params": [
+            "input",
+            "limits"
+          ],
+          "returnType": "Result<Expr, SolveError>",
+          "exported": false,
+          "lineCount": 13
+        },
+        {
+          "name": "check_single_variable",
+          "owner": "",
+          "params": [
+            "expr"
+          ],
+          "returnType": "Result<(), SolveError>",
+          "exported": false,
+          "lineCount": 16
+        }
+      ],
+      "classes": [
+        {
+          "name": "SolveOutcome",
+          "methods": [],
+          "properties": [
+            "root",
+            "iterations"
+          ],
+          "exported": true,
+          "lineCount": 8
+        },
+        {
+          "name": "SolveError",
+          "methods": [
+            "fmt"
+          ],
+          "properties": [
+            "NoConvergence",
+            "Parse"
+          ],
+          "exported": true,
+          "lineCount": 13
+        }
+      ],
+      "imports": [
+        {
+          "source": "oxicalc_core",
+          "specifiers": [
+            "AngleUnit",
+            "BinOp",
+            "CalcError",
+            "Expr",
+            "FloatDomain",
+            "Limits",
+            "eval_with_angle",
+            "parse_with_limits"
+          ]
+        }
+      ],
+      "exports": [
+        "SolveOutcome",
+        "SolveError",
+        "solve",
+        "solve_equation"
+      ],
+      "totalLines": 640,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/stats.rs": {
+      "filePath": "oxicalc-app/src/stats.rs",
+      "contentHash": "15e816598b08235cbd1a5856372a56d55d5eb11e11f695ef5e472b254bf8e986",
+      "functions": [
+        {
+          "name": "fmt",
+          "owner": null,
+          "params": [
+            "f"
+          ],
+          "returnType": "std::fmt::Result",
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "one_var_stats",
+          "owner": "",
+          "params": [
+            "data"
+          ],
+          "returnType": "Result<OneVarStats, StatsError>",
+          "exported": true,
+          "lineCount": 42
+        }
+      ],
+      "classes": [
+        {
+          "name": "OneVarStats",
+          "methods": [],
+          "properties": [
+            "n",
+            "sum",
+            "sum_sq",
+            "mean",
+            "median",
+            "sx",
+            "sigma_x",
+            "min",
+            "max"
+          ],
+          "exported": true,
+          "lineCount": 23
+        },
+        {
+          "name": "StatsError",
+          "methods": [
+            "fmt"
+          ],
+          "properties": [
+            "Empty"
+          ],
+          "exported": true,
+          "lineCount": 6
+        }
+      ],
+      "imports": [],
+      "exports": [
+        "OneVarStats",
+        "StatsError",
+        "one_var_stats"
+      ],
+      "totalLines": 202,
+      "hasStructuralAnalysis": true
+    },
+    "oxicalc-app/src/ui_tests.rs": {
+      "filePath": "oxicalc-app/src/ui_tests.rs",
+      "contentHash": "493fc8c1b6f82d40d5fb242368457a60f1db1d2e733cd262d3d35072a1f3fad9",
+      "functions": [
+        {
+          "name": "init_testing_platform",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 11
+        },
+        {
+          "name": "non_finite_results_never_commit_to_ans",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 68
+        },
+        {
+          "name": "redirect_config_home",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 5
+        },
+        {
+          "name": "stat_mode_cycle_shows_stat_display_and_1var_result",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 52
+        },
+        {
+          "name": "apply_mode_display_sets_exactly_one_mode_flag",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 56
+        },
+        {
+          "name": "list_editor_edits_commits_and_rejects_bad_values",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 68
+        },
+        {
+          "name": "dist_flow_computes_normal_cdf_and_validates_params",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 65
+        },
+        {
+          "name": "finance_mode_cycle_solves_tvm_and_shows_panel",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 92
+        },
+        {
+          "name": "interest_tools_label_interest_vs_accumulated",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 72
+        },
+        {
+          "name": "finance_errors_stay_inline_and_readable",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 97
+        },
+        {
+          "name": "solver_opens_types_iterates_and_shows_root",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 59
+        },
+        {
+          "name": "solver_nonconvergence_stays_inline_with_input_preserved",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 54
+        },
+        {
+          "name": "solver_bad_guess_is_rejected_before_the_solve",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 60
+        },
+        {
+          "name": "solver_cancel_closes_and_leaves_state_clean",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 57
+        },
+        {
+          "name": "poly_opens_types_computes_and_shows_roots",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 55
+        },
+        {
+          "name": "poly_repeated_root_shows_approximate_note",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 42
+        },
+        {
+          "name": "poly_bad_input_is_inline_and_keeps_input_preserved",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 64
+        }
+      ],
+      "classes": [],
+      "imports": [
+        {
+          "source": "",
+          "specifiers": [
+            "*"
+          ]
+        },
+        {
+          "source": "slint::Model as _",
+          "specifiers": [
+            "slint::Model as _"
+          ]
+        }
+      ],
+      "exports": [],
+      "totalLines": 1098,
       "hasStructuralAnalysis": true
     },
     "oxicalc-app/src/variables.rs": {
@@ -910,12 +2563,12 @@
     },
     "oxicalc-app/ui/app.slint": {
       "filePath": "oxicalc-app/ui/app.slint",
-      "contentHash": "4f8394dd3b4de31a02e6da2a470e34729f667a0b97a8e21ef9764216966d1779",
+      "contentHash": "487abe15a471c8b754a220cfbd76ff1b6e40ab0277ff5e446fb9da7c6a9b2498",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 364,
+      "totalLines": 952,
       "hasStructuralAnalysis": false
     },
     "oxicalc-core/Cargo.toml": {
@@ -930,7 +2583,7 @@
     },
     "oxicalc-core/src/domain.rs": {
       "filePath": "oxicalc-core/src/domain.rs",
-      "contentHash": "060eae6c60cb16cd782257dce302889410e1cdb171364e1486f8c37d598227e7",
+      "contentHash": "7fc73129914c27a3b7b59e70158125dbf9504f8db43fc2cd0d553204f48f27ec",
       "functions": [
         {
           "name": "nonneg_int",
@@ -1235,7 +2888,7 @@
           ],
           "returnType": "Option<f64>",
           "exported": false,
-          "lineCount": 21
+          "lineCount": 28
         },
         {
           "name": "nthroot",
@@ -1343,7 +2996,7 @@
         "Domain",
         "FloatDomain"
       ],
-      "totalLines": 501,
+      "totalLines": 523,
       "hasStructuralAnalysis": true
     },
     "oxicalc-core/src/error.rs": {
@@ -1640,7 +3293,7 @@
     },
     "oxicalc-core/src/parser.rs": {
       "filePath": "oxicalc-core/src/parser.rs",
-      "contentHash": "e7cf88298a90c43ec161f3b8c7ffd2fc4de2f6d9bdf1885fb3b17cfae76392cb",
+      "contentHash": "c93a989899efed94e3dbab7ea90c9b57a7e761cf5d3b692e74e59eb7ca501738",
       "functions": [
         {
           "name": "infix",
@@ -1696,7 +3349,7 @@
           ],
           "returnType": "Result<Expr, CalcError>",
           "exported": false,
-          "lineCount": 41
+          "lineCount": 46
         },
         {
           "name": "parse_prefix",
@@ -1834,7 +3487,7 @@
         "parse",
         "parse_with_limits"
       ],
-      "totalLines": 822,
+      "totalLines": 827,
       "hasStructuralAnalysis": true
     },
     "oxicalc-core/src/tokenizer.rs": {
@@ -1924,7 +3577,7 @@
     },
     "oxicalc-core/tests/golden.rs": {
       "filePath": "oxicalc-core/tests/golden.rs",
-      "contentHash": "0152a324afaae904658ac4f10d04eb8ed9f0620dd9d0da041cbb09f7546568f3",
+      "contentHash": "fee34b84d51598cc576e21efc123e1222b82c4ce057d58ff418f7b0b2638d87a",
       "functions": [
         {
           "name": "golden_table",
@@ -1940,7 +3593,7 @@
           "params": [],
           "returnType": "Vec<(&'static str, AngleUnit, Golden, &'static str)>",
           "exported": false,
-          "lineCount": 247
+          "lineCount": 253
         },
         {
           "name": "golden_values",
@@ -1992,7 +3645,7 @@
         }
       ],
       "exports": [],
-      "totalLines": 496,
+      "totalLines": 502,
       "hasStructuralAnalysis": true
     }
   }
