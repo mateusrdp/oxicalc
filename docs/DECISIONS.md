@@ -17,6 +17,10 @@ which is compatible either way.
 Native cross-platform desktop app with a keyboard-driven UI. Slint 1.19
 chosen for the declarative UI; Rust for the engine.
 
+Amended by D-036 (2026-12-21): the UI is no longer keyboard-driven —
+keyboard and mouse/touch in parallel, with an on-screen GUI input layer.
+The Rust + Slint stack itself is unchanged.
+
 ## D-003 — Slint license: royalty-free option (accepted, 2026-12-18)
 
 Slint is dual-licensed (GPL-3.0-only or royalty-free commercial terms).
@@ -177,8 +181,9 @@ stays decimal. Simple rationals (1/3, 3/10, 22/7) convert as before.
 This **deviates** from the TI-84's digit caps (≤ 6 numerator digits,
 denominator ≤ 9999): the denominator cap is 10⁶ and the round-trip test does
 the filtering. The approximate-at-display approach itself was
-user-approved at design time. No core changes — v0.8 replaces
-approximation with exact rational arithmetic (D-008).
+user-approved at design time. No core changes — v0.9 replaces
+approximation with exact rational arithmetic (D-008; renumbered from
+v0.8 by D-036).
 
 Note: the research doc §8 cites this approach as "D-015"; that label was a
 misprint (registry D-015 is the variables `dead_code` allowance). This entry
@@ -553,3 +558,35 @@ bisection-approximated roots): `[1,0,−4]`→`[−2, 2]`; `[1,0,−1,0]`→
 `[−1, 0, 1]`; `[1,0,−7,6]`→`[−3, 1, 2]`; `[1,0,1]`→`[]` (discriminant
 −4, not an error); `[1,−2,1]`→`[1]` + inconclusive (double root, no
 sign change).
+
+## D-036 — Interaction model: keyboard + mouse/touch in parallel; GUI input layer becomes v0.4 (accepted, 2026-12-21)
+
+User direction (session 05): OxiCalc is **not** a keyboard-driven
+calculator. It must support both keyboard and mouse/touch. The TI-84 is
+inspiration and reference for the **feature set** only — not the
+interaction model. The app needs an on-screen GUI with numbers and
+operations; this is critical for the mobile milestone and expected on
+desktop as well.
+
+Consequences:
+
+- **Roadmap reordering (user decision):** the on-screen GUI input layer +
+  mouse support becomes **v0.4**; matrix mode moves to **v0.5**;
+  graphing, packaging, mobile and exact arithmetic shift to v0.6–v0.9.
+  The polish carry-overs approved for the matrix milestone move with it.
+- Every new UI surface ships dual-input from day one: keyboard shortcut
+  **and** mouse/touch-operable on-screen control.
+- Keyboard shortcuts remain the fast path; existing keyboard-only paths
+  must not regress.
+- Amends the "keyboard-first" principle in `AGENTS.md` (UI design
+  principles), the v0.1-era "keyboard-driven UI" framing (D-002), and the
+  ROADMAP's "lean into the keyboard" intro.
+
+## D-037 — Matrix arithmetic via `nalgebra`, app-level (accepted, 2026-12-20; implementation in v0.5)
+
+For matrix mode (v0.5 after the D-036 reordering), the user chose
+**nalgebra** over a hand-rolled in-core matrix module. It will be an
+**app-level** dependency (`oxicalc-app`, following the `statrs`
+precedent, D-025) so `oxicalc-core` stays dependency-free (D-007/D-008).
+The `docs/DEPENDENCIES.md` inventory entry and version pin are recorded
+when the manifest changes in v0.5.

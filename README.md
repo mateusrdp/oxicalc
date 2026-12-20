@@ -1,10 +1,12 @@
 # OxiCalc
 
-A native, keyboard-driven calculator app for the desktop, inspired by the
-TI-84 series, written in Rust with [Slint](https://slint.rs).
+A native calculator app driven by keyboard and mouse/touch alike, with
+the TI-84 series as feature inspiration, written in Rust with
+[Slint](https://slint.rs).
 
-**Status:** pre-alpha — repository scaffold in place; v0.1 (core engine +
-Basic mode) is the current milestone. See [ROADMAP.md](ROADMAP.md).
+**Status:** pre-alpha — v0.1–v0.3 are done (basic, scientific, stat and
+finance modes); v0.4 (on-screen GUI input layer + mouse support) is the
+current milestone. See [ROADMAP.md](ROADMAP.md).
 
 ## Building
 
