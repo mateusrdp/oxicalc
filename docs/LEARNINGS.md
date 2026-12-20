@@ -128,3 +128,50 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   - Sources to DROP when unverifiable (and say so in the doc): image-only
     PDFs (tables not re-extractable), dead links, extractions whose columns
     can't be trusted. An unverifiable citation is worse than none.
+
+## 2026-12-20 — Xvfb keyboard injection: the keycode gotcha (supersedes the "environmentally broken" session diagnosis)
+
+- Keyboard injection under Xvfb **works** — the earlier in-session diagnosis
+  "environmentally broken" was wrong. Real bug: XTEST `fake_input`'s `detail`
+  field for key events takes a keyboard **keycode** (a byte), not a keysym.
+  Passing a keysym (e.g. `0xFFE3` for Escape) fails with `struct.error: 'B'
+  format requires 0 <= number <= 255`. Convert with
+  `display.keysym_to_keycode(sym)` — note this python-xlib returns a **plain
+  int**, not a list (unpacking `[code]` fails).
+- Modifiers: send `Ctrl`/`Shift` as held keysyms (press keycode before the
+  target key, release after); XTEST applies no modifiers of its own.
+- Proven live end-to-end (Task 10 solver flow): Ctrl+E (modifier+letter),
+  `^` via Shift+6, Up/Down arrows, Return, Escape — full overlay open/type/
+  iterate/close cycle on the real app window.
+- Config seeding for mode-specific captures: temp `XDG_CONFIG_HOME` with
+  `oxicalc/config.toml` containing e.g. `mode = "stat"` — the app reads it
+  at startup; oxicalc window is 420x620.
+- Working driver kept at `/tmp/opencode/solver-verify-driver.py` (recreate
+  from this entry if /tmp is wiped): XTEST with keycode translation,
+  modifier holding, per-stage window captures.
+
+## 2026-12-20 — subagent dispatch: bound the exploration or they die at the design boundary
+
+- Two Task-10 implementer dispatches died silently (475K/784K input tokens,
+  85–148 messages, zero code): unbounded "read everything and design it"
+  prompts blow the local-35B context on exploration, and a subagent that
+  completes WITHOUT a text response has done zero work.
+- The working pattern (Task 10 attempt 3, Task 11): numbered pipeline;
+  bounded read list with exact line ranges; pre-approved design (all open
+  decisions pinned as carries/rulings before dispatch); anti-loop brake
+  (">5 tool calls on a design decision → pick simplest, move on");
+  controller keeps Xvfb verification + docs commits; subagent job =
+  tests + impl + gates + feat commit only, report to a file, ≤15-line
+  status back. Successful sessions: 23–52K input tokens.
+- Always verify tree/gates directly around dispatches — never trust a
+  silent completion. `~/.local/share/opencode/opencode.db` (`session_v2`/
+  `session_part` tables) is the forensic source for dead sessions.
+- Review dispatches are a different, healthy seat: full-diff review prompts
+  have never died (Task 9 review 55K, Task 10 review similar).
+
+## 2026-12-20 — `pkill -f` self-match hazard
+
+- `pkill -f <pattern>` matches the pkill command line itself when the
+  pattern appears in it (or in the wrapping shell) — it can kill its own
+  shell. Kill by explicit PID, or `pkill -x <exact-process-name>` /
+  `pgrep -x` first. Bit me killing the Xvfb driver's parent shell.
