@@ -243,6 +243,20 @@ mod tests {
     fn no_real_roots() {
         let out = poly_real_roots(&[1.0, 0.0, 1.0]);
         assert!(out.roots.is_empty(), "roots: {:?}", out.roots);
+        // Pin the flag's signal value: a definitive "no roots in range"
+        // result must NOT be inconclusive (review minor 1).
+        assert!(!out.inconclusive);
+    }
+
+    /// Carry C.1: a Cauchy bound beyond the scan cap means roots may lie
+    /// outside [-1e4, 1e4] — the scan is capped and the result flagged
+    /// inconclusive rather than silently wrong (review minor 2). x − 1e5
+    /// has its only root at 1e5, beyond the cap.
+    #[test]
+    fn scan_cap_beyond_bound_is_inconclusive() {
+        let out = poly_real_roots(&[1.0, -1e5]);
+        assert!(out.roots.is_empty(), "roots: {:?}", out.roots);
+        assert!(out.inconclusive);
     }
 
     /// Row 5 (carry E; Review Focus #5): `(x−1)²` → `[1]`, ONE root, not
