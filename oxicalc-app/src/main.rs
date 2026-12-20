@@ -9,6 +9,7 @@ mod format;
 mod history;
 mod lists;
 mod regression;
+mod solver;
 mod stats;
 mod variables;
 
