@@ -432,3 +432,11 @@ D-026/D-027/D-028/D-029's allowance clauses for
 `finance.rs`) until task 10 wires the Solver-mode UI onto `solve_equation`
 and removes it, at which point this entry gains a resolution status
 clause.
+
+Status (Task 10, 2026-12-20): resolved — the module-level allowance is
+removed (clippy `-D warnings` stays clean without it); the Solver panel UI
+(`main.rs`, Ctrl+E overlay reachable from any mode per DC-1) consumes
+`solve_equation` through the equation/guess/bounds flow, with UI-side
+pre-validation (guess outside both bounds → inline "ERR: BAD GUESS" before
+the math call, per Task 9's bounds hard-constraint ruling) and `SolveOutcome`
+root + iteration count rendered on the result card.
