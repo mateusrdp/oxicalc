@@ -373,8 +373,8 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                 let mut c = cfg.borrow_mut();
                 menu_cycle(&mut c, row, delta)
             };
-            // Enum rows keep the menu open (design call 10: cycling is
-            // a fluid activity); every change persists immediately.
+            // Enum rows keep the menu open (unchanged from keyboard
+            // cycling, spec D-c); every change persists immediately.
             if changed {
                 apply_menu_change(&ui, &cfg, &menu, &stat, &fin);
             }
@@ -429,7 +429,7 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                 // Enum row: confirm cycles the value forward (+1) — the
                 // Enter action per design D-c. Task 6 routes "click the
                 // selected row again" here, so confirm and Left must agree;
-                // the menu stays open (design call 10).
+                // the menu stays open (unchanged from keyboard cycling).
                 let row = m.selected;
                 drop(m);
                 let changed = {
