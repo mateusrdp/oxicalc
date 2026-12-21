@@ -2284,3 +2284,108 @@ fn charpad_fires_char_callback() {
     );
     ui.invoke_fin_cancel();
 }
+
+/// Task 9 (STO letter picker, D-036): while `stopping`, the keypad area is
+/// replaced by the a–z picker + CANCEL — the mouse path for STO→. Real
+/// mock-clicks pin the actual wiring: the Basic Row M `STO` key opens the
+/// prompt (the `stovar` action, same as Ctrl+S), a picker letter click fires
+/// `store-to-variable` and closes the prompt, CANCEL only closes.
+///
+/// `stopping` is a view-owned private property (bare `property` → private
+/// accessors), so the prompt is opened through the real action path and
+/// closure is asserted through the picker's destruction (`StoKey::ta`
+/// count 0 ⟺ `stopping == false`; the keypad's `Key::ta` count coming back
+/// pins the restore). Picker handles come back in source order: rows of
+/// 9+9+8 letters, then CANCEL last (index-ordered like the CharPad test).
+#[test]
+fn stopping_picker_stores_letter() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables: variables.clone(),
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // The Basic Compact Row M models (`refresh_keypad`): `ans` + `STO`.
+    let labels: Vec<slint::SharedString> = vec!["ans".into(), "STO".into()];
+    let actions: Vec<slint::SharedString> = vec!["ans".into(), "stovar".into()];
+    ui.set_keypad_func_labels(slint::ModelRc::new(slint::VecModel::from(labels)));
+    ui.set_keypad_func_actions(slint::ModelRc::new(slint::VecModel::from(actions)));
+
+    // A last value to store: submit `5` through the real handler.
+    ui.set_input_text("5".into());
+    ui.invoke_submit();
+    // Lay out at the real window size so the click hit-testing lands.
+    ui.show().ok();
+
+    let button = slint::platform::PointerEventButton::Left;
+
+    // Open the prompt: Row M's `STO` key. With the models above the keypad
+    // tree is Row U (5 keys) + Row M (2) + the core grid (22: four rows of
+    // five plus AC/ENTER) — index 6 is `STO`, whose `stovar` action opens
+    // the picker.
+    let keys: Vec<_> =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "Key::ta").collect();
+    assert_eq!(keys.len(), 29, "Compact Basic keypad key count");
+    keys[6].mock_single_click(button); // `STO` → `stovar`
+    assert_eq!(
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "StoKey::ta").count(),
+        27,
+        "STO key opens the picker (26 letters + CANCEL)"
+    );
+
+    // A letter click stores the last value and closes the prompt.
+    let keys: Vec<_> =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "StoKey::ta").collect();
+    keys[0].mock_single_click(button); // `a`
+    assert_eq!(
+        variables.borrow().get('a'),
+        Some(5.0),
+        "letter click stores"
+    );
+    assert_eq!(
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "StoKey::ta").count(),
+        0,
+        "a letter click closes the prompt"
+    );
+
+    // Reopen (the picker was destroyed with the closed prompt, so the old
+    // handles are stale): CANCEL — the last handle — closes without storing,
+    // and the keypad comes back.
+    let keys: Vec<_> =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "Key::ta").collect();
+    assert_eq!(keys.len(), 29, "keypad restored after the picker closed");
+    keys[6].mock_single_click(button); // `STO` again
+    let keys: Vec<_> =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "StoKey::ta").collect();
+    assert_eq!(keys.len(), 27, "STO picker re-instantiated after reopen");
+    keys[26].mock_single_click(button); // CANCEL
+    assert_eq!(
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "StoKey::ta").count(),
+        0,
+        "CANCEL closes the prompt"
+    );
+    assert_eq!(variables.borrow().get('b'), None, "CANCEL stores nothing");
+}

@@ -55,6 +55,45 @@ component Key inherits Rectangle {
     }
 }
 
+// One STO picker key (v0.4 Task 9, D-036): the a–z letters and CANCEL that
+// replace the keypad area while `stopping` — the mouse path for STO→. Same
+// shape and styling as `Key` (Rectangle + TouchArea, deliberately no
+// `Button` — focus-steal ruling); the dedicated component exists so the ui
+// tests can address the picker's touch targets with the component-qualified
+// id `StoKey::ta` (`find_by_element_id`, the Task 8 pattern) without
+// colliding with the keypad's `Key::ta`.
+component StoKey inherits Rectangle {
+    in property <string> label;
+    in property <color> label-color: #cdd6f4;
+    callback activated;
+
+    // Same sizing as `Key`: the picker takes over the keypad's area, so the
+    // keys should look like the keys they replace.
+    height: 42px;
+    preferred-height: 42px;
+    border-radius: 6px;
+    background: ta.pressed ? #585b70 : (ta.has-hover ? #45475a : #313244);
+
+    Text {
+        text: root.label;
+        color: root.label-color;
+        font-family: "monospace";
+        font-size: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            root.activated();
+        }
+    }
+}
+
 // One shared overlay character pad (v0.4 Task 8, D-036): the mouse path for
 // the solver/poly/stat/finance overlays' keyboard vocabularies. `chars` and
 // `labels` are parallel models — labels are the displayed glyphs (`×`, `−`,
@@ -755,10 +794,11 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // STO inline prompt (Task 11): shown while `stopping`. Type one
-            // letter (a–Z) to store the last result under it; Esc cancels.
+            // STO inline prompt (Task 11; letter picker Task 9): shown while
+            // `stopping`. Click a letter on the picker below — or type one
+            // (a–Z) — to store the last result under it; Esc cancels.
             if root.stopping: Text {
-                text: "STO→  type a letter (Esc cancels)";
+                text: "STO→  click or type a letter (Esc cancels)";
                 color: #f9e2af;
                 font-family: "monospace";
                 font-size: 14px;
@@ -787,9 +827,9 @@ export component AppWindow inherits Window {
             // the model-driven function row — Row M in Compact, F4 in Full
             // (Rust fills the label/action models per mode+layout,
             // `refresh_keypad`) — and the core grid Rows 1–5 (all modes).
-            // While `stopping` the keypad hides and the STO prompt above is
-            // the only affordance; the placeholder branch is where Task 9
-            // renders the letter picker.
+            // While `stopping` the keypad hides and the STO letter picker
+            // (the second `if root.stopping` branch below, Task 9) takes its
+            // place.
             if !root.stopping: VerticalLayout {
                 spacing: 6px;
 
@@ -1014,10 +1054,67 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            // STO picker placeholder — Task 9 renders the a–z letter grid
-            // here while `stopping` (Slint conditional elements have no
-            // `else`, so the hidden branch is a second `if`).
-            if root.stopping: Rectangle {
+            // STO letter picker (v0.4 Task 9, D-036; spec D-e): replaces the
+            // keypad area while `stopping` — the mouse path for STO→, and the
+            // only place a–z appear on screen. Rows of 9+9+8 letters plus
+            // CANCEL. A letter click mirrors the keyboard letter path in
+            // `capture-key-pressed`: store the last result under the letter,
+            // then close the prompt; CANCEL only closes. The lowercase labels
+            // are correct as-is: `parse_store_key` normalizes case at store
+            // time. (Slint conditional elements have no `else`, so the hidden
+            // keypad branch above is a second `if`.)
+            if root.stopping: VerticalLayout {
+                spacing: 6px;
+
+                // Row 1: a–i
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    StoKey { label: "a"; activated => { root.store-to-variable("a"); root.stopping = false; } }
+                    StoKey { label: "b"; activated => { root.store-to-variable("b"); root.stopping = false; } }
+                    StoKey { label: "c"; activated => { root.store-to-variable("c"); root.stopping = false; } }
+                    StoKey { label: "d"; activated => { root.store-to-variable("d"); root.stopping = false; } }
+                    StoKey { label: "e"; activated => { root.store-to-variable("e"); root.stopping = false; } }
+                    StoKey { label: "f"; activated => { root.store-to-variable("f"); root.stopping = false; } }
+                    StoKey { label: "g"; activated => { root.store-to-variable("g"); root.stopping = false; } }
+                    StoKey { label: "h"; activated => { root.store-to-variable("h"); root.stopping = false; } }
+                    StoKey { label: "i"; activated => { root.store-to-variable("i"); root.stopping = false; } }
+                }
+
+                // Row 2: j–r
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    StoKey { label: "j"; activated => { root.store-to-variable("j"); root.stopping = false; } }
+                    StoKey { label: "k"; activated => { root.store-to-variable("k"); root.stopping = false; } }
+                    StoKey { label: "l"; activated => { root.store-to-variable("l"); root.stopping = false; } }
+                    StoKey { label: "m"; activated => { root.store-to-variable("m"); root.stopping = false; } }
+                    StoKey { label: "n"; activated => { root.store-to-variable("n"); root.stopping = false; } }
+                    StoKey { label: "o"; activated => { root.store-to-variable("o"); root.stopping = false; } }
+                    StoKey { label: "p"; activated => { root.store-to-variable("p"); root.stopping = false; } }
+                    StoKey { label: "q"; activated => { root.store-to-variable("q"); root.stopping = false; } }
+                    StoKey { label: "r"; activated => { root.store-to-variable("r"); root.stopping = false; } }
+                }
+
+                // Row 3: s–z
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    StoKey { label: "s"; activated => { root.store-to-variable("s"); root.stopping = false; } }
+                    StoKey { label: "t"; activated => { root.store-to-variable("t"); root.stopping = false; } }
+                    StoKey { label: "u"; activated => { root.store-to-variable("u"); root.stopping = false; } }
+                    StoKey { label: "v"; activated => { root.store-to-variable("v"); root.stopping = false; } }
+                    StoKey { label: "w"; activated => { root.store-to-variable("w"); root.stopping = false; } }
+                    StoKey { label: "x"; activated => { root.store-to-variable("x"); root.stopping = false; } }
+                    StoKey { label: "y"; activated => { root.store-to-variable("y"); root.stopping = false; } }
+                    StoKey { label: "z"; activated => { root.store-to-variable("z"); root.stopping = false; } }
+                }
+
+                // CANCEL: closes the prompt without storing.
+                StoKey {
+                    label: "CANCEL";
+                    activated => { root.stopping = false; }
+                }
             }
         }
     }
