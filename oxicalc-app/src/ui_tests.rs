@@ -1460,3 +1460,83 @@ fn keypad_token_respects_input_cap() {
         format!("{}sin(", "1".repeat(cap - 4)).as_str()
     );
 }
+
+/// Task 4: the on-screen keypad contract. The headless backend invokes
+/// callbacks directly (no pointer simulation), so this test pins the
+/// contract the keypad layout drives: digit/operator keys fire
+/// `insert-token` (tokens accumulate on the line), `ENTER` fires `submit`
+/// (evaluates and commits), `⌫` fires `backspace` (deletes the last
+/// character, empty is a no-op), `AC` fires `clear-input`, and `▲`/`▼` fire
+/// `recall-previous`/`recall-next` (walk history expressions into the
+/// line). The real focus-after-click check — typing on the physical
+/// keyboard still reaches the input line after clicking keys — is Xvfb
+/// (task brief Step 4), recorded in the journal.
+#[test]
+fn typing_after_keypad_click() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Core grid: 5 + 3 via insert-token, ENTER submits → 8; the committed
+    // line clears (TI-84 behaviour).
+    ui.invoke_insert_token("5".into());
+    ui.invoke_insert_token("+".into());
+    ui.invoke_insert_token("3".into());
+    assert_eq!(ui.get_input_text().as_str(), "5+3");
+    ui.invoke_submit();
+    assert_eq!(ui.get_result_text().as_str(), "8");
+    assert_eq!(ui.get_input_text().as_str(), "");
+
+    // A second entry so ▲/▼ have two expressions to walk.
+    ui.invoke_insert_token("1".into());
+    ui.invoke_insert_token("+".into());
+    ui.invoke_insert_token("1".into());
+    ui.invoke_submit();
+    assert_eq!(ui.get_result_text().as_str(), "2");
+
+    // ▲ (recall-previous) walks history newest-first into the line;
+    // ▼ (recall-next) walks back toward newer.
+    ui.invoke_recall_previous();
+    assert_eq!(ui.get_input_text().as_str(), "1+1");
+    ui.invoke_recall_previous();
+    assert_eq!(ui.get_input_text().as_str(), "5+3");
+    ui.invoke_recall_next();
+    assert_eq!(ui.get_input_text().as_str(), "1+1");
+
+    // ⌫ (backspace) deletes the last character; empty input is a no-op.
+    ui.invoke_backspace();
+    assert_eq!(ui.get_input_text().as_str(), "1+");
+    ui.invoke_backspace();
+    ui.invoke_backspace();
+    ui.invoke_backspace(); // empty line: no-op, must not panic
+    assert_eq!(ui.get_input_text().as_str(), "");
+
+    // AC (clear-input) empties the line.
+    ui.invoke_insert_token("9".into());
+    ui.invoke_clear_input();
+    assert_eq!(ui.get_input_text().as_str(), "");
+}

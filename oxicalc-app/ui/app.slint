@@ -1,7 +1,5 @@
-import { Button } from "std-widgets.slint";
-
-// OxiCalc — one keyboard-driven screen with a mode menu overlay and a
-// scientific keypad strip.
+// OxiCalc — one keyboard-driven screen with a mode menu overlay and an
+// on-screen keypad (v0.4 Task 4, D-036).
 //
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
 // field), `result-text`, `history-text`, `history-entries` (v0.4 Task 3),
@@ -18,10 +16,49 @@ import { Button } from "std-widgets.slint";
 // `fin-*` (Task 8) and `solver-*` (Task 10). The STO prompt (`stopping`)
 // and the keypad are view-owned state.
 
+// One keypad key (v0.4 Task 4, D-036): a rounded themed Rectangle + a
+// TouchArea — deliberately NOT a `Button` (focus-steal risk, Review Focus
+// 3): the input field keeps keyboard focus, so typing still reaches the
+// line after key clicks. Hover/pressed drive the background; the click
+// fires `activated` and the caller decides what the key does.
+component Key inherits Rectangle {
+    in property <string> label;
+    in property <color> label-color: #cdd6f4;
+    callback activated;
+
+    // Desktop-mouse floor is 32px (task brief); 42px leaves touch margin
+    // (full touch tuning is v0.8). `preferred-height` (not just `height`)
+    // is what the layout's main axis reads as the cell's preferred size —
+    // without it a GridLayout row collapses to zero (observed in Xvfb).
+    height: 42px;
+    preferred-height: 42px;
+    border-radius: 6px;
+    background: ta.pressed ? #585b70 : (ta.has-hover ? #45475a : #313244);
+
+    Text {
+        text: root.label;
+        color: root.label-color;
+        font-family: "monospace";
+        font-size: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            root.activated();
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "OxiCalc";
     preferred-width: 420px;
-    preferred-height: 620px;
+    preferred-height: 880px;
     background: #1e1e2e;
 
     // Two-way link with the input field: typing updates `input-text` for Rust;
@@ -48,20 +85,21 @@ export component AppWindow inherits Window {
     in property <[string]> menu-rows: [];
     in property <int> menu-selected: 0;
 
-    // Scientific keypad strip (Task 11): shown only when the mode is
-    // Scientific; Rust keeps it in sync with the config.
+    // Scientific mode flag (Task 11): Rust sets it from the config
+    // (`apply_mode_display`). The v0.3 scientific keypad strip that consumed
+    // it was replaced by the on-screen keypad (Task 4); the property stays
+    // because the Rust display state and the ui tests set/read it.
     in property <bool> scientific-mode: false;
-    // Stat/Finance keypad strips (v0.3): Rust sets these from the config
-    // (apply_mode_display); the Stat (Task 6b) and Finance (Task 8) strips
-    // consume them. Declared here because Slint generates setters only for
-    // declared properties.
+    // Stat/Finance mode flags (v0.3): Rust sets these from the config
+    // (`apply_mode_display`); the Stat (Task 6b) and Finance (Task 8)
+    // result panels consume them. Declared here because Slint generates
+    // setters only for declared properties.
     in property <bool> stat-mode: false;
     in property <bool> finance-mode: false;
     // Keypad function-row models (v0.4 Task 3, D-036): Rust fills the two
-    // parallel models from the Key tables per mode+layout (`refresh_keypad`);
-    // `keypad-full` selects which row the view renders — Compact Row M vs
-    // Full F4. The buttons themselves are Task 4; the declarations ship
-    // first so the Rust wiring has a target.
+    // parallel models from the Key tables per mode+layout (`refresh_keypad`).
+    // Row M of the keypad renders them (Task 4); `keypad-full` selects the
+    // Full layout's F1–F4 rows instead (Task 5).
     in property <bool> keypad-full: false;
     in property <[string]> keypad-func-labels: [];
     in property <[string]> keypad-func-actions: [];
@@ -648,124 +686,138 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // Scientific keypad strip (Task 11): compact function buttons
-            // that insert their token at the END of the input line (no
-            // cursor-position insert in v0.2; journal notes the debt). Hidden
-            // in Basic mode. Buttons size to content; the visual/keyboard
-            // pass is the user's (build-verified only).
-            if root.scientific-mode: VerticalLayout {
+            // On-screen keypad (v0.4 Task 4, D-036): dual input — every
+            // operation also works by keyboard shortcut. Row U (utility),
+            // Row M (the mode function row — Rust fills the label/action
+            // models per mode+layout, `refresh_keypad`) and the core grid
+            // Rows 1–5 (all modes). While `stopping` the keypad hides and
+            // the STO prompt above is the only affordance; the placeholder
+            // branch is where Task 9 renders the letter picker.
+            if !root.stopping: VerticalLayout {
                 spacing: 6px;
 
+                // Row U: MODE / SOLVER / POLY / ▲ / ▼.
                 HorizontalLayout {
-                    spacing: 6px;
-                    for tok in ["sin(", "cos(", "tan(", "asin(", "acos(", "atan("]: Button {
-                        text: tok;
-                        clicked => {
-                            root.insert-token(tok);
+                    spacing: 4px;
+
+                    Key {
+                        label: "MODE";
+                        activated => { root.toggle-mode-menu(); }
+                    }
+                    Key {
+                        label: "SOLVER";
+                        activated => { root.solver-open(); }
+                    }
+                    Key {
+                        label: "POLY";
+                        activated => { root.poly-open(); }
+                    }
+                    Key {
+                        label: "▲";
+                        activated => { root.recall-previous(); }
+                    }
+                    Key {
+                        label: "▼";
+                        activated => { root.recall-next(); }
+                    }
+                }
+
+                // Row M: the mode function row — one shared handler
+                // dispatches on the action string (locked Key tables): the
+                // named actions map to their callbacks, `stovar` opens the
+                // STO prompt (verbatim mirror of the Ctrl+S branch in
+                // `capture-key-pressed`), anything else is a token for
+                // `insert-token`.
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    for item[i] in root.keypad-func-labels: Key {
+                        label: item;
+                        activated => {
+                            let action = root.keypad-func-actions[i];
+                            if (action == "stat-list") {
+                                root.stat-open-list();
+                            } else if (action == "stat-onevar") {
+                                root.stat-one-var();
+                            } else if (action == "stat-reg") {
+                                root.stat-open-reg();
+                            } else if (action == "stat-dist") {
+                                root.stat-open-dist();
+                            } else if (action == "fin-tvm") {
+                                root.fin-open-tvm();
+                            } else if (action == "fin-int") {
+                                root.fin-open-interest();
+                            } else if (action == "stovar") {
+                                root.stopping = true;
+                            } else {
+                                root.insert-token(action);
+                            }
                         }
                     }
                 }
-                HorizontalLayout {
-                    spacing: 6px;
-                    for tok in ["ln(", "log(", "exp(", "10^("]: Button {
-                        text: tok;
-                        clicked => {
-                            root.insert-token(tok);
-                        }
+
+                // Core grid Rows 1–5: digits and `.` insert the same
+                // character; the glyph operators map to their ASCII tokens
+                // (÷ × − → * * -, (−) → -); ⌫/ENTER/AC follow the locked
+                // Key tables. ENTER spans 4 columns (wide touch target).
+                // Each line of keys is wrapped in a `Row` element: that is
+                // how Slint's GridLayout assigns implicit row indices (bare
+                // children flow into a single row — verified in Xvfb).
+                GridLayout {
+                    spacing: 4px;
+
+                    // Row 1
+                    Row {
+                        Key { label: "7"; activated => { root.insert-token("7"); } }
+                        Key { label: "8"; activated => { root.insert-token("8"); } }
+                        Key { label: "9"; activated => { root.insert-token("9"); } }
+                        Key { label: "÷"; activated => { root.insert-token("*"); } }
+                        Key { label: "("; activated => { root.insert-token("("); } }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    for tok in ["sqrt(", "^", "nPr", "nCr", "!", "nthroot("]: Button {
-                        text: tok;
-                        clicked => {
-                            root.insert-token(tok);
-                        }
+
+                    // Row 2
+                    Row {
+                        Key { label: "4"; activated => { root.insert-token("4"); } }
+                        Key { label: "5"; activated => { root.insert-token("5"); } }
+                        Key { label: "6"; activated => { root.insert-token("6"); } }
+                        Key { label: "×"; activated => { root.insert-token("*"); } }
+                        Key { label: ")"; activated => { root.insert-token(")"); } }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        // STO opens the inline prompt; it is not a token.
-                        text: "STO";
-                        clicked => {
-                            root.stopping = true;
-                        }
+
+                    // Row 3
+                    Row {
+                        Key { label: "1"; activated => { root.insert-token("1"); } }
+                        Key { label: "2"; activated => { root.insert-token("2"); } }
+                        Key { label: "3"; activated => { root.insert-token("3"); } }
+                        Key { label: "−"; activated => { root.insert-token("-"); } }
+                        Key { label: "^"; activated => { root.insert-token("^"); } }
                     }
-                    Button {
-                        text: "ans";
-                        clicked => {
-                            root.insert-token("ans");
-                        }
+
+                    // Row 4
+                    Row {
+                        Key { label: "0"; activated => { root.insert-token("0"); } }
+                        Key { label: "."; activated => { root.insert-token("."); } }
+                        Key { label: "(−)"; activated => { root.insert-token("-"); } }
+                        Key { label: "+"; activated => { root.insert-token("+"); } }
+                        Key { label: "⌫"; activated => { root.backspace(); } }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    for tok in ["(", ")", ","]: Button {
-                        text: tok;
-                        clicked => {
-                            root.insert-token(tok);
+
+                    // Row 5: AC + ENTER (spans 4 columns).
+                    Row {
+                        Key { label: "AC"; activated => { root.clear-input(); } }
+                        Key {
+                            label: "ENTER";
+                            label-color: #f9e2af;
+                            colspan: 4;
+                            activated => { root.submit(); }
                         }
                     }
                 }
             }
-
-            // Stat keypad strip (Task 6b): the four Stat entries. Overlays
-            // are display-only (Rust renders title/rows/hint); 1-VAR runs
-            // on the current list and fills the result panel above.
-            if root.stat-mode: VerticalLayout {
-                spacing: 6px;
-
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        text: "LIST";
-                        clicked => {
-                            root.stat-open-list();
-                        }
-                    }
-                    Button {
-                        text: "1-VAR";
-                        clicked => {
-                            root.stat-one-var();
-                        }
-                    }
-                    Button {
-                        text: "REG";
-                        clicked => {
-                            root.stat-open-reg();
-                        }
-                    }
-                    Button {
-                        text: "DIST";
-                        clicked => {
-                            root.stat-open-dist();
-                        }
-                    }
-                }
-            }
-
-            // Finance keypad strip (Task 8): the two Finance entries.
-            // Overlays are display-only (Rust renders title/rows/hint);
-            // solving fills the result panel above.
-            if root.finance-mode: VerticalLayout {
-                spacing: 6px;
-
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        text: "TVM";
-                        clicked => {
-                            root.fin-open-tvm();
-                        }
-                    }
-                    Button {
-                        text: "INT";
-                        clicked => {
-                            root.fin-open-interest();
-                        }
-                    }
-                }
+            // STO picker placeholder — Task 9 renders the a–z letter grid
+            // here while `stopping` (Slint conditional elements have no
+            // `else`, so the hidden branch is a second `if`).
+            if root.stopping: Rectangle {
             }
         }
     }
