@@ -782,7 +782,7 @@ fn solver_nonconvergence_stays_inline_with_input_preserved() {
     // The main screen is untouched: no result, no history entry, input
     // line empty.
     assert_eq!(ui.get_result_text().to_string(), "");
-    assert_eq!(ui.get_history_text().to_string(), "");
+    assert_eq!(ui.get_history_entries().row_count(), 0);
     assert_eq!(ui.get_input_text().to_string(), "");
 }
 
@@ -1078,7 +1078,7 @@ fn poly_bad_input_is_inline_and_keeps_input_preserved() {
     // The main screen is untouched: no result, no history entry, input
     // line empty.
     assert_eq!(ui.get_result_text().to_string(), "");
-    assert_eq!(ui.get_history_text().to_string(), "");
+    assert_eq!(ui.get_history_entries().row_count(), 0);
     assert_eq!(ui.get_input_text().to_string(), "");
 
     // Real input clears the stale error (stale-error discipline), and the
@@ -1270,6 +1270,123 @@ fn history_recall_puts_expr_in_input() {
     assert_eq!(ui.get_input_text().as_str(), "2+2");
     ui.invoke_history_recall(-1);
     assert_eq!(ui.get_input_text().as_str(), "2+2");
+}
+
+/// Task 10 contract: the `history-entries` model drives the clickable row
+/// list — every committed submit appends its `"{expr}\n= {result}"` string
+/// in order (the same strings the old `history-text` joined), oldest
+/// first. Errors commit nothing, so the model only grows on real entries.
+#[test]
+fn history_entries_model_updates() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    assert_eq!(
+        ui.get_history_entries().row_count(),
+        0,
+        "fresh history is empty"
+    );
+
+    ui.set_input_text("2+3".into());
+    ui.invoke_submit();
+    assert_eq!(ui.get_history_entries().row_count(), 1);
+    assert_eq!(
+        model_strings(&ui.get_history_entries()),
+        vec!["2+3\n= 5".to_string()]
+    );
+
+    ui.set_input_text("4*2".into());
+    ui.invoke_submit();
+    assert_eq!(ui.get_history_entries().row_count(), 2);
+    assert_eq!(
+        model_strings(&ui.get_history_entries()),
+        vec!["2+3\n= 5".to_string(), "4*2\n= 8".to_string()]
+    );
+}
+
+/// Task 10 contract: a real pointer click on a history row recalls that
+/// entry's expression into the input line — the mouse path for recall
+/// (D-036 dual input). Repeated elements share one id, so
+/// `find_by_element_id("HistoryRow::ta")` returns every row in model
+/// order; `mock_single_click` presses and releases at the same point,
+/// which passes the row's click-vs-drag movement gate.
+#[test]
+fn history_row_click_recalls_expr() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history: history.clone(),
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.set_input_text("2+3".into());
+    ui.invoke_submit();
+    ui.set_input_text("4*2".into());
+    ui.invoke_submit();
+    // Both entries committed; the input line was cleared by the submits.
+    assert_eq!(ui.get_input_text().as_str(), "");
+    assert_eq!(ui.get_history_entries().row_count(), 2);
+
+    // Lay out at the real window size so the click hit-testing lands.
+    ui.show().ok();
+
+    let rows: Vec<_> =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "HistoryRow::ta").collect();
+    assert_eq!(rows.len(), 2, "one TouchArea per history entry");
+
+    let button = slint::platform::PointerEventButton::Left;
+    rows[0].mock_single_click(button); // oldest entry
+    assert_eq!(ui.get_input_text().as_str(), "2+3");
+    rows[1].mock_single_click(button); // newest entry
+    assert_eq!(ui.get_input_text().as_str(), "4*2");
 }
 
 /// Task 3 Key tables: the two keypad func-row models follow the mode.

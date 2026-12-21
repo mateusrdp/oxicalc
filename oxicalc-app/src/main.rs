@@ -1767,11 +1767,11 @@ fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
     }
 }
 
-/// Push the history display into the view (Task 3): the single
-/// `history-text` string — kept until Task 10 replaces it with rows — and
-/// the per-entry `history-entries` model (`History::entry_texts`, D-038).
+/// Push the history display into the view (Task 3): the per-entry
+/// `history-entries` model (`History::entry_texts`, D-038) — since Task 10
+/// the history block renders one clickable row per entry, so the model is
+/// the whole history surface.
 fn refresh_history(ui: &AppWindow, history: &history::History) {
-    ui.set_history_text(history.history_text().into());
     let entries: Vec<slint::SharedString> = history
         .entry_texts()
         .iter()

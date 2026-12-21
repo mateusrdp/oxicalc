@@ -99,6 +99,12 @@ impl History {
     /// History as display text: per entry, the expression on one line and
     /// `= <result>` on the next; entries joined by newlines. An empty
     /// history gives an empty string.
+    ///
+    /// Test-only since v0.4 Task 10: the view renders the per-entry
+    /// `entry_texts` model as clickable rows, so the joined string no
+    /// longer has a production caller (kept as the reference format the
+    /// row strings join into).
+    #[cfg(test)]
     pub fn history_text(&self) -> String {
         self.entries
             .iter()
