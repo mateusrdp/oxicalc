@@ -92,10 +92,6 @@ impl History {
 
     /// The expr of entry *i*, for click-to-recall; `None` when *i* is out
     /// of range.
-    // No wired consumer yet: v0.4 Task 3 wires `on_history_recall`
-    // (`history-recall`) onto this accessor. Scoped allowance per D-038
-    // (D-026's scoped-allow style); removed when Task 3 lands.
-    #[allow(dead_code)]
     pub fn entry_expr(&self, i: usize) -> Option<&str> {
         self.entries.get(i).map(|e| e.expr.as_str())
     }
@@ -114,10 +110,6 @@ impl History {
     /// One display string per entry, in the same per-entry format as
     /// [`history_text`]: `"{expr}\n= {result}"`. An empty history gives an
     /// empty vector.
-    // No wired consumer yet: v0.4 Task 3's `refresh_history` fills the
-    // `history-entries` property from this accessor. Scoped allowance per
-    // D-038 (D-026's scoped-allow style); removed when Task 3 lands.
-    #[allow(dead_code)]
     pub fn entry_texts(&self) -> Vec<String> {
         self.entries
             .iter()

@@ -4,13 +4,16 @@ import { Button } from "std-widgets.slint";
 // scientific keypad strip.
 //
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
-// field), `result-text`, `history-text`, `status-text`, `max-input-length`,
+// field), `result-text`, `history-text`, `history-entries` (v0.4 Task 3),
+// `status-text`, `max-input-length`,
 // `mode-menu-open`/`menu-rows`/`menu-selected` (Task 10), `scientific-mode`
-// (Task 11), `stat-mode`/`finance-mode` (v0.3 Tasks 6b/8), the `stat-*`
+// (Task 11), `stat-mode`/`finance-mode` (v0.3 Tasks 6b/8), the
+// `keypad-full`/`keypad-func-*` model set (v0.4 Task 3), the `stat-*`
 // overlay/result set (Task 6b), the `finance-*` overlay/result set
 // (Task 8) and the `solver-*` overlay/result set (Task 10); callbacks
 // `submit`, `recall-previous`, `recall-next`,
-// `clear-input`, `store-to-variable`, `insert-token`, the
+// `clear-input`, `store-to-variable`, `insert-token`, `backspace` and
+// `history-recall` (v0.4 Task 3), the
 // `toggle-mode-menu`/`menu-*` navigation set, `stat-*` (Task 6b),
 // `fin-*` (Task 8) and `solver-*` (Task 10). The STO prompt (`stopping`)
 // and the keypad are view-owned state.
@@ -27,6 +30,11 @@ export component AppWindow inherits Window {
     in-out property <string> input-text <=> input-field.text;
     in property <string> result-text: "";
     in property <string> history-text: "";
+    // Per-entry history (v0.4 Task 3): one display string per entry
+    // ("{expr}\n= {result}"), filled by the submit handler from
+    // `History::entry_texts`. `history-text` stays until Task 10 replaces
+    // it with rows driven by this model.
+    in property <[string]> history-entries: [];
     in property <string> status-text: "BASIC  DEG  NORMAL";
     // Input cap (config `max_input_length`), set from Rust at startup.
     // Enforced while typing in `capture-key-pressed`; the Rust submit
@@ -49,6 +57,14 @@ export component AppWindow inherits Window {
     // declared properties.
     in property <bool> stat-mode: false;
     in property <bool> finance-mode: false;
+    // Keypad function-row models (v0.4 Task 3, D-036): Rust fills the two
+    // parallel models from the Key tables per mode+layout (`refresh_keypad`);
+    // `keypad-full` selects which row the view renders — Compact Row M vs
+    // Full F4. The buttons themselves are Task 4; the declarations ship
+    // first so the Rust wiring has a target.
+    in property <bool> keypad-full: false;
+    in property <[string]> keypad-func-labels: [];
+    in property <[string]> keypad-func-actions: [];
     // Stat overlays (Task 6b): display-only like the mode menu — Rust owns
     // the state and renders title/rows/hint; `capture-key-pressed` routes
     // the keyboard to the `stat-*` callbacks while an overlay is open.
@@ -117,6 +133,12 @@ export component AppWindow inherits Window {
     // Keypad token insertion (Task 11): Rust appends the token to the input
     // line (all-or-nothing against the input cap).
     callback insert-token(string);
+    // Keypad input-line keys (v0.4 Task 3): `backspace` deletes the last
+    // character of the input line (UTF-8-safe on the Rust side);
+    // `history-recall(i)` puts history entry *i*'s expression into the
+    // input line — input line only, no submit, no ANS/history mutation.
+    callback backspace;
+    callback history-recall(int);
     // Stat mode (Task 6b): strip entries (LIST/1-VAR/REG/DIST) and the
     // overlay keyboard set, fired from `capture-key-pressed` and the strip.
     callback stat-open-list;

@@ -183,7 +183,7 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                     ui.set_result_text(format::err_message(&err).into());
                 }
             }
-            ui.set_history_text(history.borrow().history_text().into());
+            refresh_history(&ui, &history.borrow());
         }
     });
 
@@ -261,6 +261,38 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
             let current = ui.get_input_text().to_string();
             let next = insert_token(&current, token.as_str(), cfg.borrow().max_input_length);
             ui.set_input_text(next.into());
+        }
+    });
+
+    // Keypad backspace (Task 3): delete the last character of the input
+    // line. Character-level, never byte-level: a multi-byte character like
+    // π is removed atomically; empty input is a no-op.
+    ui.on_backspace({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut chars: Vec<char> = ui.get_input_text().to_string().chars().collect();
+            if chars.pop().is_some() {
+                ui.set_input_text(chars.into_iter().collect::<String>().into());
+            }
+        }
+    });
+
+    // History click-to-recall (Task 3): put entry i's expression into the
+    // input line — input line only: no submit, no ANS/history mutation.
+    // Out-of-range (including negative) indices are no-ops.
+    ui.on_history_recall({
+        let weak = weak.clone();
+        let history = history.clone();
+        move |index: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if let Some(expr) = history.borrow().entry_expr(index as usize) {
+                ui.set_input_text(expr.into());
+            }
         }
     });
 
@@ -1684,6 +1716,11 @@ fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
     ui.set_scientific_mode(cfg.mode == Mode::Scientific);
     ui.set_stat_mode(cfg.mode == Mode::Stat);
     ui.set_finance_mode(cfg.mode == Mode::Finance);
+    // The keypad function row follows the mode (+ layout) — Task 3. Every
+    // caller of this function is a mode/layout change point (startup, the
+    // mode-menu cycle), so the keypad refreshes there; `menu_confirm` only
+    // edits the numeric rows and needs no refresh.
+    refresh_keypad(ui, cfg);
     if cfg.mode != Mode::Stat {
         // Leaving Stat mode hides the strip, the result panel and any open
         // overlay (the Rust-side state is reset by the mode-cycle handler).
@@ -1695,6 +1732,82 @@ fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
         // open overlay (same contract as Stat).
         ui.set_finance_result_text(String::new().into());
         ui.set_finance_overlay_open(false);
+    }
+}
+
+/// Push the history display into the view (Task 3): the single
+/// `history-text` string — kept until Task 10 replaces it with rows — and
+/// the per-entry `history-entries` model (`History::entry_texts`, D-038).
+fn refresh_history(ui: &AppWindow, history: &history::History) {
+    ui.set_history_text(history.history_text().into());
+    let entries: Vec<slint::SharedString> = history
+        .entry_texts()
+        .iter()
+        .map(|s| s.as_str().into())
+        .collect();
+    ui.set_history_entries(slint::ModelRc::new(slint::VecModel::from(entries)));
+}
+
+/// Push the keypad function-row models into the view (Task 3 Key tables):
+/// `keypad-full` from the layout setting, the two parallel models (labels/
+/// actions) from the mode. Called from `apply_mode_display` — the function
+/// every mode/layout change point goes through — so startup and the menu
+/// cycle refresh the keypad.
+fn refresh_keypad(ui: &AppWindow, cfg: &config::Config) {
+    use config::KeypadLayout;
+    ui.set_keypad_full(matches!(cfg.keypad_layout, KeypadLayout::Full));
+    let (labels, actions) = keypad_func_row(cfg.mode, cfg.keypad_layout);
+    let labels: Vec<slint::SharedString> = labels.iter().map(|s| (*s).into()).collect();
+    let actions: Vec<slint::SharedString> = actions.iter().map(|s| (*s).into()).collect();
+    ui.set_keypad_func_labels(slint::ModelRc::new(slint::VecModel::from(labels)));
+    ui.set_keypad_func_actions(slint::ModelRc::new(slint::VecModel::from(actions)));
+}
+
+/// The Key-table function row for a mode + layout (task-3 brief, locked):
+/// parallel label/action arrays. Anything not in the named-action set
+/// (`stat-list`, `stat-onevar`, `stat-reg`, `stat-dist`, `fin-tvm`,
+/// `fin-int`, `stovar`) is a token for `insert-token` — there the label
+/// doubles as the token. Compact = Row M; Full = F4 (Row M hidden in Full:
+/// its Basic/Scientific content lives in the static F1–F3 rows). Exercised
+/// end-to-end by `keypad_models_per_mode`.
+fn keypad_func_row(
+    mode: config::Mode,
+    layout: config::KeypadLayout,
+) -> (&'static [&'static str], &'static [&'static str]) {
+    use config::{KeypadLayout, Mode};
+    match (mode, layout) {
+        // Compact Row M.
+        (Mode::Basic, KeypadLayout::Compact) => (&["ans", "STO"], &["ans", "stovar"]),
+        (Mode::Scientific, KeypadLayout::Compact) => (
+            &["sin(", "cos(", "tan(", "ln(", "log(", "sqrt("],
+            &["sin(", "cos(", "tan(", "ln(", "log(", "sqrt("],
+        ),
+        (Mode::Stat, KeypadLayout::Compact) => (
+            &["LIST", "1-VAR", "REG", "DIST"],
+            &["stat-list", "stat-onevar", "stat-reg", "stat-dist"],
+        ),
+        (Mode::Finance, KeypadLayout::Compact) => (&["TVM", "INT"], &["fin-tvm", "fin-int"]),
+        // Full F4: the `ans` `,` prefix plus the mode block (Row M content
+        // for Stat/Finance; nothing for Basic/Scientific — trig/log live in
+        // F1/F2 and STO in F3).
+        (Mode::Basic, KeypadLayout::Full) | (Mode::Scientific, KeypadLayout::Full) => {
+            (&["ans", ","], &["ans", ","])
+        }
+        (Mode::Stat, KeypadLayout::Full) => (
+            &["ans", ",", "LIST", "1-VAR", "REG", "DIST"],
+            &[
+                "ans",
+                ",",
+                "stat-list",
+                "stat-onevar",
+                "stat-reg",
+                "stat-dist",
+            ],
+        ),
+        (Mode::Finance, KeypadLayout::Full) => (
+            &["ans", ",", "TVM", "INT"],
+            &["ans", ",", "fin-tvm", "fin-int"],
+        ),
     }
 }
 

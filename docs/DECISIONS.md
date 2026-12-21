@@ -591,7 +591,7 @@ precedent, D-025) so `oxicalc-core` stays dependency-free (D-007/D-008).
 The `docs/DEPENDENCIES.md` inventory entry and version pin are recorded
 when the manifest changes in v0.5.
 
-## D-038 — Temporary `dead_code` allowance on `History::entry_texts`/`entry_expr` (accepted, 2026-12-21)
+## D-038 — Temporary `dead_code` allowance on `History::entry_texts`/`entry_expr` (accepted, 2026-12-21; resolved in v0.4 task 3)
 
 v0.4 GUI-input plan task 2 lands the per-entry history accessors
 (`oxicalc-app/src/history.rs`: `entry_texts`, `entry_expr`) before their
@@ -607,3 +607,9 @@ allowance of the D-015/D-027–D-031 pattern would suppress future dead
 code module-wide. The allowances must be removed in the task 3 commit
 that wires the consumers, at which point this entry gains a resolution
 status clause per D-015's "resolved in task 9" pattern.
+
+**Resolved:** v0.4 task 3 (2026-12-21) wired both consumers —
+`refresh_history` fills the `history-entries` model from `entry_texts`,
+and `on_history_recall` puts `entry_expr(i)` into the input line — and
+removed both allowances; clippy is green under `-D warnings` without
+them.

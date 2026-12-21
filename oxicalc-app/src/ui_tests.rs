@@ -1095,3 +1095,368 @@ fn poly_bad_input_is_inline_and_keeps_input_preserved() {
     let panel = ui.get_poly_result_text().to_string();
     assert!(panel.contains("roots: 4"), "{panel}");
 }
+
+// ---- v0.4 Task 3: keypad models + backspace / history-recall --------------
+
+/// Collect a Slint string model into a `Vec<String>` for exact-match
+/// assertions on the keypad/history models (Task 3).
+fn model_strings(model: &slint::ModelRc<slint::SharedString>) -> Vec<String> {
+    (0..model.row_count())
+        .filter_map(|i| model.row_data(i))
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// Task 3: the keypad `⌫` key fires `backspace`, which deletes the last
+/// character of the input line (`"12+3"` → `"12+"`).
+#[test]
+fn backspace_deletes_last_char() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.set_input_text("12+3".into());
+    ui.invoke_backspace();
+    assert_eq!(ui.get_input_text().as_str(), "12+");
+}
+
+/// Task 3: backspace deletes one *character*, not one byte — multi-byte
+/// input (`π`) survives the delete intact (`"12π"` → `"12"` → `"1"`).
+#[test]
+fn backspace_utf8_safe() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.set_input_text("12π".into());
+    ui.invoke_backspace();
+    assert_eq!(ui.get_input_text().as_str(), "12");
+    ui.invoke_backspace();
+    assert_eq!(ui.get_input_text().as_str(), "1");
+}
+
+/// Task 3: backspace on an empty input line is a no-op (no panic, no
+/// state change).
+#[test]
+fn backspace_empty_noop() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_backspace();
+    assert_eq!(ui.get_input_text().as_str(), "");
+}
+
+/// Task 3: `history-recall(i)` puts entry *i*'s expression into the input
+/// line — input line only: the result, ANS and the history itself stay
+/// untouched. Out-of-range indices are no-ops.
+#[test]
+fn history_recall_puts_expr_in_input() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history: history.clone(),
+            last_value: last_value.clone(),
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.set_input_text("2+2".into());
+    ui.invoke_submit();
+    assert_eq!(ui.get_result_text().as_str(), "4");
+    assert_eq!(*last_value.borrow(), Some(4.0));
+    assert_eq!(history.borrow().ans(), Some(4.0));
+
+    // Recall entry 0 into the input line; nothing else moves.
+    ui.invoke_history_recall(0);
+    assert_eq!(ui.get_input_text().as_str(), "2+2");
+    assert_eq!(ui.get_result_text().as_str(), "4");
+    assert_eq!(*last_value.borrow(), Some(4.0));
+    assert_eq!(history.borrow().ans(), Some(4.0));
+    assert_eq!(history.borrow().entry_texts().len(), 1);
+
+    // Out-of-range (and negative) indices: no-op, the line keeps its value.
+    ui.invoke_history_recall(7);
+    assert_eq!(ui.get_input_text().as_str(), "2+2");
+    ui.invoke_history_recall(-1);
+    assert_eq!(ui.get_input_text().as_str(), "2+2");
+}
+
+/// Task 3 Key tables: the two keypad func-row models follow the mode.
+/// Compact shows Row M; Full shows F4 (Row M hidden); `keypad-full` tracks
+/// the layout setting, including through the real menu-cycle path (row 6).
+#[test]
+fn keypad_models_per_mode() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Compact (the default layout): Row M per mode, `keypad-full` false.
+    for (mode, labels, actions) in [
+        (
+            config::Mode::Basic,
+            vec!["ans", "STO"],
+            vec!["ans", "stovar"],
+        ),
+        (
+            config::Mode::Scientific,
+            vec!["sin(", "cos(", "tan(", "ln(", "log(", "sqrt("],
+            vec!["sin(", "cos(", "tan(", "ln(", "log(", "sqrt("],
+        ),
+        (
+            config::Mode::Stat,
+            vec!["LIST", "1-VAR", "REG", "DIST"],
+            vec!["stat-list", "stat-onevar", "stat-reg", "stat-dist"],
+        ),
+        (
+            config::Mode::Finance,
+            vec!["TVM", "INT"],
+            vec!["fin-tvm", "fin-int"],
+        ),
+    ] {
+        let cfg = config::Config {
+            mode,
+            ..config::Config::default()
+        };
+        apply_mode_display(&ui, &cfg);
+        assert!(!ui.get_keypad_full(), "{mode:?}");
+        assert_eq!(
+            model_strings(&ui.get_keypad_func_labels()),
+            labels,
+            "{mode:?} labels"
+        );
+        assert_eq!(
+            model_strings(&ui.get_keypad_func_actions()),
+            actions,
+            "{mode:?} actions"
+        );
+    }
+
+    // Full layout: F4 per mode (Row M hidden), `keypad-full` true. Basic and
+    // Scientific share the F4 prefix (`ans` `,`); Stat/Finance append their
+    // mode block.
+    for (mode, labels, actions) in [
+        (config::Mode::Basic, vec!["ans", ","], vec!["ans", ","]),
+        (config::Mode::Scientific, vec!["ans", ","], vec!["ans", ","]),
+        (
+            config::Mode::Stat,
+            vec!["ans", ",", "LIST", "1-VAR", "REG", "DIST"],
+            vec![
+                "ans",
+                ",",
+                "stat-list",
+                "stat-onevar",
+                "stat-reg",
+                "stat-dist",
+            ],
+        ),
+        (
+            config::Mode::Finance,
+            vec!["ans", ",", "TVM", "INT"],
+            vec!["ans", ",", "fin-tvm", "fin-int"],
+        ),
+    ] {
+        let cfg = config::Config {
+            mode,
+            keypad_layout: config::KeypadLayout::Full,
+            ..config::Config::default()
+        };
+        apply_mode_display(&ui, &cfg);
+        assert!(ui.get_keypad_full(), "{mode:?}");
+        assert_eq!(
+            model_strings(&ui.get_keypad_func_labels()),
+            labels,
+            "{mode:?} labels"
+        );
+        assert_eq!(
+            model_strings(&ui.get_keypad_func_actions()),
+            actions,
+            "{mode:?} actions"
+        );
+    }
+
+    // The real menu path: reset the view to the shared config's state
+    // (Basic/Compact — the loops above only moved the UI properties), then
+    // cycling the Keypad row (6) flips `keypad-full` immediately and lands
+    // on the Basic F4 models.
+    apply_mode_display(&ui, &config::Config::default());
+    assert!(!ui.get_keypad_full());
+    ui.invoke_toggle_mode_menu();
+    ui.invoke_menu_move(6);
+    ui.invoke_menu_cycle(1);
+    assert!(ui.get_keypad_full());
+    assert_eq!(
+        model_strings(&ui.get_keypad_func_labels()),
+        vec!["ans", ","]
+    );
+    assert_eq!(
+        model_strings(&ui.get_keypad_func_actions()),
+        vec!["ans", ","]
+    );
+}
+
+/// Task 3: the keypad's token keys go through `insert-token`, which is
+/// all-or-nothing against the input cap: a token that would push the line
+/// past `max_input_length` is not inserted at all (no half-tokens); a token
+/// that fits exactly is inserted.
+#[test]
+fn keypad_token_respects_input_cap() {
+    init_testing_platform();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let cap = cfg.borrow().max_input_length;
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Fill the line exactly to the cap: a 4-char token would overflow it.
+    let full = "1".repeat(cap);
+    ui.set_input_text(full.clone().into());
+    ui.invoke_insert_token("sin(".into());
+    assert_eq!(ui.get_input_text().as_str(), full.as_str());
+
+    // A token that fits exactly is inserted (all-or-nothing, not "never").
+    ui.set_input_text("1".repeat(cap - 4).into());
+    ui.invoke_insert_token("sin(".into());
+    assert_eq!(
+        ui.get_input_text().as_str(),
+        format!("{}sin(", "1".repeat(cap - 4)).as_str()
+    );
+}
