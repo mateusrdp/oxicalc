@@ -2111,6 +2111,12 @@ fn dist_panel(ty: usize, kind: usize, params: &[String], cfg: &config::Config) -
     }
 }
 
+/// The two-step mouse hint shared by the Stat/Finance/Solver overlay
+/// pickers (Task 7): rows are clickable — select a row, click it again
+/// to confirm. Byte-identical to the mode menu's hint line in
+/// `app.slint` (the `·` is U+00B7).
+const TWO_STEP_HINT: &str = "Click a row to select, click again to change · Esc closes";
+
 /// Render the open Stat overlay into the view (title/rows/selection/hint),
 /// like `refresh_menu_view`: display-only, Rust owns all state. A closed
 /// overlay sets `stat-overlay-open` to false.
@@ -2129,7 +2135,10 @@ fn refresh_stat_view(ui: &AppWindow, cfg: &config::Config, lists: &lists::Lists,
             let hint = if editing.is_some() {
                 "values separated by spaces or commas   Enter commit   Backspace edit"
             } else {
-                "Up/Down pick list   Enter edit   Esc close"
+                // Task 7: the pick stage is a row picker — clickable rows,
+                // two-step select/confirm (input-stage hint stays as-is:
+                // stat-move is a no-op while editing).
+                TWO_STEP_HINT
             };
             ("LIST EDITOR", rows, stat.current, hint)
         }
@@ -2139,12 +2148,10 @@ fn refresh_stat_view(ui: &AppWindow, cfg: &config::Config, lists: &lists::Lists,
                 RegStage::X => (stat_list_rows(lists, cfg), *x),
                 RegStage::Y => (stat_list_rows(lists, cfg), *y),
             };
-            let hint = match stage {
-                RegStage::Type => "Up/Down pick fit   Enter continue   Esc close",
-                RegStage::X => "Up/Down pick X list   Enter continue   Esc close",
-                RegStage::Y => "Up/Down pick Y list   Enter fit   Esc close",
-            };
-            ("REGRESSION", rows, selected, hint)
+            // Task 7: every regression stage is a row picker (fit type, X
+            // list, Y list) — clickable rows with the two-step
+            // select/confirm wiring, so all three share one hint.
+            ("REGRESSION", rows, selected, TWO_STEP_HINT)
         }
         StatOverlay::Dist {
             ty,
@@ -2157,13 +2164,16 @@ fn refresh_stat_view(ui: &AppWindow, cfg: &config::Config, lists: &lists::Lists,
                 "DISTRIBUTIONS",
                 DIST_NAMES.iter().map(|s| s.to_string()).collect(),
                 *ty,
-                "Up/Down pick distribution   Enter continue   Esc close",
+                // Task 7: picker stages — clickable rows, two-step
+                // select/confirm. The parameter stage keeps its typing hint
+                // (stat-move is a no-op there).
+                TWO_STEP_HINT,
             ),
             1 => (
                 "DISTRIBUTIONS",
                 vec!["pdf".to_string(), "cdf".to_string()],
                 *kind,
-                "Up/Down pick pdf/cdf   Enter continue   Esc close",
+                TWO_STEP_HINT,
             ),
             _ => {
                 let mut rows = Vec::new();
@@ -2407,7 +2417,12 @@ fn refresh_fin_view(ui: &AppWindow, fin: &FinanceState) {
                     "TVM SOLVER".to_string(),
                     SOLVE_FOR_ROWS.iter().map(|s| s.to_string()).collect(),
                     *solve_for,
-                    "Up/Down pick variable   Enter continue   Esc close",
+                    // Task 7: the solve-for picker is clickable rows —
+                    // two-step select/confirm. The worksheet stage keeps
+                    // its entry hint: there Esc steps *back* (not closes)
+                    // and Enter solves the sheet, so the shared two-step
+                    // text would misdescribe that stage.
+                    TWO_STEP_HINT,
                 )
             } else {
                 let rows: Vec<String> = (0..TVM_FIELD_NAMES.len())
@@ -2434,7 +2449,10 @@ fn refresh_fin_view(ui: &AppWindow, fin: &FinanceState) {
                 "INTEREST".to_string(),
                 INTEREST_TOOLS.iter().map(|s| s.to_string()).collect(),
                 *ty,
-                "Up/Down pick tool   Enter continue   Esc close",
+                // Task 7: the tool picker is clickable rows — two-step
+                // select/confirm. The parameter stage keeps its typing hint
+                // (fin-move is a no-op there).
+                TWO_STEP_HINT,
             ),
             _ => {
                 let mut rows = Vec::new();
@@ -2579,10 +2597,7 @@ fn refresh_solver_view(ui: &AppWindow, s: &SolverState) {
             format!("{name}: {}{cursor}", solver_field(s, i))
         })
         .collect();
-    let hint = s
-        .error
-        .as_deref()
-        .unwrap_or("Up/Down field  type value  Enter iterate  Esc close");
+    let hint = s.error.as_deref().unwrap_or(TWO_STEP_HINT);
     let shared: Vec<slint::SharedString> = rows.iter().map(|s| s.as_str().into()).collect();
     ui.set_solver_overlay_title("SOLVER".into());
     ui.set_solver_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));

@@ -844,7 +844,7 @@ fn solver_bad_guess_is_rejected_before_the_solve() {
     ui.invoke_solver_backspace();
     assert_eq!(
         ui.get_solver_overlay_hint().as_str(),
-        "Up/Down field  type value  Enter iterate  Esc close"
+        "Click a row to select, click again to change · Esc closes"
     );
     // Retype a legal guess (4 ∈ [0, 5]) and the solve runs.
     ui.invoke_solver_char("4".into());
@@ -1801,4 +1801,250 @@ fn menu_close_via_cancel() {
     ui.invoke_toggle_mode_menu();
     assert!(ui.get_mode_menu_open());
     assert_eq!(ui.get_menu_selected(), 0);
+}
+
+/// Task 7 (overlay-row mouse support), contract level: the headless backend
+/// invokes callbacks directly (no pointer simulation), so "click row *i*" is
+/// modelled by what the slint row handler fires — for an unselected row,
+/// `stat-move(i - selected)`, for the selected row, `stat-confirm()` (the
+/// mode-menu two-step wiring, Task 6). Clicking row 2 (L3) while row 0 is
+/// selected moves the selection only; clicking it again confirms — the list
+/// editor starts the buffer edit (row shows the `|` cursor). The slint wiring
+/// itself (Rectangle + TouchArea rows) is verified in Xvfb (Step 4).
+#[test]
+fn stat_click_selected_confirms() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let mut seed = lists::Lists::new();
+    seed.set("L1", vec![2.0, 3.0, 5.0, 1.0, 4.0]).unwrap();
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(seed));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_stat_open_list();
+    assert!(ui.get_stat_overlay_open());
+    assert_eq!(ui.get_stat_overlay_selected(), 0);
+
+    // "Click" row 2 (L3, never stored) while row 0 is selected: the slint
+    // row handler fires `stat-move(2 - 0)` — selection moves only.
+    ui.invoke_stat_move(2);
+    assert_eq!(ui.get_stat_overlay_selected(), 2);
+    assert!(ui.get_stat_overlay_open());
+
+    // "Click" row 2 again (now selected): confirm — the editor starts the
+    // L3 buffer edit; the overlay stays open.
+    ui.invoke_stat_confirm();
+    assert!(ui.get_stat_overlay_open());
+    assert_eq!(ui.get_stat_overlay_selected(), 2);
+    assert_eq!(
+        ui.get_stat_overlay_rows().row_data(0).as_deref(),
+        Some("L1: 2, 3, 5, 1, 4") // untouched by the move
+    );
+    assert_eq!(
+        ui.get_stat_overlay_rows().row_data(2).as_deref(),
+        Some("L3: |") // editing started on the clicked list
+    );
+}
+
+/// Task 7: the finance pickers use the same two-step wiring. The TVM
+/// solver opens on the solve-for picker (stage 0); "clicking" row 2 (PV)
+/// fires `fin-move(2 - selected)` and moves the solve-for target — still
+/// stage 0, overlay open, nothing solved. Clicking the selected row again
+/// confirms into the worksheet (stage 1, field cursor).
+#[test]
+fn fin_click_move_delta() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_fin_open_tvm();
+    assert!(ui.get_finance_overlay_open());
+    assert_eq!(ui.get_finance_overlay_selected(), 0); // N row
+
+    // "Click" row 2 (PV) while row 0 (N) is selected: fin-move(2 - 0).
+    ui.invoke_fin_move(2);
+    assert_eq!(ui.get_finance_overlay_selected(), 2);
+    assert!(ui.get_finance_overlay_open());
+
+    // "Click" the selected row again: confirm enters the worksheet (stage
+    // 1) for the clicked target — the title pins that solve_for really
+    // moved to PV (not just the picker highlight).
+    ui.invoke_fin_confirm();
+    assert!(ui.get_finance_overlay_open());
+    assert_eq!(ui.get_finance_overlay_selected(), 0); // field cursor on N
+    assert_eq!(ui.get_finance_overlay_title().as_str(), "TVM  →  PV");
+}
+
+/// Task 7: the solver's four field rows use the same two-step wiring.
+/// Clicking an unselected field row moves the cursor only — no typing, no
+/// iteration (the solve runs only when the selected row is clicked again,
+/// which fires `solver-confirm` = Iterate; that quirk is noted in the Task
+/// 7 report). This test pins the move branch: selection and the row cursor
+/// follow the click, the overlay stays open.
+#[test]
+fn solver_click_unselected_moves() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_solver_open();
+    assert!(ui.get_solver_overlay_open());
+    assert_eq!(ui.get_solver_overlay_selected(), 0); // f(X) row
+
+    // "Click" row 2 (left=) while row 0 is selected: solver-move(2 - 0).
+    ui.invoke_solver_move(2);
+    assert_eq!(ui.get_solver_overlay_selected(), 2);
+    assert!(ui.get_solver_overlay_open());
+    // The row cursor follows the click (empty buffers, no typing happened).
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): ")
+    );
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(2).as_deref(),
+        Some("left=: |")
+    );
+    // Nothing solved: no result panel was written.
+    assert_eq!(ui.get_solver_result_text().as_str(), "");
+}
+
+/// Task 7: each overlay header's CLOSE button fires that overlay's cancel
+/// callback (stat/fin/solver/poly). One test pins the contract for all
+/// four: open → CLOSE → closed, result panels untouched, main screen
+/// clean. The buttons themselves are slint wiring (Xvfb Step 4).
+#[test]
+fn overlay_close_cancels() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    // Stat: open → CLOSE → closed.
+    ui.invoke_stat_open_list();
+    assert!(ui.get_stat_overlay_open());
+    ui.invoke_stat_cancel();
+    assert!(!ui.get_stat_overlay_open());
+    assert_eq!(ui.get_stat_result_text().as_str(), "");
+
+    // Finance: open → CLOSE → closed.
+    ui.invoke_fin_open_tvm();
+    assert!(ui.get_finance_overlay_open());
+    ui.invoke_fin_cancel();
+    assert!(!ui.get_finance_overlay_open());
+    assert_eq!(ui.get_finance_result_text().as_str(), "");
+
+    // Solver: open → CLOSE → closed.
+    ui.invoke_solver_open();
+    assert!(ui.get_solver_overlay_open());
+    ui.invoke_solver_cancel();
+    assert!(!ui.get_solver_overlay_open());
+    assert_eq!(ui.get_solver_result_text().as_str(), "");
+
+    // Poly: open → CLOSE → closed.
+    ui.invoke_poly_open();
+    assert!(ui.get_poly_overlay_open());
+    ui.invoke_poly_cancel();
+    assert!(!ui.get_poly_overlay_open());
+    assert_eq!(ui.get_poly_result_text().as_str(), "");
+
+    // The main screen never saw a keystroke.
+    assert_eq!(ui.get_input_text().as_str(), "");
+    assert_eq!(ui.get_result_text().as_str(), "");
 }

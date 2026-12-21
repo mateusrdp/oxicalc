@@ -1078,7 +1078,9 @@ export component AppWindow inherits Window {
     // Stat overlay (Task 6b): list editor, regression and distribution
     // flows. Display-only like the mode menu: Rust renders title/rows/hint
     // and owns every state change; `capture-key-pressed` routes keys to the
-    // `stat-*` callbacks while `stat-overlay-open` is true.
+    // `stat-*` callbacks while `stat-overlay-open` is true. Task 7 adds the
+    // mode-menu mouse parity: clickable rows (two-step select/confirm) and
+    // a CLOSE header button firing `stat-cancel`.
     if root.stat-overlay-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -1089,19 +1091,82 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: root.stat-overlay-title;
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the title with CLOSE on the right (Task 7) — mouse
+            // parity for Esc. Same Rectangle + TouchArea ruling as Key and
+            // the mode menu (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.stat-overlay-title;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: stat-cta.pressed ? #585b70
+                        : (stat-cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    stat-cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.stat-cancel();
+                        }
+                    }
+                }
             }
 
-            for row[i] in root.stat-overlay-rows: Text {
-                text: i == root.stat-overlay-selected ? "> " + row : "  " + row;
-                color: i == root.stat-overlay-selected ? #cdd6f4 : #9399b2;
-                font-family: "monospace";
-                font-size: 15px;
+            // Clickable rows (Task 7): the mode-menu two-step wiring — an
+            // unselected row moves the selection, the selected row confirms.
+            for row[i] in root.stat-overlay-rows: Rectangle {
+                height: 30px;
+                preferred-height: 30px;
+                border-radius: 4px;
+                background: stat-rta.pressed ? #585b70
+                    : (stat-rta.has-hover ? #45475a
+                        : (i == root.stat-overlay-selected ? #313244 : transparent));
+
+                Text {
+                    text: i == root.stat-overlay-selected ? "> " + row : "  " + row;
+                    color: i == root.stat-overlay-selected ? #cdd6f4 : #9399b2;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                stat-rta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (i == root.stat-overlay-selected) {
+                            root.stat-confirm();
+                        } else {
+                            root.stat-move(i - root.stat-overlay-selected);
+                        }
+                    }
+                }
             }
 
             Text {
@@ -1117,7 +1182,9 @@ export component AppWindow inherits Window {
     // Finance overlay (Task 8): TVM solver and interest quick tools.
     // Display-only like the Stat overlay: Rust renders title/rows/hint and
     // owns every state change; `capture-key-pressed` routes keys to the
-    // `fin-*` callbacks while `finance-overlay-open` is true.
+    // `fin-*` callbacks while `finance-overlay-open` is true. Task 7 adds
+    // the mode-menu mouse parity: clickable rows and a CLOSE header button
+    // firing `fin-cancel`.
     if root.finance-overlay-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -1128,19 +1195,82 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: root.finance-overlay-title;
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the title with CLOSE on the right (Task 7) — mouse
+            // parity for Esc. Same Rectangle + TouchArea ruling as Key and
+            // the mode menu (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.finance-overlay-title;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: finance-cta.pressed ? #585b70
+                        : (finance-cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    finance-cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.fin-cancel();
+                        }
+                    }
+                }
             }
 
-            for row[i] in root.finance-overlay-rows: Text {
-                text: i == root.finance-overlay-selected ? "> " + row : "  " + row;
-                color: i == root.finance-overlay-selected ? #cdd6f4 : #9399b2;
-                font-family: "monospace";
-                font-size: 15px;
+            // Clickable rows (Task 7): the mode-menu two-step wiring — an
+            // unselected row moves the selection, the selected row confirms.
+            for row[i] in root.finance-overlay-rows: Rectangle {
+                height: 30px;
+                preferred-height: 30px;
+                border-radius: 4px;
+                background: finance-rta.pressed ? #585b70
+                    : (finance-rta.has-hover ? #45475a
+                        : (i == root.finance-overlay-selected ? #313244 : transparent));
+
+                Text {
+                    text: i == root.finance-overlay-selected ? "> " + row : "  " + row;
+                    color: i == root.finance-overlay-selected ? #cdd6f4 : #9399b2;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                finance-rta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (i == root.finance-overlay-selected) {
+                            root.fin-confirm();
+                        } else {
+                            root.fin-move(i - root.finance-overlay-selected);
+                        }
+                    }
+                }
             }
 
             Text {
@@ -1156,7 +1286,11 @@ export component AppWindow inherits Window {
     // Solver overlay (Task 10): the TI-84-like equation solver panel.
     // Display-only like the Stat/Finance overlays: Rust renders title/rows/
     // hint and owns every state change; `capture-key-pressed` routes keys to
-    // the `solver-*` callbacks while `solver-overlay-open` is true.
+    // the `solver-*` callbacks while `solver-overlay-open` is true. Task 7
+    // adds the mode-menu mouse parity: clickable rows and a CLOSE header
+    // button firing `solver-cancel`. Clicking the selected field row fires
+    // `solver-confirm` (Iterate) — the same two-step wiring as everywhere
+    // else; the resulting UX quirk is noted in the Task 7 report.
     if root.solver-overlay-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -1167,19 +1301,83 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: root.solver-overlay-title;
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the title with CLOSE on the right (Task 7) — mouse
+            // parity for Esc. Same Rectangle + TouchArea ruling as Key and
+            // the mode menu (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.solver-overlay-title;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: solver-cta.pressed ? #585b70
+                        : (solver-cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    solver-cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.solver-cancel();
+                        }
+                    }
+                }
             }
 
-            for row[i] in root.solver-overlay-rows: Text {
-                text: i == root.solver-overlay-selected ? "> " + row : "  " + row;
-                color: i == root.solver-overlay-selected ? #cdd6f4 : #9399b2;
-                font-family: "monospace";
-                font-size: 15px;
+            // Clickable rows (Task 7): the mode-menu two-step wiring — an
+            // unselected row moves the cursor, the selected row confirms
+            // (Iterate on the current field).
+            for row[i] in root.solver-overlay-rows: Rectangle {
+                height: 30px;
+                preferred-height: 30px;
+                border-radius: 4px;
+                background: solver-rta.pressed ? #585b70
+                    : (solver-rta.has-hover ? #45475a
+                        : (i == root.solver-overlay-selected ? #313244 : transparent));
+
+                Text {
+                    text: i == root.solver-overlay-selected ? "> " + row : "  " + row;
+                    color: i == root.solver-overlay-selected ? #cdd6f4 : #9399b2;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                solver-rta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (i == root.solver-overlay-selected) {
+                            root.solver-confirm();
+                        } else {
+                            root.solver-move(i - root.solver-overlay-selected);
+                        }
+                    }
+                }
             }
 
             Text {
@@ -1196,7 +1394,10 @@ export component AppWindow inherits Window {
     // panel. Display-only like the Solver overlay: Rust renders title/rows/
     // hint and owns every state change; `capture-key-pressed` routes keys
     // to the `poly-*` callbacks while `poly-overlay-open` is true. One
-    // coefficient line — no selection marker (no field navigation).
+    // coefficient line — no selection marker (no field navigation). Task 7
+    // adds only the CLOSE header button (firing `poly-cancel`): the single
+    // coefficient row stays display-only (no two-step wiring — there is no
+    // selection to move).
     if root.poly-overlay-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -1207,14 +1408,53 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: root.poly-overlay-title;
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the title with CLOSE on the right (Task 7) — mouse
+            // parity for Esc. Same Rectangle + TouchArea ruling as Key and
+            // the mode menu (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.poly-overlay-title;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: poly-cta.pressed ? #585b70
+                        : (poly-cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    poly-cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.poly-cancel();
+                        }
+                    }
+                }
             }
 
+            // Display-only row (Task 7 keeps it that way): no TouchArea, no
+            // selection background.
             for row in root.poly-overlay-rows: Text {
                 text: row;
                 color: #9399b2;
