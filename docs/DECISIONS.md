@@ -590,3 +590,20 @@ For matrix mode (v0.5 after the D-036 reordering), the user chose
 precedent, D-025) so `oxicalc-core` stays dependency-free (D-007/D-008).
 The `docs/DEPENDENCIES.md` inventory entry and version pin are recorded
 when the manifest changes in v0.5.
+
+## D-038 — Temporary `dead_code` allowance on `History::entry_texts`/`entry_expr` (accepted, 2026-12-21)
+
+v0.4 GUI-input plan task 2 lands the per-entry history accessors
+(`oxicalc-app/src/history.rs`: `entry_texts`, `entry_expr`) before their
+consumers exist: task 3 wires both (`refresh_history` fills the
+`history-entries` property from `entry_texts`; `on_history_recall` puts
+`entry_expr(i)` into the input line via the `history-recall` callback).
+`oxicalc-app` is a binary crate, so `pub` items nothing in-crate calls
+trip `dead_code` under `-D warnings`. Each method carries a scoped
+item-level `#[allow(dead_code)]` with a reason comment (D-026's
+scoped-allow style, as for `Lists::clear`): `history.rs` is an existing
+live module whose other items all have consumers, so the module-level
+allowance of the D-015/D-027–D-031 pattern would suppress future dead
+code module-wide. The allowances must be removed in the task 3 commit
+that wires the consumers, at which point this entry gains a resolution
+status clause per D-015's "resolved in task 9" pattern.
