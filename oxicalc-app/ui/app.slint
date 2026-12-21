@@ -484,8 +484,8 @@ export component AppWindow inherits Window {
                     return accept;
                 }
             }
-            // Ctrl+S opens the STO inline prompt (works in both modes; the
-            // keypad's STO button does the same in Scientific mode).
+            // Ctrl+S opens the STO inline prompt (works in all modes; the
+            // keypad's STO key does the same — Basic Row M, Full F3).
             if (event.modifiers.control && (event.text == "s" || event.text == "S")) {
                 root.stopping = true;
                 return accept;
