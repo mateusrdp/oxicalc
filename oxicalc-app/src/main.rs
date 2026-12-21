@@ -373,24 +373,10 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                 let mut c = cfg.borrow_mut();
                 menu_cycle(&mut c, row, delta)
             };
+            // Enum rows keep the menu open (design call 10: cycling is
+            // a fluid activity); every change persists immediately.
             if changed {
-                // Enum rows keep the menu open (design call 10: cycling is
-                // a fluid activity); every change persists immediately.
-                save_config(&cfg.borrow());
-                ui.set_status_text(status_text(&cfg.borrow()).into());
-                // Mode row changes retoggle the keypad strips (Tasks 11, 6b, 8).
-                apply_mode_display(&ui, &cfg.borrow());
-                // Leaving Stat/Finance mode drops any open overlay (the view
-                // side is cleared by apply_mode_display).
-                if cfg.borrow().mode != config::Mode::Stat {
-                    stat.borrow_mut().overlay = None;
-                    stat.borrow_mut().error = None;
-                }
-                if cfg.borrow().mode != config::Mode::Finance {
-                    fin.borrow_mut().overlay = None;
-                    fin.borrow_mut().error = None;
-                }
-                refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+                apply_menu_change(&ui, &cfg, &menu, &stat, &fin);
             }
         }
     });
@@ -399,6 +385,8 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
         let weak = weak.clone();
         let cfg = cfg.clone();
         let menu = menu.clone();
+        let stat = stat.clone();
+        let fin = fin.clone();
         move || {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -437,8 +425,21 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                 m.editing = Some(String::new());
                 drop(m);
                 refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+            } else {
+                // Enum row: confirm cycles the value forward (+1) — the
+                // Enter action per design D-c. Task 6 routes "click the
+                // selected row again" here, so confirm and Left must agree;
+                // the menu stays open (design call 10).
+                let row = m.selected;
+                drop(m);
+                let changed = {
+                    let mut c = cfg.borrow_mut();
+                    menu_cycle(&mut c, row, 1)
+                };
+                if changed {
+                    apply_menu_change(&ui, &cfg, &menu, &stat, &fin);
+                }
             }
-            // Enter on an enum row: no-op — Left/Right apply immediately.
         }
     });
 
@@ -1689,6 +1690,37 @@ fn insert_token(current: &str, token: &str, max_len: usize) -> String {
     }
 }
 
+/// Apply everything an enum menu change touches (Task 6): persist the
+/// config, refresh the status line, retoggle the mode display/keypad
+/// (Tasks 3–5), drop Stat/Finance overlays when their mode was left, and
+/// re-render the menu rows. Shared by the Left/Right cycle path and the
+/// confirm-on-enum path (the mouse "click again to change" action routes
+/// to `menu-confirm`).
+fn apply_menu_change(
+    ui: &AppWindow,
+    cfg: &std::rc::Rc<std::cell::RefCell<config::Config>>,
+    menu: &std::rc::Rc<std::cell::RefCell<MenuState>>,
+    stat: &std::rc::Rc<std::cell::RefCell<StatState>>,
+    fin: &std::rc::Rc<std::cell::RefCell<FinanceState>>,
+) {
+    save_config(&cfg.borrow());
+    ui.set_status_text(status_text(&cfg.borrow()).into());
+    // Mode row changes retoggle the keypad strips (Tasks 11, 6b, 8); the
+    // Keypad row (6) refreshes the func-row models via apply_mode_display.
+    apply_mode_display(ui, &cfg.borrow());
+    // Leaving Stat/Finance mode drops any open overlay (the view side is
+    // cleared by apply_mode_display).
+    if cfg.borrow().mode != config::Mode::Stat {
+        stat.borrow_mut().overlay = None;
+        stat.borrow_mut().error = None;
+    }
+    if cfg.borrow().mode != config::Mode::Finance {
+        fin.borrow_mut().overlay = None;
+        fin.borrow_mut().error = None;
+    }
+    refresh_menu_view(ui, &cfg.borrow(), &menu.borrow());
+}
+
 /// Persist the config after a menu change; failure warns, never crashes
 /// (the in-memory value stays authoritative until the next restart).
 fn save_config(cfg: &config::Config) {
@@ -1718,8 +1750,8 @@ fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
     ui.set_finance_mode(cfg.mode == Mode::Finance);
     // The keypad function row follows the mode (+ layout) — Task 3. Every
     // caller of this function is a mode/layout change point (startup, the
-    // mode-menu cycle), so the keypad refreshes there; `menu_confirm` only
-    // edits the numeric rows and needs no refresh.
+    // mode-menu cycle, the menu-confirm enum path via apply_menu_change),
+    // so the keypad refreshes there.
     refresh_keypad(ui, cfg);
     if cfg.mode != Mode::Stat {
         // Leaving Stat mode hides the strip, the result panel and any open

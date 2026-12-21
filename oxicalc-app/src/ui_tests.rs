@@ -114,7 +114,7 @@ fn redirect_config_home() {
     unsafe { std::env::set_var("XDG_CONFIG_HOME", &dir) };
 }
 
-/// Task 6b step 2: cycle the mode menu to Stat and confirm; the `stat-mode`
+/// Task 6b step 2: cycle the mode menu to Stat; the `stat-mode`
 /// display flag drives the Stat strip, and 1-Var Stats on Task 3's anchor
 /// list `{2,3,5,1,4}` fills the result panel with the golden values.
 #[test]
@@ -150,12 +150,12 @@ fn stat_mode_cycle_shows_stat_display_and_1var_result() {
         },
     );
 
-    // Basic → Scientific → Stat (enum rows apply immediately; Enter on an
-    // enum row is a no-op, so the menu stays open and the display is live).
+    // Basic → Scientific → Stat by cycling. (Task 6: confirm on an enum
+    // row now cycles +1, so this test deliberately stops at cycling — the
+    // confirm-cycles behaviour is pinned by menu_click_selected_confirms.)
     ui.invoke_toggle_mode_menu();
     ui.invoke_menu_cycle(1);
     ui.invoke_menu_cycle(1);
-    ui.invoke_menu_confirm();
     assert!(ui.get_stat_mode());
     assert!(!ui.get_scientific_mode());
     assert!(!ui.get_finance_mode());
@@ -375,7 +375,7 @@ fn dist_flow_computes_normal_cdf_and_validates_params() {
     assert!(panel.contains("value: 0.5"), "{panel}");
 }
 
-/// Task 8 step 2: cycle the mode menu to Finance and confirm; the
+/// Task 8 step 2: cycle the mode menu to Finance; the
 /// `finance-mode` display flag drives the Finance strip, and the TVM
 /// solver runs Task 7's loan anchor (finance.rs `anchor_a_car_loan_pmt`:
 /// N=48, I%=5, PV=9000, FV=0, P/Y=C/Y=12 → PMT ≈ −207.26364213581928)
@@ -411,14 +411,13 @@ fn finance_mode_cycle_solves_tvm_and_shows_panel() {
         },
     );
 
-    // Basic → Scientific → Stat → Finance (enum rows apply immediately;
-    // Enter on an enum row is a no-op, so the menu stays open and the
-    // display is live).
+    // Basic → Scientific → Stat → Finance by cycling. (Task 6: confirm on
+    // an enum row now cycles +1, so this test deliberately stops at
+    // cycling — confirm-cycles is pinned by menu_click_selected_confirms.)
     ui.invoke_toggle_mode_menu();
     ui.invoke_menu_cycle(1);
     ui.invoke_menu_cycle(1);
     ui.invoke_menu_cycle(1);
-    ui.invoke_menu_confirm();
     assert!(ui.get_finance_mode());
     assert!(!ui.get_stat_mode());
     assert_eq!(ui.get_status_text().as_str(), "FINANCE  DEG  NORMAL");
@@ -1637,4 +1636,169 @@ fn typing_after_keypad_click() {
     ui.invoke_insert_token("9".into());
     ui.invoke_clear_input();
     assert_eq!(ui.get_input_text().as_str(), "");
+}
+
+/// Task 6 (mode menu mouse support), contract level: the headless backend
+/// invokes callbacks directly (no pointer simulation), so "click row *i*"
+/// is modelled by what the slint row handler fires — for an unselected row,
+/// `menu-move(i - selected)`. Clicking row 2 while row 0 is selected moves
+/// the selection only: no config mutation, menu stays open. The slint
+/// wiring itself (Rectangle + TouchArea rows) is verified in Xvfb (Step 4).
+#[test]
+fn menu_click_unselected_moves_only() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_toggle_mode_menu();
+    assert!(ui.get_mode_menu_open());
+    assert_eq!(ui.get_menu_selected(), 0);
+
+    // "Click" row 2 (Number) while row 0 (Mode) is selected: the slint row
+    // handler fires `menu-move(2 - 0)` — selection moves, nothing changes.
+    ui.invoke_menu_move(2);
+    assert_eq!(ui.get_menu_selected(), 2);
+    assert!(ui.get_mode_menu_open());
+
+    // No config mutation: status text and the mode flags are untouched.
+    assert_eq!(ui.get_status_text().as_str(), "BASIC  DEG  NORMAL");
+    assert!(!ui.get_scientific_mode());
+    assert!(!ui.get_stat_mode());
+    assert!(!ui.get_finance_mode());
+}
+
+/// Task 6: clicking the *selected* row fires `menu-confirm`, which on an
+/// enum row cycles the value forward (+1) — mode Basic→Scientific on row
+/// 0, then Stat on a second confirm. Task 6 changes confirm-on-enum from
+/// the v0.3 no-op to a +1 cycle: the locked two-step mouse wiring routes
+/// "click the selected row again" to `menu-confirm`, and the hint line
+/// promises "click again to change". Keyboard Enter gains the same
+/// behaviour (the routing block stays untouched); the menu stays open
+/// across confirms (design call 10). Genuinely RED before the Task 6
+/// handler change: the old no-op leaves the mode at Basic.
+#[test]
+fn menu_click_selected_confirms() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_toggle_mode_menu();
+    assert_eq!(ui.get_menu_selected(), 0); // Mode row, value Basic
+
+    // "Click" the selected row again: confirm cycles the enum +1.
+    ui.invoke_menu_confirm();
+    assert!(ui.get_scientific_mode());
+    assert!(!ui.get_stat_mode());
+    assert!(!ui.get_finance_mode());
+    assert_eq!(ui.get_status_text().as_str(), "SCIENTIFIC  DEG  NORMAL");
+    // The menu stays open (design call 10: cycling is a fluid activity).
+    assert!(ui.get_mode_menu_open());
+    assert_eq!(ui.get_menu_selected(), 0);
+
+    // A second confirm cycles on: Scientific→Stat.
+    ui.invoke_menu_confirm();
+    assert!(ui.get_stat_mode());
+    assert_eq!(ui.get_status_text().as_str(), "STAT  DEG  NORMAL");
+    assert!(ui.get_mode_menu_open());
+}
+
+/// Task 6: the overlay header's CLOSE button fires `menu-cancel`, closing
+/// the menu without touching the config. The button itself is slint wiring
+/// (Xvfb Step 4); this pins the callback contract: cancel closes, and
+/// reopening resets the selection to row 0 (stale state cleared).
+#[test]
+fn menu_close_via_cancel() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_toggle_mode_menu();
+    ui.invoke_menu_move(3); // stale selection for the reopen-reset check
+    assert_eq!(ui.get_menu_selected(), 3);
+
+    // "Click" CLOSE: cancel closes the menu.
+    ui.invoke_menu_cancel();
+    assert!(!ui.get_mode_menu_open());
+    // No config mutation.
+    assert_eq!(ui.get_status_text().as_str(), "BASIC  DEG  NORMAL");
+
+    // Reopening resets to row 0 (toggle-mode-menu clears stale state).
+    ui.invoke_toggle_mode_menu();
+    assert!(ui.get_mode_menu_open());
+    assert_eq!(ui.get_menu_selected(), 0);
 }

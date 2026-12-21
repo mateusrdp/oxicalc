@@ -78,9 +78,11 @@ export component AppWindow inherits Window {
     // handler re-checks it as a backstop for non-keyboard paste paths.
     in property <int> max-input-length: 256;
 
-    // Mode menu (Task 10): display-only. Rust owns all state (open,
-    // selected row, numeric edit buffer) and renders the rows from the
-    // config; every change persists immediately.
+    // Mode menu (Task 10; mouse support Task 6): Rust owns all state
+    // (open, selected row, numeric edit buffer) and renders the rows from
+    // the config; every change persists immediately. The rows/CLOSE/
+    // status-line MODE trigger are clickable; the keyboard routing block
+    // (`capture-key-pressed`) is unchanged.
     in property <bool> mode-menu-open: false;
     in property <[string]> menu-rows: [];
     in property <int> menu-selected: 0;
@@ -538,12 +540,49 @@ export component AppWindow inherits Window {
             padding: 16px;
             spacing: 10px;
 
-            // Status line: mode, angle unit, notation (Task 9).
-            Text {
-                text: root.status-text;
-                color: #9399b2;
-                font-family: "monospace";
-                font-size: 13px;
+            // Status line: mode, angle unit, notation (Task 9) plus the MODE
+            // trigger (Task 6): a small clickable label opening the mode
+            // menu, mouse parity for the Row U MODE key. Rectangle +
+            // TouchArea, not Button (focus-steal risk, Key's ruling).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.status-text;
+                    color: #9399b2;
+                    font-family: "monospace";
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 48px;
+                    preferred-width: 48px;
+                    border-radius: 4px;
+                    background: mta.pressed ? #585b70
+                        : (mta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "MODE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    mta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.toggle-mode-menu();
+                        }
+                    }
+                }
             }
 
             // History scrollback; auto-scrolls to the newest entry (see the
@@ -928,10 +967,13 @@ export component AppWindow inherits Window {
         }
     }
 
-    // Mode menu overlay (Task 10). Display-only: Rust renders `menu-rows`
-    // and `menu-selected`; the FocusScope capture handler above intercepts
-    // the keys while `mode-menu-open` is true, so the input field never
-    // sees them and focus does not move.
+    // Mode menu overlay (Task 10; mouse support Task 6). Rust owns all
+    // state (open, selected row, numeric edit buffer) and renders the rows
+    // from the config; every change persists immediately. The rows, the
+    // header CLOSE and the status-line MODE trigger are clickable
+    // (Rectangle + TouchArea); the FocusScope capture handler above
+    // intercepts the keys while `mode-menu-open` is true, so the input
+    // field never sees them and focus does not move.
     if root.mode-menu-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -942,23 +984,89 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: "MODE";
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the MODE title centred, CLOSE on the right (Task 6) —
+            // mouse parity for Esc: CLOSE fires `menu-cancel`. Same
+            // Rectangle + TouchArea ruling as Key (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: "MODE";
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: cta.pressed ? #585b70
+                        : (cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.menu-cancel();
+                        }
+                    }
+                }
             }
 
-            for row[i] in root.menu-rows: Text {
-                text: i == root.menu-selected ? "> " + row : "  " + row;
-                color: i == root.menu-selected ? #cdd6f4 : #9399b2;
-                font-family: "monospace";
-                font-size: 16px;
+            // Clickable rows (Task 6): Rectangle + TouchArea per row with
+            // two-step semantics — clicking an unselected row moves the
+            // selection to it, clicking the selected row again confirms
+            // (cycles the enum value / starts the numeric edit). Hover and
+            // pressed drive the background, as on the keypad keys.
+            for row[i] in root.menu-rows: Rectangle {
+                height: 30px;
+                preferred-height: 30px;
+                border-radius: 4px;
+                background: rta.pressed ? #585b70
+                    : (rta.has-hover ? #45475a
+                        : (i == root.menu-selected ? #313244 : transparent));
+
+                Text {
+                    text: i == root.menu-selected ? "> " + row : "  " + row;
+                    color: i == root.menu-selected ? #cdd6f4 : #9399b2;
+                    font-family: "monospace";
+                    font-size: 16px;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                rta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (i == root.menu-selected) {
+                            root.menu-confirm();
+                        } else {
+                            root.menu-move(i - root.menu-selected);
+                        }
+                    }
+                }
             }
 
             Text {
-                text: "Up/Down move   Left/Right change   Enter edit   Esc close";
+                text: "Click a row to select, click again to change · Esc closes";
                 color: #585b70;
                 font-family: "monospace";
                 font-size: 12px;
