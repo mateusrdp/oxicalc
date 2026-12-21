@@ -55,6 +55,61 @@ component Key inherits Rectangle {
     }
 }
 
+// One shared overlay character pad (v0.4 Task 8, D-036): the mouse path for
+// the solver/poly/stat/finance overlays' keyboard vocabularies. `chars` and
+// `labels` are parallel models — labels are the displayed glyphs (`×`, `−`,
+// `␣`), chars are the exact tokens fired on `char-pressed` (the same
+// convention as the core grid and the keypad func row: no string parsing in
+// slint). The extra keys (`⌫`, the solver's `▲▼`, the action words) ride the
+// same models as sentinel tokens; each overlay's instantiation dispatches
+// them to its dedicated callbacks and forwards everything else to the
+// overlay's char callback.
+//
+// 6-column grid with runtime row/col (`i / 6` is float division, so
+// `Math.floor` yields the i32 row and `Math.mod` the column); a ragged last
+// row is fine. Sizing follows the Key ruling: `preferred-height` (not just
+// `height`) is what the layout reads as the cell's preferred size — without
+// it a GridLayout row collapses to zero (observed in Xvfb). Cells carry no
+// explicit width: the six columns share the grid's width equally. 12px keeps
+// the widest label (`ITERATE`) inside a column.
+component CharPad {
+    in property <[string]> chars: [];
+    in property <[string]> labels: [];
+    callback char-pressed(string);
+
+    GridLayout {
+        spacing: 6px;
+
+        for c[i] in chars : Rectangle {
+            row: Math.floor(i / 6);
+            col: Math.mod(i, 6);
+            height: 34px;
+            preferred-height: 34px;
+            border-radius: 6px;
+            background: key.pressed ? #585b70 : (key.has-hover ? #45475a : #313244);
+
+            Text {
+                text: root.labels[i];
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+            }
+
+            key := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                clicked => {
+                    root.char-pressed(c);
+                }
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "OxiCalc";
     preferred-width: 420px;
@@ -1169,6 +1224,34 @@ export component AppWindow inherits Window {
                 }
             }
 
+            // On-screen character pad (Task 8): the mouse path for the stat
+            // vocabulary. The extra keys ride the same models as sentinel
+            // tokens and dispatch to the overlay's dedicated callbacks;
+            // everything else is a list value for `stat-digit`.
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "-",
+                    ",", " ", "⌫", "OK", "CLOSE"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "−",
+                    ",", "␣", "⌫", "OK", "CLOSE"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.stat-backspace();
+                    } else if (c == "OK") {
+                        root.stat-confirm();
+                    } else if (c == "CLOSE") {
+                        root.stat-cancel();
+                    } else {
+                        root.stat-digit(c);
+                    }
+                }
+            }
+
             Text {
                 text: root.stat-overlay-hint;
                 color: #585b70;
@@ -1269,6 +1352,35 @@ export component AppWindow inherits Window {
                         } else {
                             root.fin-move(i - root.finance-overlay-selected);
                         }
+                    }
+                }
+            }
+
+            // On-screen character pad (Task 8): the mouse path for the
+            // finance vocabulary (no space/comma — TVM fields are single
+            // numbers, mirroring the routing). The extra keys dispatch to
+            // the overlay's dedicated callbacks; everything else is a TVM
+            // value for `fin-digit`.
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "-",
+                    "⌫", "OK", "CLOSE"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "−",
+                    "⌫", "OK", "CLOSE"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.fin-backspace();
+                    } else if (c == "OK") {
+                        root.fin-confirm();
+                    } else if (c == "CLOSE") {
+                        root.fin-cancel();
+                    } else {
+                        root.fin-digit(c);
                     }
                 }
             }
@@ -1380,6 +1492,43 @@ export component AppWindow inherits Window {
                 }
             }
 
+            // On-screen character pad (Task 8): the mouse path for the
+            // solver vocabulary. The extra keys ride the same models as
+            // sentinel tokens and dispatch to the overlay's dedicated
+            // callbacks; everything else is a parser character for
+            // `solver-char` (labels `× ÷ −` fire `* / -`, D-036 dual-input).
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "x",
+                    "+", "-", "*", "/",
+                    "^", "(", ")", "=", "⌫",
+                    "▲", "▼", "ITERATE", "CLOSE"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "x",
+                    "+", "−", "×", "÷",
+                    "^", "(", ")", "=", "⌫",
+                    "▲", "▼", "ITERATE", "CLOSE"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.solver-backspace();
+                    } else if (c == "▲") {
+                        root.solver-move(-1);
+                    } else if (c == "▼") {
+                        root.solver-move(1);
+                    } else if (c == "ITERATE") {
+                        root.solver-confirm();
+                    } else if (c == "CLOSE") {
+                        root.solver-cancel();
+                    } else {
+                        root.solver-char(c);
+                    }
+                }
+            }
+
             Text {
                 text: root.solver-overlay-hint;
                 color: #585b70;
@@ -1460,6 +1609,36 @@ export component AppWindow inherits Window {
                 color: #9399b2;
                 font-family: "monospace";
                 font-size: 15px;
+            }
+
+            // On-screen character pad (Task 8): the mouse path for the poly
+            // vocabulary. The extra keys ride the same models as sentinel
+            // tokens and dispatch to the overlay's dedicated callbacks;
+            // everything else is a coefficient character for `poly-char`.
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "-",
+                    "+", ",", " ", "⌫", "SOLVE",
+                    "CLOSE"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "−",
+                    "+", ",", "␣", "⌫", "SOLVE",
+                    "CLOSE"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.poly-backspace();
+                    } else if (c == "SOLVE") {
+                        root.poly-confirm();
+                    } else if (c == "CLOSE") {
+                        root.poly-cancel();
+                    } else {
+                        root.poly-char(c);
+                    }
+                }
             }
 
             Text {

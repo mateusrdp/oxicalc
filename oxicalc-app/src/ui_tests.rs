@@ -2048,3 +2048,239 @@ fn overlay_close_cancels() {
     assert_eq!(ui.get_input_text().as_str(), "");
     assert_eq!(ui.get_result_text().as_str(), "");
 }
+
+// ---- v0.4 Task 8: shared CharPad component ---------------------------------
+
+/// The four overlay CharPads' char sets (Task 8 brief, locked table with
+/// errata applied): exactly the keys that fire the overlay's char callback.
+/// The extra keys (`⌫`, the solver's `▲▼`, the action words) are not part of
+/// these sets — they ride the same models as sentinel tokens and dispatch to
+/// dedicated callbacks, so they are outside the keyboard-routing vocabulary.
+const SOLVER_PAD_CHARS: [char; 20] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', 'x', '+', '-', '*', '/', '^', '(', ')',
+    '=',
+];
+const POLY_PAD_CHARS: [char; 15] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '-', '+', ',', ' ',
+];
+const STAT_PAD_CHARS: [char; 14] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '-', ',', ' ',
+];
+const FIN_PAD_CHARS: [char; 12] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '-'];
+
+/// Extract the char vocabulary one overlay's `capture-key-pressed` block
+/// accepts, parsed from the app.slint source. Handles both comparison forms
+/// the routing uses: explicit equality (`event.text == "."`) and char ranges
+/// (`event.text >= "0" && event.text <= "9"`). The block is sliced between
+/// `start` and `end` markers so only that overlay's branch is read.
+fn routing_vocab(source: &str, start: &str, end: &str) -> std::collections::BTreeSet<char> {
+    let s = source
+        .find(start)
+        .unwrap_or_else(|| panic!("routing block {start:?} missing from app.slint"));
+    let e = source[s..]
+        .find(end)
+        .map(|i| s + i)
+        .unwrap_or_else(|| panic!("routing block end {end:?} missing from app.slint"));
+    let block = &source[s..e];
+    const EQ: &str = "event.text == \"";
+    const GE: &str = "event.text >= \"";
+    const LE: &str = "event.text <= \"";
+    let mut vocab = std::collections::BTreeSet::new();
+
+    // Explicit single-char comparisons.
+    let mut rest = block;
+    while let Some(i) = rest.find(EQ) {
+        let after = &rest[i + EQ.len()..];
+        let q = after.find('"').expect("unterminated routing literal");
+        let lit = &after[..q];
+        assert_eq!(
+            lit.chars().count(),
+            1,
+            "routing literal {lit:?} is not a single char"
+        );
+        vocab.insert(lit.chars().next().unwrap());
+        rest = &after[q + 1..];
+    }
+
+    // Char-range comparisons: `event.text >= "lo" && event.text <= "hi"`.
+    let mut rest = block;
+    while let Some(i) = rest.find(GE) {
+        let after = &rest[i + GE.len()..];
+        let q = after.find('"').expect("unterminated routing literal");
+        let lo = after[..q].chars().next().expect("empty range low bound");
+        let tail = &after[q + 1..];
+        let j = tail
+            .find(LE)
+            .expect("range comparison without an upper bound");
+        let hi_src = &tail[j + LE.len()..];
+        let q2 = hi_src.find('"').expect("unterminated routing literal");
+        let hi = hi_src[..q2].chars().next().expect("empty range high bound");
+        for c in lo..=hi {
+            vocab.insert(c);
+        }
+        rest = &hi_src[q2 + 1..];
+    }
+    vocab
+}
+
+/// Task 8 contract test 1: the four CharPad char sets equal the
+/// `capture-key-pressed` routing vocabularies parsed from app.slint —
+/// pinning the Task 8 errata so a future routing change must update the
+/// table (e.g. re-adding `<`/`>` to the solver routing, which has no
+/// comparison operator, would fail here).
+///
+/// Poly/Stat/Finance pads equal their routing vocabularies exactly. The
+/// solver routing accepts the parser's full `a-z A-Z` vocabulary, but the
+/// solver is single-variable: its pad keeps exactly the letter `x` (the
+/// variable key) and drops every other letter (approved spec, Task 8 brief
+/// errata).
+#[test]
+fn solver_charpad_set_matches_routing() {
+    let source = include_str!("../ui/app.slint");
+    let stat = routing_vocab(
+        source,
+        "if (root.stat-overlay-open) {",
+        "if (root.finance-overlay-open) {",
+    );
+    let fin = routing_vocab(
+        source,
+        "if (root.finance-overlay-open) {",
+        "if (root.solver-overlay-open) {",
+    );
+    let solver = routing_vocab(
+        source,
+        "if (root.solver-overlay-open) {",
+        "if (root.poly-overlay-open) {",
+    );
+    let poly = routing_vocab(
+        source,
+        "if (root.poly-overlay-open) {",
+        "// Finance mode shortcuts",
+    );
+    let set = |chars: &[char]| {
+        chars
+            .iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<char>>()
+    };
+
+    assert_eq!(
+        poly,
+        set(&POLY_PAD_CHARS),
+        "poly routing drifted from the CharPad table"
+    );
+    assert_eq!(
+        stat,
+        set(&STAT_PAD_CHARS),
+        "stat routing drifted from the CharPad table"
+    );
+    assert_eq!(
+        fin,
+        set(&FIN_PAD_CHARS),
+        "fin routing drifted from the CharPad table"
+    );
+
+    let letters: std::collections::BTreeSet<char> = ('a'..='z').chain('A'..='Z').collect();
+    assert!(
+        solver.iter().any(|c| letters.contains(c)),
+        "solver routing no longer accepts letters — the CharPad table needs updating"
+    );
+    // The pad keeps exactly one letter — `x`, the solver's variable — and
+    // drops every other letter, so compare against the routing minus all
+    // letters except `x`.
+    let only_x: std::collections::BTreeSet<char> = ['x'].into_iter().collect();
+    let letters_except_x: std::collections::BTreeSet<char> =
+        letters.difference(&only_x).copied().collect();
+    let solver_minus_other_letters: std::collections::BTreeSet<char> =
+        solver.difference(&letters_except_x).copied().collect();
+    assert_eq!(
+        solver_minus_other_letters,
+        set(&SOLVER_PAD_CHARS),
+        "solver routing drifted from the CharPad table"
+    );
+}
+
+/// Task 8 contract test 2: a real pointer click on the solver CharPad
+/// reaches `solver-char` — the mouse path appends to the equation field
+/// exactly like the keyboard. Repeated elements share one id, so
+/// `find_by_element_id("CharPad::key")` returns every instantiated key in
+/// model order: the solver pad is 20 chars + `⌫ ▲ ▼ ITERATE CLOSE` = 25
+/// keys, index 11 is `x` and index 5 is `5`. The other three overlays are
+/// then opened in turn to pin their table sizes on the slint side (poly 18,
+/// stat 17, fin 15).
+#[test]
+fn charpad_fires_char_callback() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_solver_open();
+    // Lay out at the real window size so the click hit-testing lands.
+    ui.show().ok();
+
+    let keys: Vec<_> =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "CharPad::key").collect();
+    assert_eq!(keys.len(), 25, "solver CharPad key count");
+
+    let button = slint::platform::PointerEventButton::Left;
+    keys[11].mock_single_click(button); // `x`
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): x|")
+    );
+    keys[5].mock_single_click(button); // `5`
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): x5|")
+    );
+
+    // The other pads: open each in turn (cancelling the previous) and pin
+    // the key counts of the locked table.
+    ui.invoke_solver_cancel();
+    ui.invoke_poly_open();
+    assert_eq!(
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "CharPad::key").count(),
+        18,
+        "poly CharPad key count"
+    );
+    ui.invoke_poly_cancel();
+    ui.invoke_stat_open_list();
+    assert_eq!(
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "CharPad::key").count(),
+        17,
+        "stat CharPad key count"
+    );
+    ui.invoke_stat_cancel();
+    ui.invoke_fin_open_tvm();
+    assert_eq!(
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "CharPad::key").count(),
+        15,
+        "fin CharPad key count"
+    );
+    ui.invoke_fin_cancel();
+}
