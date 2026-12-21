@@ -398,9 +398,10 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                     // Empty buffer: cancel the edit, keep the menu open.
                     None => refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow()),
                 }
-            } else if m.selected >= MENU_FIRST_NUMERIC_ROW {
+            } else if (MENU_FIRST_NUMERIC_ROW..=MENU_LAST_NUMERIC_ROW).contains(&m.selected) {
                 // Enter on a numeric row starts the edit with an empty
-                // buffer: the first digit typed replaces the value.
+                // buffer: the first digit typed replaces the value. Enum
+                // rows (including Keypad, row 6) never enter the buffer.
                 m.editing = Some(String::new());
                 drop(m);
                 refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
@@ -1496,11 +1497,14 @@ fn status_text(cfg: &config::Config) -> String {
     )
 }
 
-/// Number of rows in the mode menu (Task 10).
-const MENU_ROWS: usize = 6;
-/// Rows at or above this index are numeric (edited with digits); the rows
-/// below are enums (cycled with Left/Right).
+/// Number of rows in the mode menu (Task 10; v0.4 adds the Keypad row).
+const MENU_ROWS: usize = 7;
+/// Numeric menu rows (edited with digits) span this inclusive range; all
+/// other rows are enums (cycled with Left/Right). The v0.4 Keypad row (6)
+/// is an enum appended after the numeric rows, so the numeric rows are no
+/// longer a suffix of the menu.
 const MENU_FIRST_NUMERIC_ROW: usize = 4;
+const MENU_LAST_NUMERIC_ROW: usize = 5;
 /// Digits accepted in one numeric edit buffer (keeps parsing trivially in
 /// range; the TI-84's own numeric mode entries are similarly short).
 const MENU_DIGIT_CAP: usize = 6;
@@ -1531,7 +1535,7 @@ fn cycle_n<T: PartialEq + Copy>(cur: T, delta: i32, items: &[T]) -> T {
 /// change (they wrap); numeric rows are edited with digits, never cycled.
 /// Returns whether the config changed, so callers know to persist.
 fn menu_cycle(cfg: &mut config::Config, row: usize, delta: i32) -> bool {
-    use config::{AngleUnit, Mode, Notation, NumberFormat};
+    use config::{AngleUnit, KeypadLayout, Mode, Notation, NumberFormat};
     match row {
         0 => {
             cfg.mode = cycle_n(
@@ -1561,14 +1565,24 @@ fn menu_cycle(cfg: &mut config::Config, row: usize, delta: i32) -> bool {
             );
             true
         }
+        6 => {
+            cfg.keypad_layout = cycle_n(
+                cfg.keypad_layout,
+                delta,
+                &[KeypadLayout::Compact, KeypadLayout::Full],
+            );
+            true
+        }
         _ => false,
     }
 }
 
-/// Render the six menu rows from the config. While `editing` is `Some`, the
-/// given numeric row shows its buffer plus a cursor instead of its value.
+/// Render the seven menu rows from the config. While `editing` is `Some`,
+/// the given numeric row shows its buffer plus a cursor instead of its
+/// value; enum rows (including the v0.4 Keypad row) never take an edit
+/// buffer.
 fn menu_rows(cfg: &config::Config, editing: Option<(usize, &str)>) -> Vec<String> {
-    use config::{AngleUnit, Mode, Notation, NumberFormat};
+    use config::{AngleUnit, KeypadLayout, Mode, Notation, NumberFormat};
     let labels = [
         "Mode",
         "Angle",
@@ -1576,6 +1590,7 @@ fn menu_rows(cfg: &config::Config, editing: Option<(usize, &str)>) -> Vec<String
         "Notation",
         "Max input length",
         "Max expression depth",
+        "Keypad",
     ];
     let mut values = vec![
         match cfg.mode {
@@ -1603,9 +1618,14 @@ fn menu_rows(cfg: &config::Config, editing: Option<(usize, &str)>) -> Vec<String
         .to_string(),
         cfg.max_input_length.to_string(),
         cfg.max_expression_depth.to_string(),
+        match cfg.keypad_layout {
+            KeypadLayout::Compact => "Compact",
+            KeypadLayout::Full => "Full",
+        }
+        .to_string(),
     ];
     if let Some((row, buf)) = editing
-        && row < values.len()
+        && (MENU_FIRST_NUMERIC_ROW..=MENU_LAST_NUMERIC_ROW).contains(&row)
     {
         values[row] = format!("{buf}|");
     }
@@ -2633,6 +2653,46 @@ mod tests {
             let rows = menu_rows(&config::Config { mode, ..cfg }, None);
             assert_eq!(rows[0], label);
         }
+    }
+
+    #[test]
+    fn menu_cycle_row6() {
+        let mut cfg = config::Config::default();
+        let before = cfg;
+        // Row 6 (Keypad, v0.4) cycles Compact <-> Full, wrapping, and
+        // reports the change.
+        assert!(menu_cycle(&mut cfg, 6, 1));
+        assert_eq!(cfg.keypad_layout, config::KeypadLayout::Full);
+        assert!(menu_cycle(&mut cfg, 6, 1));
+        assert_eq!(cfg.keypad_layout, config::KeypadLayout::Compact);
+        // delta 2 on a two-value enum wraps back to the same value.
+        assert!(menu_cycle(&mut cfg, 6, 2));
+        assert_eq!(cfg.keypad_layout, config::KeypadLayout::Compact);
+        // Rows 0-5 are untouched: the whole config is back to its default.
+        assert_eq!(cfg, before);
+        // Cycling any other enum row never touches keypad_layout.
+        for row in 0..=3 {
+            let mut c = config::Config::default();
+            assert!(menu_cycle(&mut c, row, 1));
+            assert_eq!(c.keypad_layout, config::KeypadLayout::Compact);
+        }
+    }
+
+    #[test]
+    fn menu_rows_has_seven_rows() {
+        let cfg = config::Config::default();
+        let rows = menu_rows(&cfg, None);
+        assert_eq!(rows.len(), 7);
+        assert_eq!(rows[6], "Keypad: Compact");
+        let full = config::Config {
+            keypad_layout: config::KeypadLayout::Full,
+            ..cfg
+        };
+        assert_eq!(menu_rows(&full, None)[6], "Keypad: Full");
+        // Row 6 is cycle-only: an edit buffer never renders on it.
+        assert_eq!(menu_rows(&cfg, Some((6, "5")))[6], "Keypad: Compact");
+        // Numeric rows still render their edit buffers.
+        assert_eq!(menu_rows(&cfg, Some((4, "51")))[4], "Max input length: 51|");
     }
 
     #[test]
