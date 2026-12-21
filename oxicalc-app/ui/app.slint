@@ -98,8 +98,9 @@ export component AppWindow inherits Window {
     in property <bool> finance-mode: false;
     // Keypad function-row models (v0.4 Task 3, D-036): Rust fills the two
     // parallel models from the Key tables per mode+layout (`refresh_keypad`).
-    // Row M of the keypad renders them (Task 4); `keypad-full` selects the
-    // Full layout's F1–F4 rows instead (Task 5).
+    // The keypad's model row renders them (Task 4); in the Full layout
+    // (Task 5) `keypad-full` inserts the static F1–F3 rows above it and the
+    // model row becomes F4 (Row M's content never shows in Full).
     in property <bool> keypad-full: false;
     in property <[string]> keypad-func-labels: [];
     in property <[string]> keypad-func-actions: [];
@@ -688,11 +689,13 @@ export component AppWindow inherits Window {
 
             // On-screen keypad (v0.4 Task 4, D-036): dual input — every
             // operation also works by keyboard shortcut. Row U (utility),
-            // Row M (the mode function row — Rust fills the label/action
-            // models per mode+layout, `refresh_keypad`) and the core grid
-            // Rows 1–5 (all modes). While `stopping` the keypad hides and
-            // the STO prompt above is the only affordance; the placeholder
-            // branch is where Task 9 renders the letter picker.
+            // the Full layout's static F1–F3 rows (Task 5, `keypad-full`),
+            // the model-driven function row — Row M in Compact, F4 in Full
+            // (Rust fills the label/action models per mode+layout,
+            // `refresh_keypad`) — and the core grid Rows 1–5 (all modes).
+            // While `stopping` the keypad hides and the STO prompt above is
+            // the only affordance; the placeholder branch is where Task 9
+            // renders the letter picker.
             if !root.stopping: VerticalLayout {
                 spacing: 6px;
 
@@ -722,12 +725,115 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Row M: the mode function row — one shared handler
-                // dispatches on the action string (locked Key tables): the
-                // named actions map to their callbacks, `stovar` opens the
-                // STO prompt (verbatim mirror of the Ctrl+S branch in
-                // `capture-key-pressed`), anything else is a token for
-                // `insert-token`.
+                // Full layout only (Task 5, locked Key tables): F1–F3 are
+                // static function rows — identical in every mode — between
+                // Row U and the model row below. F4 IS that model row (see
+                // its comment): in Full the models carry the `ans` `,`
+                // prefix plus the mode block, so one row renders as Compact
+                // Row M or Full F4 and the dispatch chain stays single.
+
+                // F1: trigonometric functions (tokens are the labels).
+                if root.keypad-full: HorizontalLayout {
+                    spacing: 4px;
+
+                    Key {
+                        label: "sin(";
+                        activated => { root.insert-token("sin("); }
+                    }
+                    Key {
+                        label: "cos(";
+                        activated => { root.insert-token("cos("); }
+                    }
+                    Key {
+                        label: "tan(";
+                        activated => { root.insert-token("tan("); }
+                    }
+                    Key {
+                        label: "asin(";
+                        activated => { root.insert-token("asin("); }
+                    }
+                    Key {
+                        label: "acos(";
+                        activated => { root.insert-token("acos("); }
+                    }
+                    Key {
+                        label: "atan(";
+                        activated => { root.insert-token("atan("); }
+                    }
+                }
+
+                // F2: logarithms, exponentials and roots (tokens as labelled).
+                if root.keypad-full: HorizontalLayout {
+                    spacing: 4px;
+
+                    Key {
+                        label: "ln(";
+                        activated => { root.insert-token("ln("); }
+                    }
+                    Key {
+                        label: "log(";
+                        activated => { root.insert-token("log("); }
+                    }
+                    Key {
+                        label: "exp(";
+                        activated => { root.insert-token("exp("); }
+                    }
+                    Key {
+                        label: "10^(";
+                        activated => { root.insert-token("10^("); }
+                    }
+                    Key {
+                        label: "sqrt(";
+                        activated => { root.insert-token("sqrt("); }
+                    }
+                    Key {
+                        label: "nthroot(";
+                        activated => { root.insert-token("nthroot("); }
+                    }
+                }
+
+                // F3: permutations, constants and STO. `STO→` mirrors the
+                // model row's `stovar` action and the Ctrl+S branch in
+                // `capture-key-pressed` (same guard — opens the prompt).
+                if root.keypad-full: HorizontalLayout {
+                    spacing: 4px;
+
+                    Key {
+                        label: "nPr";
+                        activated => { root.insert-token("nPr"); }
+                    }
+                    Key {
+                        label: "nCr";
+                        activated => { root.insert-token("nCr"); }
+                    }
+                    Key {
+                        label: "!";
+                        activated => { root.insert-token("!"); }
+                    }
+                    Key {
+                        label: "π";
+                        activated => { root.insert-token("π"); }
+                    }
+                    Key {
+                        label: "e";
+                        activated => { root.insert-token("e"); }
+                    }
+                    Key {
+                        label: "STO→";
+                        activated => { root.stopping = true; }
+                    }
+                }
+
+                // Row M (Compact) / F4 (Full): the model-driven function
+                // row — one shared handler dispatches on the action string
+                // (locked Key tables): the named actions map to their
+                // callbacks, `stovar` opens the STO prompt (verbatim mirror
+                // of the Ctrl+S branch in `capture-key-pressed`), anything
+                // else is a token for `insert-token`. In Full the models
+                // carry the `ans` `,` prefix plus the mode block, so this
+                // row IS F4; Compact Row M's content (covered by F3/F4 in
+                // Full) never shows there — the handler is shared, not
+                // duplicated.
                 HorizontalLayout {
                     spacing: 4px;
 

@@ -1411,6 +1411,104 @@ fn keypad_models_per_mode() {
     );
 }
 
+/// Task 5 Key tables: Full-layout F4 = the `ans` `,` prefix plus the mode
+/// block — Stat appends `LIST 1-VAR REG DIST`, Finance appends `TVM INT`,
+/// Basic/Scientific append nothing (trig/log live in F1/F2, STO in F3).
+/// F1–F3 are static slint (locked in app.slint; their rendering is covered
+/// by the Xvfb check), so only the F4 models are asserted. Complements
+/// `keypad_models_per_mode` (Task 3, whole-model exact match): this pins
+/// the F4 prefix/suffix contract at the helper level and through the set
+/// models, including the ≤6-per-row cap.
+#[test]
+fn keypad_full_f4_models() {
+    // Helper level: the locked F4 arrays per mode.
+    let (labels, actions) = keypad_func_row(config::Mode::Basic, config::KeypadLayout::Full);
+    assert_eq!(labels.to_vec(), vec!["ans", ","]);
+    assert_eq!(actions.to_vec(), vec!["ans", ","]);
+    let (labels, actions) = keypad_func_row(config::Mode::Scientific, config::KeypadLayout::Full);
+    assert_eq!(labels.to_vec(), vec!["ans", ","]);
+    assert_eq!(actions.to_vec(), vec!["ans", ","]);
+    let (labels, actions) = keypad_func_row(config::Mode::Stat, config::KeypadLayout::Full);
+    assert_eq!(
+        labels.to_vec(),
+        vec!["ans", ",", "LIST", "1-VAR", "REG", "DIST"]
+    );
+    assert_eq!(
+        actions.to_vec(),
+        vec![
+            "ans",
+            ",",
+            "stat-list",
+            "stat-onevar",
+            "stat-reg",
+            "stat-dist"
+        ]
+    );
+    let (labels, actions) = keypad_func_row(config::Mode::Finance, config::KeypadLayout::Full);
+    assert_eq!(labels.to_vec(), vec!["ans", ",", "TVM", "INT"]);
+    assert_eq!(actions.to_vec(), vec!["ans", ",", "fin-tvm", "fin-int"]);
+
+    // Set-model level through the real display path (`apply_mode_display`):
+    // F4 = `ans` `,` prefix + mode block suffix; Basic/Sci append nothing.
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    for (mode, suffix_labels, suffix_actions) in [
+        (config::Mode::Basic, vec![], vec![]),
+        (config::Mode::Scientific, vec![], vec![]),
+        (
+            config::Mode::Stat,
+            vec!["LIST", "1-VAR", "REG", "DIST"],
+            vec!["stat-list", "stat-onevar", "stat-reg", "stat-dist"],
+        ),
+        (
+            config::Mode::Finance,
+            vec!["TVM", "INT"],
+            vec!["fin-tvm", "fin-int"],
+        ),
+    ] {
+        let cfg = config::Config {
+            mode,
+            keypad_layout: config::KeypadLayout::Full,
+            ..config::Config::default()
+        };
+        apply_mode_display(&ui, &cfg);
+        let labels = model_strings(&ui.get_keypad_func_labels());
+        let actions = model_strings(&ui.get_keypad_func_actions());
+        assert!(labels.len() <= 6, "{mode:?} F4 must fit one row");
+        assert_eq!(&labels[..2], ["ans", ","], "{mode:?} F4 prefix");
+        assert_eq!(&actions[..2], ["ans", ","], "{mode:?} F4 prefix");
+        assert_eq!(&labels[2..], suffix_labels, "{mode:?} F4 mode block");
+        assert_eq!(&actions[2..], suffix_actions, "{mode:?} F4 mode block");
+    }
+}
+
 /// Task 3: the keypad's token keys go through `insert-token`, which is
 /// all-or-nothing against the input cap: a token that would push the line
 /// past `max_input_length` is not inserted at all (no half-tokens); a token
