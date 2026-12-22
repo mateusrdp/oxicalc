@@ -1282,6 +1282,38 @@ export component AppWindow inherits Window {
                 }
             }
 
+            // On-screen digit pad (Task 11, R4): the mouse path for the
+            // numeric menu rows (Max input length / Max expression depth).
+            // The main keypad's digits fire `insert-token`, not
+            // `menu-digit`, so without this pad mouse users could not edit
+            // those two config values at all. Same sentinel-dispatch pattern
+            // as the overlay CharPads (Task 8): `⌫` fires `menu-backspace`,
+            // `OK` fires `menu-confirm`, everything else is a digit for
+            // `menu-digit`. Shown unconditionally while the menu is open:
+            // on enum rows the Rust handler ignores digits outside an edit
+            // (`on_menu_digit` only appends while a numeric edit buffer
+            // exists, and confirm starts one only on numeric rows) — the
+            // same behavior the keyboard routing block above has.
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", "⌫", "OK"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", "⌫", "OK"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.menu-backspace();
+                    } else if (c == "OK") {
+                        root.menu-confirm();
+                    } else {
+                        root.menu-digit(c);
+                    }
+                }
+            }
+
             Text {
                 text: "Click a row to select, click again to change · Esc closes";
                 color: #585b70;

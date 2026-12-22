@@ -1920,6 +1920,108 @@ fn menu_close_via_cancel() {
     assert_eq!(ui.get_menu_selected(), 0);
 }
 
+/// Task 11 (R4): the mode menu's on-screen digit pad is the mouse path for
+/// the numeric rows 4/5 — the main keypad's digits fire `insert-token`, not
+/// `menu-digit`, so without the pad mouse users could not change "Max input
+/// length"/"Max expression depth" at all. Real mock-clicks through
+/// `CharPad::key` pin the wiring: while the menu is open the pad is the
+/// only CharPad (12 keys: `0–9` `⌫` `OK`); digits append to the numeric
+/// edit buffer (the row shows it with a `|` cursor), `⌫` pops, and `OK`
+/// confirms — the value lands in the config, `max-input-length` syncs to
+/// the UI, and the menu closes. The trailing block pins the enum-row
+/// behavior mirrored from the keyboard routing: digits outside an edit are
+/// ignored (`on_menu_digit` only appends while a numeric edit buffer
+/// exists; confirm starts one only on numeric rows), so a digit click on
+/// row 0 changes nothing and does not cycle the enum.
+#[test]
+fn menu_digit_pad_edits_numeric_row() {
+    init_testing_platform();
+    redirect_config_home();
+    let cfg = std::rc::Rc::new(std::cell::RefCell::new(config::Config::default()));
+    let cfg_probe = cfg.clone();
+    let variables = std::rc::Rc::new(std::cell::RefCell::new(variables::Variables::new()));
+    let history = std::rc::Rc::new(std::cell::RefCell::new(history::History::new()));
+    let last_value = std::rc::Rc::new(std::cell::RefCell::new(None::<f64>));
+    let menu = std::rc::Rc::new(std::cell::RefCell::new(MenuState::default()));
+    let lists = std::rc::Rc::new(std::cell::RefCell::new(lists::Lists::new()));
+    let stat = std::rc::Rc::new(std::cell::RefCell::new(StatState::default()));
+    let fin = std::rc::Rc::new(std::cell::RefCell::new(FinanceState::default()));
+    let solver = std::rc::Rc::new(std::cell::RefCell::new(SolverState::default()));
+    let poly = std::rc::Rc::new(std::cell::RefCell::new(PolyState::default()));
+    let ui = AppWindow::new().expect("testing-backend window");
+    wire_callbacks(
+        &ui,
+        UiHandles {
+            cfg,
+            variables,
+            history,
+            last_value,
+            menu,
+            lists,
+            stat,
+            fin,
+            solver,
+            poly,
+        },
+    );
+
+    ui.invoke_toggle_mode_menu();
+    // Lay out at the real window size so the click hit-testing lands.
+    ui.show().ok();
+
+    // The menu pad is the only CharPad while the menu is open.
+    let keys: Vec<_> =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "CharPad::key").collect();
+    assert_eq!(keys.len(), 12, "menu digit pad key count");
+
+    let button = slint::platform::PointerEventButton::Left;
+    // Row 4 (Max input length): select + confirm starts the edit with an
+    // empty buffer — the same two-step the row clicks use.
+    ui.invoke_menu_move(4);
+    ui.invoke_menu_confirm();
+    assert_eq!(
+        ui.get_menu_rows().row_data(4).as_deref(),
+        Some("Max input length: |")
+    );
+
+    // Digits append to the edit buffer.
+    keys[1].mock_single_click(button); // `1`
+    keys[2].mock_single_click(button); // `2`
+    assert_eq!(
+        ui.get_menu_rows().row_data(4).as_deref(),
+        Some("Max input length: 12|")
+    );
+
+    // `⌫` pops the last digit.
+    keys[10].mock_single_click(button); // `⌫`
+    assert_eq!(
+        ui.get_menu_rows().row_data(4).as_deref(),
+        Some("Max input length: 1|")
+    );
+
+    // `OK` confirms: the config takes the value, the UI cap syncs, and the
+    // menu closes (a confirmed number completes the edit).
+    keys[11].mock_single_click(button); // `OK`
+    assert_eq!(cfg_probe.borrow().max_input_length, 1);
+    assert_eq!(ui.get_max_input_length(), 1);
+    assert!(!ui.get_mode_menu_open());
+
+    // Enum rows: digits are ignored, exactly as the keyboard path (reopen
+    // resets the selection to row 0, Mode — an enum).
+    ui.invoke_toggle_mode_menu();
+    assert!(ui.get_mode_menu_open());
+    let keys: Vec<_> =
+        i_slint_backend_testing::ElementHandle::find_by_element_id(&ui, "CharPad::key").collect();
+    assert_eq!(keys.len(), 12, "menu digit pad key count after reopen");
+    keys[7].mock_single_click(button); // `7` on row 0
+    assert!(ui.get_mode_menu_open());
+    assert_eq!(
+        ui.get_menu_rows().row_data(0).as_deref(),
+        Some("Mode: Basic")
+    );
+    assert!(!ui.get_scientific_mode()); // the enum did not cycle
+}
+
 /// Task 7 (overlay-row mouse support), contract level: the headless backend
 /// invokes callbacks directly (no pointer simulation), so "click row *i*" is
 /// modelled by what the slint row handler fires — for an unselected row,
@@ -2322,8 +2424,9 @@ fn solver_charpad_set_matches_routing() {
 /// exactly like the keyboard. Repeated elements share one id, so
 /// `find_by_element_id("CharPad::key")` returns every instantiated key in
 /// model order: the solver pad is 20 chars + `⌫ ▲ ▼ ITERATE CLOSE` = 25
-/// keys, index 11 is `x` and index 5 is `5`. The other three overlays are
-/// then opened in turn to pin their table sizes on the slint side (poly 18,
+/// keys, index 11 is `x`, index 5 is `5` and index 13 is the `−`-labelled
+/// minus key (fires the ASCII `-`). The other three overlays are then
+/// opened in turn to pin their table sizes on the slint side (poly 18,
 /// stat 17, fin 15).
 #[test]
 fn charpad_fires_char_callback() {
@@ -2375,6 +2478,13 @@ fn charpad_fires_char_callback() {
         ui.get_solver_overlay_rows().row_data(0).as_deref(),
         Some("f(X): x5|")
     );
+    // Reviewer hardening (Task 8): index 13 carries the `−` (U+2212) label
+    // but must fire the ASCII `-` the parser expects — pins label != char.
+    keys[13].mock_single_click(button); // `−` -> `-`
+    assert_eq!(
+        ui.get_solver_overlay_rows().row_data(0).as_deref(),
+        Some("f(X): x5-|")
+    );
 
     // The other pads: open each in turn (cancelling the previous) and pin
     // the key counts of the locked table.
@@ -2400,6 +2510,58 @@ fn charpad_fires_char_callback() {
         "fin CharPad key count"
     );
     ui.invoke_fin_cancel();
+}
+
+/// Number of quoted string literals in the first `[...]` array after `key:`
+/// inside `block`. The CharPad `chars`/`labels` arrays are flat string
+/// lists (no nested brackets, no escaped quotes), so half the quote count
+/// is the literal count; the component declaration's empty `[]` yields 0.
+fn array_literal_count(block: &str, key: &str) -> usize {
+    let i = block
+        .find(key)
+        .unwrap_or_else(|| panic!("CharPad block without {key:?}"));
+    let open = block[i..]
+        .find('[')
+        .map(|j| i + j)
+        .unwrap_or_else(|| panic!("no array after {key:?}"));
+    let close = block[open..]
+        .find(']')
+        .map(|j| open + j)
+        .expect("unterminated array literal");
+    let quotes = block[open + 1..close].matches('"').count();
+    assert_eq!(quotes % 2, 0, "unbalanced quotes in {key:?} array");
+    quotes / 2
+}
+
+/// Reviewer hardening (Task 8): every CharPad's `labels` array must be the
+/// same length as its `chars` array — slint does not cross-check the two at
+/// compile time, and a shorter `labels` would misalign or blank trailing
+/// key captions (`root.labels[i]` out of bounds). Pure source check over
+/// every `CharPad {` block in app.slint (the component declaration's empty
+/// arrays trivially match).
+#[test]
+fn charpad_labels_match_chars_length() {
+    let source = include_str!("../ui/app.slint");
+    let mut rest = source;
+    let mut pads = 0;
+    while let Some(i) = rest.find("CharPad {") {
+        let block = &rest[i..];
+        let chars = array_literal_count(block, "chars:");
+        let labels = array_literal_count(block, "labels:");
+        assert_eq!(
+            chars,
+            labels,
+            "CharPad #{} chars/labels length mismatch ({chars} vs {labels})",
+            pads + 1
+        );
+        pads += 1;
+        rest = &rest[i + "CharPad {".len()..];
+    }
+    // Declaration + menu/solver/poly/stat/fin instances.
+    assert!(
+        pads >= 6,
+        "expected the CharPad component + five instances, found {pads}"
+    );
 }
 
 /// Task 9 (STO letter picker, D-036): while `stopping`, the keypad area is
