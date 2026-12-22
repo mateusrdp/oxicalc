@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
-  "gitCommitHash": "8af65c2ab147524b6337f905c921972328324dfb",
-  "generatedAt": "2026-12-20T12:50:11.676Z",
+  "gitCommitHash": "bd8a23113c03fefe51dbac5f6937d8097805bb92",
+  "generatedAt": "2026-12-22T04:13:30.879Z",
   "files": {
     ".github/workflows/ci.yml": {
       "filePath": ".github/workflows/ci.yml",
@@ -15,12 +15,12 @@
     },
     "AGENTS.md": {
       "filePath": "AGENTS.md",
-      "contentHash": "e5a00aff7fbeff14063d1ee54d40edbab5b87d2be7a2c59eaec5cd4473799782",
+      "contentHash": "58c1bd46746239f0449fe27ea0a6846e83fa1a5c3fbaf37cc4e556c89dbf9256",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 98,
+      "totalLines": 100,
       "hasStructuralAnalysis": false
     },
     "CLAUDE.md": {
@@ -45,32 +45,32 @@
     },
     "README.md": {
       "filePath": "README.md",
-      "contentHash": "b519fffeef1e8ce01355290d790b6ae624a09e7ffe374e4e64bf5e4ed7da0647",
+      "contentHash": "357e789e3e782defb72f574e558da1b48d95c3bbf24ce5f45f45a7a8048c7854",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 35,
+      "totalLines": 37,
       "hasStructuralAnalysis": false
     },
     "ROADMAP.md": {
       "filePath": "ROADMAP.md",
-      "contentHash": "e3966dfc3e7821c8b0372755851e5c4b18fa94906a2a7a94df51739fd2ca57f0",
+      "contentHash": "35b5147ad71a939e76cff74d042236e3d6796cb295dcb46b84193c3fcaea879f",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 199,
+      "totalLines": 255,
       "hasStructuralAnalysis": false
     },
     "docs/DECISIONS.md": {
       "filePath": "docs/DECISIONS.md",
-      "contentHash": "962b76d3807c4a9c35922c5d3393e45e1a5b10da4389401164e740d9842290ea",
+      "contentHash": "7c173fb7e3bab100fe63c9ad10b2e58c4ac65fa8b5758daaa98962f334117f69",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 556,
+      "totalLines": 667,
       "hasStructuralAnalysis": false
     },
     "docs/DEPENDENCIES.md": {
@@ -85,22 +85,22 @@
     },
     "docs/LEARNINGS.md": {
       "filePath": "docs/LEARNINGS.md",
-      "contentHash": "c42fae4690d375735c61b24ba00572c9f2c9af74db249241bcf93f9d5360f14e",
+      "contentHash": "fcc20c310988d1329c224112603bc91b537d1582e237e359d81e108784d65706",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 199,
+      "totalLines": 238,
       "hasStructuralAnalysis": false
     },
     "docs/RUNBOOK.md": {
       "filePath": "docs/RUNBOOK.md",
-      "contentHash": "ea24166ef1ff8cdc5d1a2c474b4cfba2946ed07d2ba886d7dffccfe889783fa1",
+      "contentHash": "63055c59e6a61feb11c3c3ea872282cf465d61634e73e5b07b0df028dfdd28b9",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 42,
+      "totalLines": 58,
       "hasStructuralAnalysis": false
     },
     "docs/journal/001-kickoff-scaffold.md": {
@@ -215,20 +215,20 @@
     },
     "oxicalc-app/build.rs": {
       "filePath": "oxicalc-app/build.rs",
-      "contentHash": "99d2194638992cb1ce4ccb13585b6d142b3cf724aa0ee30512357b4c6a2cdbfe",
+      "contentHash": "f0e9e861679764876ef1bab348c68a3cb3375ac74d6379e70ba43a5844e16762",
       "functions": [
         {
           "name": "main",
           "owner": "",
           "params": [],
           "exported": false,
-          "lineCount": 3
+          "lineCount": 15
         }
       ],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 4,
+      "totalLines": 16,
       "hasStructuralAnalysis": true
     },
     "oxicalc-app/src/approx.rs": {
@@ -268,7 +268,7 @@
     },
     "oxicalc-app/src/config.rs": {
       "filePath": "oxicalc-app/src/config.rs",
-      "contentHash": "2c8511b0af4353de3bbd4034b3ed254cf80e6656375f0496288ec32b28402e8f",
+      "contentHash": "8603297ab703a8dc0446f4783682194afee9896f0f3d3b25cfbaa9fd079dffff",
       "functions": [
         {
           "name": "from",
@@ -286,7 +286,7 @@
           "params": [],
           "returnType": "Self",
           "exported": false,
-          "lineCount": 10
+          "lineCount": 11
         },
         {
           "name": "fmt",
@@ -389,6 +389,16 @@
           "lineCount": 5
         },
         {
+          "name": "KeypadLayout",
+          "methods": [],
+          "properties": [
+            "Compact",
+            "Full"
+          ],
+          "exported": true,
+          "lineCount": 5
+        },
+        {
           "name": "Config",
           "methods": [
             "default"
@@ -399,10 +409,11 @@
             "notation",
             "number_format",
             "max_input_length",
-            "max_expression_depth"
+            "max_expression_depth",
+            "keypad_layout"
           ],
           "exported": true,
-          "lineCount": 13
+          "lineCount": 16
         },
         {
           "name": "ConfigError",
@@ -432,6 +443,7 @@
         "Notation",
         "NumberFormat",
         "AngleUnit",
+        "KeypadLayout",
         "Config",
         "ConfigError",
         "config_dir",
@@ -439,7 +451,7 @@
         "load",
         "save"
       ],
-      "totalLines": 396,
+      "totalLines": 440,
       "hasStructuralAnalysis": true
     },
     "oxicalc-app/src/distributions.rs": {
@@ -1007,7 +1019,7 @@
     },
     "oxicalc-app/src/history.rs": {
       "filePath": "oxicalc-app/src/history.rs",
-      "contentHash": "eee498a9a3df120d3a9eaffdb221dcbdff8806bfb3a241aa518736426fc34b09",
+      "contentHash": "b49c4d91451fe5f265394f4f85a7ad2f135b73bc464de3bc4bf8307b62c004f5",
       "functions": [
         {
           "name": "new",
@@ -1052,12 +1064,30 @@
           "lineCount": 13
         },
         {
+          "name": "entry_expr",
+          "owner": "History",
+          "params": [
+            "i"
+          ],
+          "returnType": "Option<&str>",
+          "exported": true,
+          "lineCount": 3
+        },
+        {
           "name": "history_text",
           "owner": "History",
           "params": [],
           "returnType": "String",
           "exported": true,
           "lineCount": 7
+        },
+        {
+          "name": "entry_texts",
+          "owner": "History",
+          "params": [],
+          "returnType": "Vec<String>",
+          "exported": true,
+          "lineCount": 6
         }
       ],
       "classes": [
@@ -1089,7 +1119,9 @@
             "ans",
             "recall_prev",
             "recall_next",
-            "history_text"
+            "entry_expr",
+            "history_text",
+            "entry_texts"
           ],
           "properties": [
             "entries",
@@ -1116,9 +1148,11 @@
         "ans",
         "recall_prev",
         "recall_next",
-        "history_text"
+        "entry_expr",
+        "history_text",
+        "entry_texts"
       ],
-      "totalLines": 169,
+      "totalLines": 236,
       "hasStructuralAnalysis": true
     },
     "oxicalc-app/src/lists.rs": {
@@ -1278,7 +1312,7 @@
     },
     "oxicalc-app/src/main.rs": {
       "filePath": "oxicalc-app/src/main.rs",
-      "contentHash": "d7fdd006cb1c4b5768dfdc7b61fcaf258ebf4294d579a18a3f95813dbc486a4b",
+      "contentHash": "5b48e2957ba96b6bcc1181aeabffdfe15ad8b37b004fe466575ca2d9a6090705",
       "functions": [
         {
           "name": "main",
@@ -1296,7 +1330,7 @@
             "handles"
           ],
           "exported": false,
-          "lineCount": 1352
+          "lineCount": 1386
         },
         {
           "name": "load_variables",
@@ -1338,7 +1372,7 @@
           ],
           "returnType": "bool",
           "exported": false,
-          "lineCount": 34
+          "lineCount": 42
         },
         {
           "name": "menu_rows",
@@ -1349,7 +1383,7 @@
           ],
           "returnType": "Vec<String>",
           "exported": false,
-          "lineCount": 48
+          "lineCount": 54
         },
         {
           "name": "parse_menu_number",
@@ -1372,6 +1406,19 @@
           "returnType": "String",
           "exported": false,
           "lineCount": 7
+        },
+        {
+          "name": "apply_menu_change",
+          "owner": "",
+          "params": [
+            "ui",
+            "cfg",
+            "menu",
+            "stat",
+            "fin"
+          ],
+          "exported": false,
+          "lineCount": 24
         },
         {
           "name": "save_config",
@@ -1401,7 +1448,38 @@
             "cfg"
           ],
           "exported": false,
-          "lineCount": 18
+          "lineCount": 23
+        },
+        {
+          "name": "refresh_history",
+          "owner": "",
+          "params": [
+            "ui",
+            "history"
+          ],
+          "exported": false,
+          "lineCount": 8
+        },
+        {
+          "name": "refresh_keypad",
+          "owner": "",
+          "params": [
+            "ui",
+            "cfg"
+          ],
+          "exported": false,
+          "lineCount": 9
+        },
+        {
+          "name": "keypad_func_row",
+          "owner": "",
+          "params": [
+            "mode",
+            "layout"
+          ],
+          "returnType": "(&'static [&'static str], &'static [&'static str])",
+          "exported": false,
+          "lineCount": 40
         },
         {
           "name": "cycle_index",
@@ -1511,7 +1589,7 @@
             "stat"
           ],
           "exported": false,
-          "lineCount": 78
+          "lineCount": 82
         },
         {
           "name": "default",
@@ -1586,7 +1664,7 @@
             "fin"
           ],
           "exported": false,
-          "lineCount": 73
+          "lineCount": 81
         },
         {
           "name": "solver_field_mut",
@@ -1639,7 +1717,7 @@
             "s"
           ],
           "exported": false,
-          "lineCount": 28
+          "lineCount": 25
         },
         {
           "name": "parse_poly_coeffs",
@@ -1808,7 +1886,7 @@
       ],
       "imports": [],
       "exports": [],
-      "totalLines": 2733,
+      "totalLines": 2953,
       "hasStructuralAnalysis": true
     },
     "oxicalc-app/src/poly.rs": {
@@ -2275,7 +2353,7 @@
     },
     "oxicalc-app/src/ui_tests.rs": {
       "filePath": "oxicalc-app/src/ui_tests.rs",
-      "contentHash": "493fc8c1b6f82d40d5fb242368457a60f1db1d2e733cd262d3d35072a1f3fad9",
+      "contentHash": "e3a08f55b38d40ed1f0bb0b14cf8c84d444e0e7f3d57de5c009fe06a73627d4b",
       "functions": [
         {
           "name": "init_testing_platform",
@@ -2331,7 +2409,7 @@
           "owner": "",
           "params": [],
           "exported": false,
-          "lineCount": 92
+          "lineCount": 91
         },
         {
           "name": "interest_tools_label_interest_vs_accumulated",
@@ -2395,6 +2473,193 @@
           "params": [],
           "exported": false,
           "lineCount": 64
+        },
+        {
+          "name": "model_strings",
+          "owner": "",
+          "params": [
+            "model"
+          ],
+          "returnType": "Vec<String>",
+          "exported": false,
+          "lineCount": 6
+        },
+        {
+          "name": "backspace_deletes_last_char",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 33
+        },
+        {
+          "name": "backspace_utf8_safe",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 35
+        },
+        {
+          "name": "backspace_empty_noop",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 32
+        },
+        {
+          "name": "history_recall_puts_expr_in_input",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 49
+        },
+        {
+          "name": "history_entries_model_updates",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 52
+        },
+        {
+          "name": "history_row_click_recalls_expr",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 51
+        },
+        {
+          "name": "keypad_models_per_mode",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 133
+        },
+        {
+          "name": "keypad_full_f4_models",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 88
+        },
+        {
+          "name": "keypad_token_respects_input_cap",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 44
+        },
+        {
+          "name": "typing_after_keypad_click",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 68
+        },
+        {
+          "name": "menu_click_unselected_moves_only",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 46
+        },
+        {
+          "name": "menu_click_selected_confirms",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 49
+        },
+        {
+          "name": "menu_close_via_cancel",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 45
+        },
+        {
+          "name": "menu_digit_pad_edits_numeric_row",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 87
+        },
+        {
+          "name": "stat_click_selected_confirms",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 56
+        },
+        {
+          "name": "fin_click_move_delta",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 47
+        },
+        {
+          "name": "solver_click_unselected_moves",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 50
+        },
+        {
+          "name": "overlay_close_cancels",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 62
+        },
+        {
+          "name": "routing_vocab",
+          "owner": "",
+          "params": [
+            "source",
+            "start",
+            "end"
+          ],
+          "returnType": "std::collections::BTreeSet<char>",
+          "exported": false,
+          "lineCount": 49
+        },
+        {
+          "name": "solver_charpad_set_matches_routing",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 64
+        },
+        {
+          "name": "charpad_fires_char_callback",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 82
+        },
+        {
+          "name": "array_literal_count",
+          "owner": "",
+          "params": [
+            "block",
+            "key"
+          ],
+          "returnType": "usize",
+          "exported": false,
+          "lineCount": 16
+        },
+        {
+          "name": "charpad_labels_match_chars_length",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 23
+        },
+        {
+          "name": "stopping_picker_stores_letter",
+          "owner": "",
+          "params": [],
+          "exported": false,
+          "lineCount": 91
         }
       ],
       "classes": [],
@@ -2413,7 +2678,7 @@
         }
       ],
       "exports": [],
-      "totalLines": 1098,
+      "totalLines": 2671,
       "hasStructuralAnalysis": true
     },
     "oxicalc-app/src/variables.rs": {
@@ -2563,12 +2828,12 @@
     },
     "oxicalc-app/ui/app.slint": {
       "filePath": "oxicalc-app/ui/app.slint",
-      "contentHash": "487abe15a471c8b754a220cfbd76ff1b6e40ab0277ff5e446fb9da7c6a9b2498",
+      "contentHash": "df7297afaeef3d1d99a4cae847918bfa4eb906d1b6bb967b408a36d1509bc5df",
       "functions": [],
       "classes": [],
       "imports": [],
       "exports": [],
-      "totalLines": 952,
+      "totalLines": 1855,
       "hasStructuralAnalysis": false
     },
     "oxicalc-core/Cargo.toml": {
@@ -3647,6 +3912,36 @@
       "exports": [],
       "totalLines": 502,
       "hasStructuralAnalysis": true
+    },
+    "docs/journal/005-v0.4-gui-input.md": {
+      "filePath": "docs/journal/005-v0.4-gui-input.md",
+      "contentHash": "1838fb126f8c97f82be80d48546a833eec195fbcba18a7f80e9d04603a078d9c",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 31,
+      "hasStructuralAnalysis": false
+    },
+    "docs/superpowers/plans/2026-12-21-v0.4-gui-input.md": {
+      "filePath": "docs/superpowers/plans/2026-12-21-v0.4-gui-input.md",
+      "contentHash": "6b219a68be5bea648610a4c0fa00fca47864d304a467b3697072c3ced38ba514",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 304,
+      "hasStructuralAnalysis": false
+    },
+    "docs/superpowers/specs/2026-12-21-v0.4-gui-input-design.md": {
+      "filePath": "docs/superpowers/specs/2026-12-21-v0.4-gui-input-design.md",
+      "contentHash": "84f702952d1327862f3dd615343a61fc117b745f9e4244bd94c7facbb0da7c46",
+      "functions": [],
+      "classes": [],
+      "imports": [],
+      "exports": [],
+      "totalLines": 245,
+      "hasStructuralAnalysis": false
     }
   }
 }
