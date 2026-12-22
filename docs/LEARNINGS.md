@@ -196,3 +196,42 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   pattern appears in it (or in the wrapping shell) — it can kill its own
   shell. Kill by explicit PID, or `pkill -x <exact-process-name>` /
   `pgrep -x` first. Bit me killing the Xvfb driver's parent shell.
+
+## 2026-12-22 — Xvfb mouse injection: geometry detection, drag-vs-click, focus races
+
+- **Element geometry → coordinate clicks.** Xvfb has no element ids, so
+  the driver detects targets as colored pixel bands in the capture
+  (e.g. SEL `#313244` rows) and clicks band centers. Bands of *similar
+  height* collide: the menu's CLOSE button (h=25, w=55) matched a
+  selected-row scan (h 25-36) and sent clicks to the wrong row. Every
+  band matcher needs a discriminating filter — x-extent > 200 separates
+  full-width rows from buttons; a `y1 ≤ 486` bound separates result
+  cards (end y477) from the input field (y488+) and bright keypad
+  labels. Headless counterpart that *does* have ids:
+  `ElementHandle::find_by_element_id` + `mock_single_click` in
+  `ui_tests` (repeated elements share one id and come back in model
+  order).
+- **Drag-vs-click is already disambiguated.** The spec's click-vs-drag
+  risk did not materialize: a 14-step drag-pan over the history
+  Flickable does not fire row `clicked` (no recall), and even a ~6px
+  sub-threshold drag does not recall. Drag-pan assertions need an
+  *overflowing* history (≥ ~12 entries at 44px pitch) or the view
+  cannot move and the check silently proves nothing.
+- **Focus races.** The first `set_input_focus` after launch can drop
+  subsequent key events; the reliable arm pattern is focus → click
+  inside the input field → focus again. `SetInputFocus` on a not-yet-
+  mapped window raises `BadMatch` against a fresh Xvfb — wait for
+  `IsViewable` first. Keypad/overlay clicks need **no** focus at all
+  (slint buttons don't take it); only keyboard typing does. The input
+  field's blinking cursor makes pixel-count "has text" checks flaky —
+  use the horizontal text **extent** (> 6px = text present).
+- **Fresh Xvfb per phase.** Cross-phase state (window, cursor, stale
+  config) leaked between phases in one shared-Xvfb run; one fresh
+  Xvfb + `hard_cleanup` (pkill app and `Xvfb :99`, remove
+  `/tmp/.X11-unix/X99` + lock) per phase is the stable pattern.
+  Capture `video_size` must equal the Xvfb screen size (420x880 for
+  v0.4). Park the pointer on a neutral scrim spot before capturing —
+  the white X is Xvfb's cursor.
+- Working driver + phase scripts: `/tmp/opencode/v04-driver.py`
+  (importlib-imported by `t8-verify.py` / `t11-verify.py`; recreate
+  from this entry if /tmp is wiped).

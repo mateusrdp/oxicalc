@@ -1,12 +1,18 @@
 # Roadmap
 
-Feature and UI reference: **TI-84 Plus CE** — mode system, Y=/mode-menu
-mental model, MathPrint-style notation, ANS/memory behavior. Do not clone
-the 50-button layout literally; lean into the keyboard and big screen.
+Feature reference: **TI-84 Plus CE** — the TI-84 is inspiration and
+reference for the **feature set** (mode system, MathPrint-style notation,
+ANS/memory behavior), not the interaction model. Do not clone the
+50-button layout literally.
+
+Interaction model (D-036): **keyboard and mouse/touch in parallel.**
+OxiCalc is not keyboard-driven: every operation is reachable by keyboard
+shortcut and by on-screen GUI control (numbers and operations). The GUI
+input layer is v0.4; it is critical for the mobile milestone.
 
 Product priorities, in order: **(1) performance, (2) portability,
-(3) UI polish.** Every milestone keeps keystroke-to-render instant and
-core logic free of Linux-only or desktop-only assumptions.
+(3) UI polish.** Every milestone keeps input-to-render instant and core
+logic free of Linux-only or desktop-only assumptions.
 
 ## Milestone rules
 
@@ -23,8 +29,9 @@ core logic free of Linux-only or desktop-only assumptions.
   section, and the specific files needed. Search/grep instead of dumping
   whole files or trees into context.
 
-Order is fixed, with one agreed exception: **v0.3's finance piece may be
-pulled earlier on request.**
+Order is fixed. Reorderings to date: v0.3's finance piece was pulled
+earlier on request, and the GUI input layer moved ahead of matrix mode
+(D-036, 2026-12-21).
 
 ---
 
@@ -86,7 +93,7 @@ Confirmed v0.2 scope (user decision, session 02): `1E5`-style
 scientific-notation input and implicit multiplication (`2π`, `2(3+4)`)
 are both IN v0.2.
 
-## v0.3 — Statistics + numeric solver + Finance mode  (moderate) — done (session 04, PR pending)
+## v0.3 — Statistics + numeric solver + Finance mode  (moderate) — done (session 04, PR #3 merged)
 
 Learned in v0.2 that apply here:
 
@@ -119,18 +126,60 @@ Learned in v0.2 that apply here:
 
 Deferred from v0.3 (recorded, user-approved): see journal 004 debt list —
 sci-strip row clipped at preferred 620px height (v0.2 origin) and the
-polish carry-overs now listed under v0.4.
+polish carry-overs now listed under v0.5 (moved by D-036).
 
-## v0.4 — Matrix mode  (moderate) ← next milestone
+## v0.4 — On-screen GUI input layer + mouse support  (moderate) — done (session 05, PR #4)
+
+The interaction-model change (D-036): OxiCalc stops being keyboard-driven.
+Design spec first (`docs/superpowers/specs/`), then implement.
+
+- [x] On-screen numeric/operation keypad (digits, `+ - * / ^ ( )`, ENTER,
+      backspace, mode-relevant function keys), clickable in every mode;
+      keyboard shortcuts keep working — no regression
+      (Compact + Full layouts, mode-adaptive; Tasks 1–5, 7)
+- [x] Mouse/touch pass over existing surfaces: input line, mode menu,
+      keypad strips, stat/finance/solver/poly overlays — verify every
+      control is clickable and fix gaps; history interaction by click
+      (menu rows + CLOSE, four overlay CharPads, STO letter picker,
+      history rows with drag pan + click-to-recall; Tasks 6, 8–10)
+- [x] Touch-ready hit targets and spacing (full mobile UX stays in the
+      mobile milestone)
+- [x] Contract tests for the new input paths + Xvfb matrix re-verification
+      including mouse injection (265 tests; 79/79 mouse-only Xvfb checks,
+      journal 005)
+
+Learned in v0.4 that apply to v0.5:
+
+- The shared `CharPad` component (display glyph / fired ASCII sentinel
+  dispatch) is the reusable pattern for any new symbol-entry surface —
+  matrix dimension entry and element editing should reuse it, not fork it.
+- Click-vs-drag on scrollable surfaces needs the <5px both-axes gate +
+  Flickable interception (Task 10); matrix editor scrolling inherits this.
+- Xvfb XTEST mouse-injection driver recipe is in `docs/LEARNINGS.md`
+  (2026-12-22 entry); reuse it for matrix-mode verification.
+- Menu-numeric-row editing now has an on-screen digit pad (D-041); matrix
+  dimensions (rows/cols 1–99?) may want the same treatment — decide from
+  source, not guess.
+
+Deferred from v0.4 (recorded, user-approved 2026-12-22): REG X/Y stage
+display, post-poly-SOLVE keypad clip, Stat OK overlay behavior — all moved
+to the v0.5 polish carry-overs list below.
+
+## v0.5 — Matrix mode  (moderate)
+
+Moved behind the GUI input layer by D-036 (2026-12-21).
 
 - [ ] Matrix editor (dimensioned entry), `+ - * /`, transpose, determinant,
-      inverse, RREF, identity
-- [ ] Decide `nalgebra` vs in-core (v0.3-era dep policy applies)
+      inverse, RREF, identity — dual-input UI per D-036
+- [ ] `nalgebra` for matrix arithmetic (D-037): app-level dependency
+      following the `statrs` precedent; `oxicalc-core` stays
+      dependency-free. Justify in `docs/DEPENDENCIES.md` +
+      `docs/DECISIONS.md` before touching manifests
 - [ ] Complex numbers only if already free from earlier milestones;
       otherwise skip
 
-Polish carry-overs to fold in (recorded in journal 004, user-approved
-deferrals):
+Polish carry-overs to fold in (recorded in journal 004 + 005,
+user-approved deferrals; move with the matrix milestone per D-036):
 
 - [ ] Fix Scientific strip last-row clipping at the app's preferred 620px
       height (v0.2 origin; tighten sci-strip row heights/spacing or raise
@@ -140,8 +189,14 @@ deferrals):
 - [ ] Close the `69!` / `1E5+1` golden-test gap
 - [ ] Replace the `÷` glyph with an accepted notation
 - [ ] De-duplicate the verbatim slint overlay blocks (Task 11 review M3)
+- [ ] REG mode: X/Y regression stages indistinguishable on screen — propose
+      a stage-suffixed result title (v0.4 follow-up, journal 005)
+- [ ] Post-poly-SOLVE the keypad is clipped ~23px at the preferred 880px
+      height (pre-existing v0.4 layout issue; re-verify with Xvfb driver)
+- [ ] Stat overlay OK keeps the overlay open (Enter parity, user decision
+      2026-12-22); revisit only if a touch user finds it surprising
 
-## v0.5 — Basic graphing  (moderate–hard) — deliberately scoped down
+## v0.6 — Basic graphing  (moderate–hard) — deliberately scoped down
 
 - [ ] Y= style editor: up to 10 function slots (TI-84 style), enable/disable
 - [ ] Plot: rectangular functions only. Pan (drag), zoom in/out/reset,
@@ -153,7 +208,7 @@ deferrals):
 Explicitly OUT: parametric, polar, sequences, inequalities, multiple
 styles, 3D. If any of these feel necessary, stop and ask the user.
 
-## v0.6 — Desktop packaging + distribution  (moderate, DevOps-heavy)
+## v0.7 — Desktop packaging + distribution  (moderate, DevOps-heavy)
 
 Packaging, fully self-hosted, **no third-party services**:
 
@@ -172,7 +227,7 @@ Packaging, fully self-hosted, **no third-party services**:
 - [ ] F-Droid prep: verify Slint license acceptability; document F-Droid
       build metadata requirements in `docs/PACKAGING.md` for later
 
-## v0.7 — Mobile: Android + iOS  (hard)
+## v0.8 — Mobile: Android + iOS  (hard)
 
 - [ ] Android: Slint Android shell, build signed (debug/self-signed) APK in
       CI, publish APK to the release. This is the F-Droid candidate path
@@ -180,10 +235,11 @@ Packaging, fully self-hosted, **no third-party services**:
       simulator artifact). Be honest in docs: App Store distribution needs
       an Apple developer account (third party) — out of scope by design;
       the project just must *build* and be ready to sideload/test
-- [ ] Mobile-specific UX pass: touch targets, keyboard handling, screen size
-      adaptation. Performance check on a low-end device profile
+- [ ] Mobile-specific UX pass: on-screen GUI (v0.4) tuned for touch — hit
+      targets, keyboard handling, screen size adaptation. Performance check
+      on a low-end device profile
 
-## v0.8 — Exact arithmetic + algebraic solving  (hard) — last, by design
+## v0.9 — Exact arithmetic + algebraic solving  (hard) — last, by design
 
 - [ ] Enable the exact domain: rational backend via `rug`/`num-rational`
       (exact integers, arbitrary precision), unit-aware exact fractions
@@ -194,5 +250,5 @@ Packaging, fully self-hosted, **no third-party services**:
 - [ ] This milestone validates the v0.1 domain-trait design; if it requires
       core rewrites, that is a design bug — document and fix the design
 
-> Note: kickoff §3 mentions "v0.9" for `rug`/`num-rational`; §5's v0.8 is
-> authoritative.
+> Note: numbered v0.9 after the D-036 reordering (the kickoff §3 "v0.9"
+> reference now matches; §5's v0.8 label is superseded).

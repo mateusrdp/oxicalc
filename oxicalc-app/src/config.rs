@@ -1,8 +1,9 @@
 //! Config persistence: TOML file in the platform config directory.
 //! v0.1 stores mode ("basic"), angle unit and the input/depth limits
 //! (D-013). v0.2 adds `Mode::Scientific`, `notation` (NORMAL/SCI/ENG) and
-//! `number_format` (float/fraction); v0.3 adds `Mode::Stat`/`Mode::Finance`.
-//! Struct-level `#[serde(default)]` keeps older config files loadable.
+//! `number_format` (float/fraction); v0.3 adds `Mode::Stat`/`Mode::Finance`;
+//! v0.4 adds `keypad_layout` (D-036). Struct-level `#[serde(default)]`
+//! keeps older config files loadable.
 
 use std::path::{Path, PathBuf};
 
@@ -69,6 +70,18 @@ impl From<AngleUnit> for oxicalc_core::AngleUnit {
     }
 }
 
+/// On-screen keypad layout (v0.4, D-036). `Compact` (default) is the
+/// mode-relevant 5×5 core grid; `Full` is the TI-84-style full grid.
+/// Persisted as PascalCase ("Compact"/"Full"); the struct-level serde
+/// default on [`Config`] keeps pre-v0.4 config files loadable.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub enum KeypadLayout {
+    #[default]
+    Compact,
+    Full,
+}
+
 /// Default cap on the input line length, in characters.
 pub const DEFAULT_MAX_INPUT_LENGTH: usize = 256;
 
@@ -87,6 +100,9 @@ pub struct Config {
     pub max_input_length: usize,
     /// Cap on expression nesting depth, passed to the core parser (D-013).
     pub max_expression_depth: usize,
+    /// On-screen keypad layout (v0.4, D-036).
+    #[serde(default)]
+    pub keypad_layout: KeypadLayout,
 }
 
 impl Default for Config {
@@ -98,6 +114,7 @@ impl Default for Config {
             number_format: NumberFormat::Float,
             max_input_length: DEFAULT_MAX_INPUT_LENGTH,
             max_expression_depth: oxicalc_core::DEFAULT_MAX_DEPTH,
+            keypad_layout: KeypadLayout::Compact,
         }
     }
 }
@@ -391,5 +408,32 @@ mod tests {
         use oxicalc_core::AngleUnit as CoreAngle;
         assert_eq!(CoreAngle::from(AngleUnit::Deg), CoreAngle::Deg);
         assert_eq!(CoreAngle::from(AngleUnit::Rad), CoreAngle::Rad);
+    }
+
+    // --- v0.4 Task 1: keypad layout (D-036) ---
+
+    #[test]
+    fn keypad_layout_defaults_to_compact() {
+        assert_eq!(Config::default().keypad_layout, KeypadLayout::Compact);
+        // A config file predating the keypad-layout field (v0.3 shape)
+        // still loads, with the field falling back to its default.
+        let text = "mode = \"basic\"\nangle_unit = \"deg\"\nnotation = \"normal\"\n\
+                    number_format = \"float\"\nmax_input_length = 256\n\
+                    max_expression_depth = 256\n";
+        let cfg: Config = toml::from_str(text).unwrap();
+        assert_eq!(cfg.keypad_layout, KeypadLayout::Compact);
+    }
+
+    #[test]
+    fn keypad_layout_round_trip() {
+        let cfg = Config {
+            keypad_layout: KeypadLayout::Full,
+            ..Config::default()
+        };
+        let text = toml::to_string(&cfg).unwrap();
+        assert!(text.contains("keypad_layout = \"Full\""), "{text}");
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back, cfg);
+        assert_eq!(back.keypad_layout, KeypadLayout::Full);
     }
 }

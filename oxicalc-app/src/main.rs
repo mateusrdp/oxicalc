@@ -183,7 +183,7 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                     ui.set_result_text(format::err_message(&err).into());
                 }
             }
-            ui.set_history_text(history.borrow().history_text().into());
+            refresh_history(&ui, &history.borrow());
         }
     });
 
@@ -264,6 +264,38 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
         }
     });
 
+    // Keypad backspace (Task 3): delete the last character of the input
+    // line. Character-level, never byte-level: a multi-byte character like
+    // π is removed atomically; empty input is a no-op.
+    ui.on_backspace({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let mut chars: Vec<char> = ui.get_input_text().to_string().chars().collect();
+            if chars.pop().is_some() {
+                ui.set_input_text(chars.into_iter().collect::<String>().into());
+            }
+        }
+    });
+
+    // History click-to-recall (Task 3): put entry i's expression into the
+    // input line — input line only: no submit, no ANS/history mutation.
+    // Out-of-range (including negative) indices are no-ops.
+    ui.on_history_recall({
+        let weak = weak.clone();
+        let history = history.clone();
+        move |index: i32| {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            if let Some(expr) = history.borrow().entry_expr(index as usize) {
+                ui.set_input_text(expr.into());
+            }
+        }
+    });
+
     // ---- Mode menu (Task 10) ------------------------------------------------
     // The view is display-only; every callback mutates the RefCell state,
     // persists config changes immediately, and refreshes what it touched.
@@ -341,24 +373,10 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                 let mut c = cfg.borrow_mut();
                 menu_cycle(&mut c, row, delta)
             };
+            // Enum rows keep the menu open (unchanged from keyboard
+            // cycling, spec D-c); every change persists immediately.
             if changed {
-                // Enum rows keep the menu open (design call 10: cycling is
-                // a fluid activity); every change persists immediately.
-                save_config(&cfg.borrow());
-                ui.set_status_text(status_text(&cfg.borrow()).into());
-                // Mode row changes retoggle the keypad strips (Tasks 11, 6b, 8).
-                apply_mode_display(&ui, &cfg.borrow());
-                // Leaving Stat/Finance mode drops any open overlay (the view
-                // side is cleared by apply_mode_display).
-                if cfg.borrow().mode != config::Mode::Stat {
-                    stat.borrow_mut().overlay = None;
-                    stat.borrow_mut().error = None;
-                }
-                if cfg.borrow().mode != config::Mode::Finance {
-                    fin.borrow_mut().overlay = None;
-                    fin.borrow_mut().error = None;
-                }
-                refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+                apply_menu_change(&ui, &cfg, &menu, &stat, &fin);
             }
         }
     });
@@ -367,6 +385,8 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
         let weak = weak.clone();
         let cfg = cfg.clone();
         let menu = menu.clone();
+        let stat = stat.clone();
+        let fin = fin.clone();
         move || {
             let Some(ui) = weak.upgrade() else {
                 return;
@@ -398,14 +418,28 @@ fn wire_callbacks(ui: &AppWindow, handles: UiHandles) {
                     // Empty buffer: cancel the edit, keep the menu open.
                     None => refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow()),
                 }
-            } else if m.selected >= MENU_FIRST_NUMERIC_ROW {
+            } else if (MENU_FIRST_NUMERIC_ROW..=MENU_LAST_NUMERIC_ROW).contains(&m.selected) {
                 // Enter on a numeric row starts the edit with an empty
-                // buffer: the first digit typed replaces the value.
+                // buffer: the first digit typed replaces the value. Enum
+                // rows (including Keypad, row 6) never enter the buffer.
                 m.editing = Some(String::new());
                 drop(m);
                 refresh_menu_view(&ui, &cfg.borrow(), &menu.borrow());
+            } else {
+                // Enum row: confirm cycles the value forward (+1) — the
+                // Enter action per design D-c. Task 6 routes "click the
+                // selected row again" here, so confirm and Left must agree;
+                // the menu stays open (unchanged from keyboard cycling).
+                let row = m.selected;
+                drop(m);
+                let changed = {
+                    let mut c = cfg.borrow_mut();
+                    menu_cycle(&mut c, row, 1)
+                };
+                if changed {
+                    apply_menu_change(&ui, &cfg, &menu, &stat, &fin);
+                }
             }
-            // Enter on an enum row: no-op — Left/Right apply immediately.
         }
     });
 
@@ -1496,11 +1530,14 @@ fn status_text(cfg: &config::Config) -> String {
     )
 }
 
-/// Number of rows in the mode menu (Task 10).
-const MENU_ROWS: usize = 6;
-/// Rows at or above this index are numeric (edited with digits); the rows
-/// below are enums (cycled with Left/Right).
+/// Number of rows in the mode menu (Task 10; v0.4 adds the Keypad row).
+const MENU_ROWS: usize = 7;
+/// Numeric menu rows (edited with digits) span this inclusive range; all
+/// other rows are enums (cycled with Left/Right). The v0.4 Keypad row (6)
+/// is an enum appended after the numeric rows, so the numeric rows are no
+/// longer a suffix of the menu.
 const MENU_FIRST_NUMERIC_ROW: usize = 4;
+const MENU_LAST_NUMERIC_ROW: usize = 5;
 /// Digits accepted in one numeric edit buffer (keeps parsing trivially in
 /// range; the TI-84's own numeric mode entries are similarly short).
 const MENU_DIGIT_CAP: usize = 6;
@@ -1531,7 +1568,7 @@ fn cycle_n<T: PartialEq + Copy>(cur: T, delta: i32, items: &[T]) -> T {
 /// change (they wrap); numeric rows are edited with digits, never cycled.
 /// Returns whether the config changed, so callers know to persist.
 fn menu_cycle(cfg: &mut config::Config, row: usize, delta: i32) -> bool {
-    use config::{AngleUnit, Mode, Notation, NumberFormat};
+    use config::{AngleUnit, KeypadLayout, Mode, Notation, NumberFormat};
     match row {
         0 => {
             cfg.mode = cycle_n(
@@ -1561,14 +1598,24 @@ fn menu_cycle(cfg: &mut config::Config, row: usize, delta: i32) -> bool {
             );
             true
         }
+        6 => {
+            cfg.keypad_layout = cycle_n(
+                cfg.keypad_layout,
+                delta,
+                &[KeypadLayout::Compact, KeypadLayout::Full],
+            );
+            true
+        }
         _ => false,
     }
 }
 
-/// Render the six menu rows from the config. While `editing` is `Some`, the
-/// given numeric row shows its buffer plus a cursor instead of its value.
+/// Render the seven menu rows from the config. While `editing` is `Some`,
+/// the given numeric row shows its buffer plus a cursor instead of its
+/// value; enum rows (including the v0.4 Keypad row) never take an edit
+/// buffer.
 fn menu_rows(cfg: &config::Config, editing: Option<(usize, &str)>) -> Vec<String> {
-    use config::{AngleUnit, Mode, Notation, NumberFormat};
+    use config::{AngleUnit, KeypadLayout, Mode, Notation, NumberFormat};
     let labels = [
         "Mode",
         "Angle",
@@ -1576,6 +1623,7 @@ fn menu_rows(cfg: &config::Config, editing: Option<(usize, &str)>) -> Vec<String
         "Notation",
         "Max input length",
         "Max expression depth",
+        "Keypad",
     ];
     let mut values = vec![
         match cfg.mode {
@@ -1603,9 +1651,14 @@ fn menu_rows(cfg: &config::Config, editing: Option<(usize, &str)>) -> Vec<String
         .to_string(),
         cfg.max_input_length.to_string(),
         cfg.max_expression_depth.to_string(),
+        match cfg.keypad_layout {
+            KeypadLayout::Compact => "Compact",
+            KeypadLayout::Full => "Full",
+        }
+        .to_string(),
     ];
     if let Some((row, buf)) = editing
-        && row < values.len()
+        && (MENU_FIRST_NUMERIC_ROW..=MENU_LAST_NUMERIC_ROW).contains(&row)
     {
         values[row] = format!("{buf}|");
     }
@@ -1637,6 +1690,37 @@ fn insert_token(current: &str, token: &str, max_len: usize) -> String {
     }
 }
 
+/// Apply everything an enum menu change touches (Task 6): persist the
+/// config, refresh the status line, retoggle the mode display/keypad
+/// (Tasks 3–5), drop Stat/Finance overlays when their mode was left, and
+/// re-render the menu rows. Shared by the Left/Right cycle path and the
+/// confirm-on-enum path (the mouse "click again to change" action routes
+/// to `menu-confirm`).
+fn apply_menu_change(
+    ui: &AppWindow,
+    cfg: &std::rc::Rc<std::cell::RefCell<config::Config>>,
+    menu: &std::rc::Rc<std::cell::RefCell<MenuState>>,
+    stat: &std::rc::Rc<std::cell::RefCell<StatState>>,
+    fin: &std::rc::Rc<std::cell::RefCell<FinanceState>>,
+) {
+    save_config(&cfg.borrow());
+    ui.set_status_text(status_text(&cfg.borrow()).into());
+    // Mode row changes retoggle the keypad strips (Tasks 11, 6b, 8); the
+    // Keypad row (6) refreshes the func-row models via apply_mode_display.
+    apply_mode_display(ui, &cfg.borrow());
+    // Leaving Stat/Finance mode drops any open overlay (the view side is
+    // cleared by apply_mode_display).
+    if cfg.borrow().mode != config::Mode::Stat {
+        stat.borrow_mut().overlay = None;
+        stat.borrow_mut().error = None;
+    }
+    if cfg.borrow().mode != config::Mode::Finance {
+        fin.borrow_mut().overlay = None;
+        fin.borrow_mut().error = None;
+    }
+    refresh_menu_view(ui, &cfg.borrow(), &menu.borrow());
+}
+
 /// Persist the config after a menu change; failure warns, never crashes
 /// (the in-memory value stays authoritative until the next restart).
 fn save_config(cfg: &config::Config) {
@@ -1664,6 +1748,11 @@ fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
     ui.set_scientific_mode(cfg.mode == Mode::Scientific);
     ui.set_stat_mode(cfg.mode == Mode::Stat);
     ui.set_finance_mode(cfg.mode == Mode::Finance);
+    // The keypad function row follows the mode (+ layout) — Task 3. Every
+    // caller of this function is a mode/layout change point (startup, the
+    // mode-menu cycle, the menu-confirm enum path via apply_menu_change),
+    // so the keypad refreshes there.
+    refresh_keypad(ui, cfg);
     if cfg.mode != Mode::Stat {
         // Leaving Stat mode hides the strip, the result panel and any open
         // overlay (the Rust-side state is reset by the mode-cycle handler).
@@ -1675,6 +1764,82 @@ fn apply_mode_display(ui: &AppWindow, cfg: &config::Config) {
         // open overlay (same contract as Stat).
         ui.set_finance_result_text(String::new().into());
         ui.set_finance_overlay_open(false);
+    }
+}
+
+/// Push the history display into the view (Task 3): the per-entry
+/// `history-entries` model (`History::entry_texts`, D-038) — since Task 10
+/// the history block renders one clickable row per entry, so the model is
+/// the whole history surface.
+fn refresh_history(ui: &AppWindow, history: &history::History) {
+    let entries: Vec<slint::SharedString> = history
+        .entry_texts()
+        .iter()
+        .map(|s| s.as_str().into())
+        .collect();
+    ui.set_history_entries(slint::ModelRc::new(slint::VecModel::from(entries)));
+}
+
+/// Push the keypad function-row models into the view (Task 3 Key tables):
+/// `keypad-full` from the layout setting, the two parallel models (labels/
+/// actions) from the mode. Called from `apply_mode_display` — the function
+/// every mode/layout change point goes through — so startup and the menu
+/// cycle refresh the keypad.
+fn refresh_keypad(ui: &AppWindow, cfg: &config::Config) {
+    use config::KeypadLayout;
+    ui.set_keypad_full(matches!(cfg.keypad_layout, KeypadLayout::Full));
+    let (labels, actions) = keypad_func_row(cfg.mode, cfg.keypad_layout);
+    let labels: Vec<slint::SharedString> = labels.iter().map(|s| (*s).into()).collect();
+    let actions: Vec<slint::SharedString> = actions.iter().map(|s| (*s).into()).collect();
+    ui.set_keypad_func_labels(slint::ModelRc::new(slint::VecModel::from(labels)));
+    ui.set_keypad_func_actions(slint::ModelRc::new(slint::VecModel::from(actions)));
+}
+
+/// The Key-table function row for a mode + layout (task-3 brief, locked):
+/// parallel label/action arrays. Anything not in the named-action set
+/// (`stat-list`, `stat-onevar`, `stat-reg`, `stat-dist`, `fin-tvm`,
+/// `fin-int`, `stovar`) is a token for `insert-token` — there the label
+/// doubles as the token. Compact = Row M; Full = F4 (Row M hidden in Full:
+/// its Basic/Scientific content lives in the static F1–F3 rows). Exercised
+/// end-to-end by `keypad_models_per_mode`.
+fn keypad_func_row(
+    mode: config::Mode,
+    layout: config::KeypadLayout,
+) -> (&'static [&'static str], &'static [&'static str]) {
+    use config::{KeypadLayout, Mode};
+    match (mode, layout) {
+        // Compact Row M.
+        (Mode::Basic, KeypadLayout::Compact) => (&["ans", "STO"], &["ans", "stovar"]),
+        (Mode::Scientific, KeypadLayout::Compact) => (
+            &["sin(", "cos(", "tan(", "ln(", "log(", "sqrt("],
+            &["sin(", "cos(", "tan(", "ln(", "log(", "sqrt("],
+        ),
+        (Mode::Stat, KeypadLayout::Compact) => (
+            &["LIST", "1-VAR", "REG", "DIST"],
+            &["stat-list", "stat-onevar", "stat-reg", "stat-dist"],
+        ),
+        (Mode::Finance, KeypadLayout::Compact) => (&["TVM", "INT"], &["fin-tvm", "fin-int"]),
+        // Full F4: the `ans` `,` prefix plus the mode block (Row M content
+        // for Stat/Finance; nothing for Basic/Scientific — trig/log live in
+        // F1/F2 and STO in F3).
+        (Mode::Basic, KeypadLayout::Full) | (Mode::Scientific, KeypadLayout::Full) => {
+            (&["ans", ","], &["ans", ","])
+        }
+        (Mode::Stat, KeypadLayout::Full) => (
+            &["ans", ",", "LIST", "1-VAR", "REG", "DIST"],
+            &[
+                "ans",
+                ",",
+                "stat-list",
+                "stat-onevar",
+                "stat-reg",
+                "stat-dist",
+            ],
+        ),
+        (Mode::Finance, KeypadLayout::Full) => (
+            &["ans", ",", "TVM", "INT"],
+            &["ans", ",", "fin-tvm", "fin-int"],
+        ),
     }
 }
 
@@ -1946,6 +2111,12 @@ fn dist_panel(ty: usize, kind: usize, params: &[String], cfg: &config::Config) -
     }
 }
 
+/// The two-step mouse hint shared by the Stat/Finance/Solver overlay
+/// pickers (Task 7): rows are clickable — select a row, click it again
+/// to confirm. Byte-identical to the mode menu's hint line in
+/// `app.slint` (the `·` is U+00B7).
+const TWO_STEP_HINT: &str = "Click a row to select, click again to change · Esc closes";
+
 /// Render the open Stat overlay into the view (title/rows/selection/hint),
 /// like `refresh_menu_view`: display-only, Rust owns all state. A closed
 /// overlay sets `stat-overlay-open` to false.
@@ -1964,7 +2135,10 @@ fn refresh_stat_view(ui: &AppWindow, cfg: &config::Config, lists: &lists::Lists,
             let hint = if editing.is_some() {
                 "values separated by spaces or commas   Enter commit   Backspace edit"
             } else {
-                "Up/Down pick list   Enter edit   Esc close"
+                // Task 7: the pick stage is a row picker — clickable rows,
+                // two-step select/confirm (input-stage hint stays as-is:
+                // stat-move is a no-op while editing).
+                TWO_STEP_HINT
             };
             ("LIST EDITOR", rows, stat.current, hint)
         }
@@ -1974,12 +2148,10 @@ fn refresh_stat_view(ui: &AppWindow, cfg: &config::Config, lists: &lists::Lists,
                 RegStage::X => (stat_list_rows(lists, cfg), *x),
                 RegStage::Y => (stat_list_rows(lists, cfg), *y),
             };
-            let hint = match stage {
-                RegStage::Type => "Up/Down pick fit   Enter continue   Esc close",
-                RegStage::X => "Up/Down pick X list   Enter continue   Esc close",
-                RegStage::Y => "Up/Down pick Y list   Enter fit   Esc close",
-            };
-            ("REGRESSION", rows, selected, hint)
+            // Task 7: every regression stage is a row picker (fit type, X
+            // list, Y list) — clickable rows with the two-step
+            // select/confirm wiring, so all three share one hint.
+            ("REGRESSION", rows, selected, TWO_STEP_HINT)
         }
         StatOverlay::Dist {
             ty,
@@ -1992,13 +2164,16 @@ fn refresh_stat_view(ui: &AppWindow, cfg: &config::Config, lists: &lists::Lists,
                 "DISTRIBUTIONS",
                 DIST_NAMES.iter().map(|s| s.to_string()).collect(),
                 *ty,
-                "Up/Down pick distribution   Enter continue   Esc close",
+                // Task 7: picker stages — clickable rows, two-step
+                // select/confirm. The parameter stage keeps its typing hint
+                // (stat-move is a no-op there).
+                TWO_STEP_HINT,
             ),
             1 => (
                 "DISTRIBUTIONS",
                 vec!["pdf".to_string(), "cdf".to_string()],
                 *kind,
-                "Up/Down pick pdf/cdf   Enter continue   Esc close",
+                TWO_STEP_HINT,
             ),
             _ => {
                 let mut rows = Vec::new();
@@ -2242,7 +2417,12 @@ fn refresh_fin_view(ui: &AppWindow, fin: &FinanceState) {
                     "TVM SOLVER".to_string(),
                     SOLVE_FOR_ROWS.iter().map(|s| s.to_string()).collect(),
                     *solve_for,
-                    "Up/Down pick variable   Enter continue   Esc close",
+                    // Task 7: the solve-for picker is clickable rows —
+                    // two-step select/confirm. The worksheet stage keeps
+                    // its entry hint: there Esc steps *back* (not closes)
+                    // and Enter solves the sheet, so the shared two-step
+                    // text would misdescribe that stage.
+                    TWO_STEP_HINT,
                 )
             } else {
                 let rows: Vec<String> = (0..TVM_FIELD_NAMES.len())
@@ -2269,7 +2449,10 @@ fn refresh_fin_view(ui: &AppWindow, fin: &FinanceState) {
                 "INTEREST".to_string(),
                 INTEREST_TOOLS.iter().map(|s| s.to_string()).collect(),
                 *ty,
-                "Up/Down pick tool   Enter continue   Esc close",
+                // Task 7: the tool picker is clickable rows — two-step
+                // select/confirm. The parameter stage keeps its typing hint
+                // (fin-move is a no-op there).
+                TWO_STEP_HINT,
             ),
             _ => {
                 let mut rows = Vec::new();
@@ -2414,10 +2597,7 @@ fn refresh_solver_view(ui: &AppWindow, s: &SolverState) {
             format!("{name}: {}{cursor}", solver_field(s, i))
         })
         .collect();
-    let hint = s
-        .error
-        .as_deref()
-        .unwrap_or("Up/Down field  type value  Enter iterate  Esc close");
+    let hint = s.error.as_deref().unwrap_or(TWO_STEP_HINT);
     let shared: Vec<slint::SharedString> = rows.iter().map(|s| s.as_str().into()).collect();
     ui.set_solver_overlay_title("SOLVER".into());
     ui.set_solver_overlay_rows(slint::ModelRc::new(slint::VecModel::from(shared)));
@@ -2633,6 +2813,46 @@ mod tests {
             let rows = menu_rows(&config::Config { mode, ..cfg }, None);
             assert_eq!(rows[0], label);
         }
+    }
+
+    #[test]
+    fn menu_cycle_row6() {
+        let mut cfg = config::Config::default();
+        let before = cfg;
+        // Row 6 (Keypad, v0.4) cycles Compact <-> Full, wrapping, and
+        // reports the change.
+        assert!(menu_cycle(&mut cfg, 6, 1));
+        assert_eq!(cfg.keypad_layout, config::KeypadLayout::Full);
+        assert!(menu_cycle(&mut cfg, 6, 1));
+        assert_eq!(cfg.keypad_layout, config::KeypadLayout::Compact);
+        // delta 2 on a two-value enum wraps back to the same value.
+        assert!(menu_cycle(&mut cfg, 6, 2));
+        assert_eq!(cfg.keypad_layout, config::KeypadLayout::Compact);
+        // Rows 0-5 are untouched: the whole config is back to its default.
+        assert_eq!(cfg, before);
+        // Cycling any other enum row never touches keypad_layout.
+        for row in 0..=3 {
+            let mut c = config::Config::default();
+            assert!(menu_cycle(&mut c, row, 1));
+            assert_eq!(c.keypad_layout, config::KeypadLayout::Compact);
+        }
+    }
+
+    #[test]
+    fn menu_rows_has_seven_rows() {
+        let cfg = config::Config::default();
+        let rows = menu_rows(&cfg, None);
+        assert_eq!(rows.len(), 7);
+        assert_eq!(rows[6], "Keypad: Compact");
+        let full = config::Config {
+            keypad_layout: config::KeypadLayout::Full,
+            ..cfg
+        };
+        assert_eq!(menu_rows(&full, None)[6], "Keypad: Full");
+        // Row 6 is cycle-only: an edit buffer never renders on it.
+        assert_eq!(menu_rows(&cfg, Some((6, "5")))[6], "Keypad: Compact");
+        // Numeric rows still render their edit buffers.
+        assert_eq!(menu_rows(&cfg, Some((4, "51")))[4], "Max input length: 51|");
     }
 
     #[test]

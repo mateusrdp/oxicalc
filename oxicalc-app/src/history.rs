@@ -90,15 +90,37 @@ impl History {
         }
     }
 
+    /// The expr of entry *i*, for click-to-recall; `None` when *i* is out
+    /// of range.
+    pub fn entry_expr(&self, i: usize) -> Option<&str> {
+        self.entries.get(i).map(|e| e.expr.as_str())
+    }
+
     /// History as display text: per entry, the expression on one line and
     /// `= <result>` on the next; entries joined by newlines. An empty
     /// history gives an empty string.
+    ///
+    /// Test-only since v0.4 Task 10: the view renders the per-entry
+    /// `entry_texts` model as clickable rows, so the joined string no
+    /// longer has a production caller (kept as the reference format the
+    /// row strings join into).
+    #[cfg(test)]
     pub fn history_text(&self) -> String {
         self.entries
             .iter()
             .map(|e| format!("{}\n= {}", e.expr, e.result))
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// One display string per entry, in the same per-entry format as the
+    /// test-only `history_text`: `"{expr}\n= {result}"`. An empty history
+    /// gives an empty vector.
+    pub fn entry_texts(&self) -> Vec<String> {
+        self.entries
+            .iter()
+            .map(|e| format!("{}\n= {}", e.expr, e.result))
+            .collect()
     }
 }
 
@@ -164,5 +186,50 @@ mod tests {
         h.push("1+1", 2.0);
         h.push("2+2", 4.0);
         assert_eq!(h.history_text(), "1+1\n= 2\n2+2\n= 4");
+    }
+
+    #[test]
+    fn entry_texts_one_per_entry() {
+        let mut h = History::new();
+        h.push("1+1", 2.0);
+        h.push("2+2", 4.0);
+        assert_eq!(
+            h.entry_texts(),
+            vec!["1+1\n= 2".to_string(), "2+2\n= 4".to_string()]
+        );
+    }
+
+    #[test]
+    fn entry_texts_empty() {
+        let h = History::new();
+        assert!(h.entry_texts().is_empty());
+    }
+
+    #[test]
+    fn entry_expr_bounds() {
+        let mut h = History::new();
+        h.push("1+1", 2.0);
+        h.push("2+2", 4.0);
+        assert_eq!(h.entry_expr(0), Some("1+1"));
+        assert_eq!(h.entry_expr(1), Some("2+2"));
+        assert_eq!(h.entry_expr(2), None);
+        assert_eq!(h.entry_expr(99), None);
+    }
+
+    #[test]
+    fn entry_texts_matches_history_text_split() {
+        let mut h = History::new();
+        h.push("1+1", 2.0);
+        h.push("2+2", 4.0);
+        // The per-entry strings join back into history_text() exactly.
+        assert_eq!(h.history_text(), h.entry_texts().join("\n"));
+        // Pair-wise split of history_text() yields the same entry strings.
+        let text = h.history_text();
+        let lines: Vec<&str> = text.split('\n').collect();
+        let pairs: Vec<String> = lines
+            .chunks(2)
+            .map(|c| format!("{}\n{}", c[0], c[1]))
+            .collect();
+        assert_eq!(pairs, h.entry_texts());
     }
 }

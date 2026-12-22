@@ -73,8 +73,10 @@ reason in `docs/DECISIONS.md`.
 - MathPrint ambition: display fractions, exponents and results in natural
   notation as screen space allows (start simple in v0.1–v0.2: Unicode
   superscripts + a/b strings; richer rendering later if cheap).
-- Keyboard-first on desktop (TI-84 key mapping as mnemonic where sensible);
-  touch-first on mobile.
+- Dual input, not keyboard-first (D-036): every operation works by
+  keyboard shortcut and by mouse/touch on the on-screen GUI. The TI-84 is
+  inspiration and reference for the feature set, not the interaction
+  model; new UI surfaces ship dual-input from day one.
 - No dialogs where an inline affordance works; mode switches reachable in
   ≤ 2 interactions from anywhere.
 - Every milestone ends with a short self-review of UI consistency; note UI

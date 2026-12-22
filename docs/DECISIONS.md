@@ -17,6 +17,10 @@ which is compatible either way.
 Native cross-platform desktop app with a keyboard-driven UI. Slint 1.19
 chosen for the declarative UI; Rust for the engine.
 
+Amended by D-036 (2026-12-21): the UI is no longer keyboard-driven —
+keyboard and mouse/touch in parallel, with an on-screen GUI input layer.
+The Rust + Slint stack itself is unchanged.
+
 ## D-003 — Slint license: royalty-free option (accepted, 2026-12-18)
 
 Slint is dual-licensed (GPL-3.0-only or royalty-free commercial terms).
@@ -177,8 +181,9 @@ stays decimal. Simple rationals (1/3, 3/10, 22/7) convert as before.
 This **deviates** from the TI-84's digit caps (≤ 6 numerator digits,
 denominator ≤ 9999): the denominator cap is 10⁶ and the round-trip test does
 the filtering. The approximate-at-display approach itself was
-user-approved at design time. No core changes — v0.8 replaces
-approximation with exact rational arithmetic (D-008).
+user-approved at design time. No core changes — v0.9 replaces
+approximation with exact rational arithmetic (D-008; renumbered from
+v0.8 by D-036).
 
 Note: the research doc §8 cites this approach as "D-015"; that label was a
 misprint (registry D-015 is the variables `dead_code` allowance). This entry
@@ -553,3 +558,109 @@ bisection-approximated roots): `[1,0,−4]`→`[−2, 2]`; `[1,0,−1,0]`→
 `[−1, 0, 1]`; `[1,0,−7,6]`→`[−3, 1, 2]`; `[1,0,1]`→`[]` (discriminant
 −4, not an error); `[1,−2,1]`→`[1]` + inconclusive (double root, no
 sign change).
+
+## D-036 — Interaction model: keyboard + mouse/touch in parallel; GUI input layer becomes v0.4 (accepted, 2026-12-21)
+
+User direction (session 05): OxiCalc is **not** a keyboard-driven
+calculator. It must support both keyboard and mouse/touch. The TI-84 is
+inspiration and reference for the **feature set** only — not the
+interaction model. The app needs an on-screen GUI with numbers and
+operations; this is critical for the mobile milestone and expected on
+desktop as well.
+
+Consequences:
+
+- **Roadmap reordering (user decision):** the on-screen GUI input layer +
+  mouse support becomes **v0.4**; matrix mode moves to **v0.5**;
+  graphing, packaging, mobile and exact arithmetic shift to v0.6–v0.9.
+  The polish carry-overs approved for the matrix milestone move with it.
+- Every new UI surface ships dual-input from day one: keyboard shortcut
+  **and** mouse/touch-operable on-screen control.
+- Keyboard shortcuts remain the fast path; existing keyboard-only paths
+  must not regress.
+- Amends the "keyboard-first" principle in `AGENTS.md` (UI design
+  principles), the v0.1-era "keyboard-driven UI" framing (D-002), and the
+  ROADMAP's "lean into the keyboard" intro.
+
+## D-037 — Matrix arithmetic via `nalgebra`, app-level (accepted, 2026-12-20; implementation in v0.5)
+
+For matrix mode (v0.5 after the D-036 reordering), the user chose
+**nalgebra** over a hand-rolled in-core matrix module. It will be an
+**app-level** dependency (`oxicalc-app`, following the `statrs`
+precedent, D-025) so `oxicalc-core` stays dependency-free (D-007/D-008).
+The `docs/DEPENDENCIES.md` inventory entry and version pin are recorded
+when the manifest changes in v0.5.
+
+## D-038 — Temporary `dead_code` allowance on `History::entry_texts`/`entry_expr` (accepted, 2026-12-21; resolved in v0.4 task 3)
+
+v0.4 GUI-input plan task 2 lands the per-entry history accessors
+(`oxicalc-app/src/history.rs`: `entry_texts`, `entry_expr`) before their
+consumers exist: task 3 wires both (`refresh_history` fills the
+`history-entries` property from `entry_texts`; `on_history_recall` puts
+`entry_expr(i)` into the input line via the `history-recall` callback).
+`oxicalc-app` is a binary crate, so `pub` items nothing in-crate calls
+trip `dead_code` under `-D warnings`. Each method carries a scoped
+item-level `#[allow(dead_code)]` with a reason comment (D-026's
+scoped-allow style, as for `Lists::clear`): `history.rs` is an existing
+live module whose other items all have consumers, so the module-level
+allowance of the D-015/D-027–D-031 pattern would suppress future dead
+code module-wide. The allowances must be removed in the task 3 commit
+that wires the consumers, at which point this entry gains a resolution
+status clause per D-015's "resolved in task 9" pattern.
+
+**Resolved:** v0.4 task 3 (2026-12-21) wired both consumers —
+`refresh_history` fills the `history-entries` model from `entry_texts`,
+and `on_history_recall` puts `entry_expr(i)` into the input line — and
+removed both allowances; clippy is green under `-D warnings` without
+them.
+
+## D-039 — `SLINT_EMIT_DEBUG_INFO=1` via the build script, debug profile only (accepted, 2026-12-22)
+
+The headless UI tests (`oxicalc-app/src/ui_tests.rs`) drive real pointer
+clicks through `i-slint-backend-testing`'s `ElementHandle` API, which
+matches elements by id — that requires the element metadata the Slint
+compiler emits only when `SLINT_EMIT_DEBUG_INFO=1` is set at build time.
+Setting it per-invocation in CI/docs is fragile, so `oxicalc-app/build.rs`
+sets it itself, guarded on `PROFILE == "debug"`: release builds ship
+without the test scaffolding metadata, debug builds (where the tests run)
+get it automatically. No new dependencies; the `unsafe` `set_var` is safe
+because a build script runs single-threaded before any runtime threads
+exist (edition 2024 makes `set_var` unsafe; the rationale is recorded in
+the build script comment). Recorded here because AGENTS.md forbids
+`#[allow]`/suppression-style shortcuts without a registry entry — this is
+the inverse (adding build metadata, test-only, no suppression).
+
+## D-040 — `History::history_text` is `#[cfg(test)]`, not `#[allow(dead_code)]` (accepted, 2026-12-22)
+
+v0.4 Task 10 replaced the joined-string history rendering with the
+per-entry `entry_texts` model (clickable rows, D-f), leaving `history_text`
+with no production caller. Task 3's D-038 pattern used a scoped
+`#[allow(dead_code)]` for accessors whose consumers landed later; for
+`history_text` the consumers never come — the joined format is only
+asserted by unit tests (it pins the format `entry_texts` joins into).
+Task 10 therefore marked it `#[cfg(test)]` instead of carrying another
+allowance: clippy's `-D warnings` dead-code gate stays clean without any
+suppression, and the doc comment now says "test-only" so the next reader
+does not resurrect a production caller. The `entry_texts` doc comment no
+longer intra-doc-links it (the link breaks in non-test builds).
+
+## D-041 — Ruling R4: menu numeric rows edit via a reused CharPad digit pad (accepted, 2026-12-22)
+
+v0.4 Task 11 open question: the mode menu's numeric rows (Max input
+length, Max expression depth) were keyboard-only — with the menu open,
+digits route to `menu-digit`, but a mouse-only user had no way to type
+them. Ruling: show the shared `CharPad` component (D-d, Task 8) inside
+the menu overlay while it is open, with `0–9 ⌫ OK` (12 keys, labels
+identical to chars), dispatched to the existing callbacks — `⌫` →
+`menu-backspace`, `OK` → `menu-confirm`, digits → `menu-digit`. Reusing
+CharPad keeps the fifth pad free (no new component, no new callbacks);
+dispatching to the existing menu callbacks keeps the keyboard and mouse
+paths byte-identical (D-036 dual-input). Digits on enum rows are a
+no-op: the Rust `on_menu_digit` handler already ignores digits unless a
+numeric edit buffer exists, so the pad mirrors the keyboard routing
+exactly instead of duplicating row-type logic in slint. The pad shows
+unconditionally while the menu is open (always visible = discoverable;
+a hidden-until-editing pad would need a hover/long-press affordance the
+TI-84 never had). UI test: `menu_digit_pad_edits_numeric_row` pins the
+full pad edit cycle (select → digits → ⌫ → OK → persisted config) and
+the enum-row no-op.

@@ -1,24 +1,211 @@
-import { Button } from "std-widgets.slint";
-
-// OxiCalc — one keyboard-driven screen with a mode menu overlay and a
-// scientific keypad strip.
+// OxiCalc — one keyboard-driven screen with a mode menu overlay and an
+// on-screen keypad (v0.4 Task 4, D-036).
 //
 // Surface driven from Rust (main.rs): `input-text` (two-way with the input
-// field), `result-text`, `history-text`, `status-text`, `max-input-length`,
+// field), `result-text`, `history-entries` (v0.4 Task 3, rows from Task 10),
+// `status-text`, `max-input-length`,
 // `mode-menu-open`/`menu-rows`/`menu-selected` (Task 10), `scientific-mode`
-// (Task 11), `stat-mode`/`finance-mode` (v0.3 Tasks 6b/8), the `stat-*`
+// (Task 11), `stat-mode`/`finance-mode` (v0.3 Tasks 6b/8), the
+// `keypad-full`/`keypad-func-*` model set (v0.4 Task 3), the `stat-*`
 // overlay/result set (Task 6b), the `finance-*` overlay/result set
 // (Task 8) and the `solver-*` overlay/result set (Task 10); callbacks
 // `submit`, `recall-previous`, `recall-next`,
-// `clear-input`, `store-to-variable`, `insert-token`, the
+// `clear-input`, `store-to-variable`, `insert-token`, `backspace` and
+// `history-recall` (v0.4 Task 3), the
 // `toggle-mode-menu`/`menu-*` navigation set, `stat-*` (Task 6b),
 // `fin-*` (Task 8) and `solver-*` (Task 10). The STO prompt (`stopping`)
 // and the keypad are view-owned state.
 
+// One keypad key (v0.4 Task 4, D-036): a rounded themed Rectangle + a
+// TouchArea — deliberately NOT a `Button` (focus-steal risk, Review Focus
+// 3): the input field keeps keyboard focus, so typing still reaches the
+// line after key clicks. Hover/pressed drive the background; the click
+// fires `activated` and the caller decides what the key does.
+component Key inherits Rectangle {
+    in property <string> label;
+    in property <color> label-color: #cdd6f4;
+    callback activated;
+
+    // Desktop-mouse floor is 32px (task brief); 42px leaves touch margin
+    // (full touch tuning is v0.8). `preferred-height` (not just `height`)
+    // is what the layout's main axis reads as the cell's preferred size —
+    // without it a GridLayout row collapses to zero (observed in Xvfb).
+    height: 42px;
+    preferred-height: 42px;
+    border-radius: 6px;
+    background: ta.pressed ? #585b70 : (ta.has-hover ? #45475a : #313244);
+
+    Text {
+        text: root.label;
+        color: root.label-color;
+        font-family: "monospace";
+        font-size: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            root.activated();
+        }
+    }
+}
+
+// One STO picker key (v0.4 Task 9, D-036): the a–z letters and CANCEL that
+// replace the keypad area while `stopping` — the mouse path for STO→. Same
+// shape and styling as `Key` (Rectangle + TouchArea, deliberately no
+// `Button` — focus-steal ruling); the dedicated component exists so the ui
+// tests can address the picker's touch targets with the component-qualified
+// id `StoKey::ta` (`find_by_element_id`, the Task 8 pattern) without
+// colliding with the keypad's `Key::ta`.
+component StoKey inherits Rectangle {
+    in property <string> label;
+    in property <color> label-color: #cdd6f4;
+    callback activated;
+
+    // Same sizing as `Key`: the picker takes over the keypad's area, so the
+    // keys should look like the keys they replace.
+    height: 42px;
+    preferred-height: 42px;
+    border-radius: 6px;
+    background: ta.pressed ? #585b70 : (ta.has-hover ? #45475a : #313244);
+
+    Text {
+        text: root.label;
+        color: root.label-color;
+        font-family: "monospace";
+        font-size: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        width: parent.width;
+        height: parent.height;
+    }
+
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            root.activated();
+        }
+    }
+}
+
+// One history row (v0.4 Task 10, D-036): the mouse/touch path for recall —
+// clicking a row fires `recalled`, which the main screen maps to
+// `history-recall(i)` with the row's index. Rectangle + TouchArea,
+// deliberately no `Button` (same ruling as `Key`/`StoKey`: focus-steal
+// risk); the dedicated component exists so the ui tests can address the
+// rows with the component-qualified id `HistoryRow::ta`
+// (`find_by_element_id`, the Task 8 pattern) without colliding with
+// `Key::ta`/`StoKey::ta`.
+//
+// Click-vs-drag: the row lives inside the history Flickable, where a drag
+// past the flick threshold pans the list and never reaches the row.
+// Sub-threshold movement still arrives as `clicked`, so the recall is
+// gated on the pointer staying within 5px of the press (`pressed-x/y` vs
+// `mouse-x/y`, the TouchArea's own press/release coordinates).
+component HistoryRow inherits Rectangle {
+    in property <string> label;
+    callback recalled;
+
+    // The row height follows the wrapped entry text: each entry is two
+    // lines (`"{expr}\n= {result}"`), and a long expression wraps and
+    // grows the row. `preferred-height` (not just `height`) is what the
+    // row's layout reads as the cell size (the Key ruling).
+    height: hist-row-text.preferred-height + 8px;
+    preferred-height: hist-row-text.preferred-height + 8px;
+    border-radius: 4px;
+    // Quiet by default (the history reads as plain text); hover/press give
+    // the click affordance without a permanent row chrome.
+    background: ta.pressed ? #45475a : (ta.has-hover ? #313244 : transparent);
+
+    hist-row-text := Text {
+        text: root.label;
+        color: #9399b2;
+        font-family: "monospace";
+        font-size: 14px;
+        x: 8px;
+        y: 4px;
+        width: parent.width - 16px;
+        wrap: word-wrap;
+    }
+
+    ta := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            let dx = ta.mouse-x - ta.pressed-x;
+            let dy = ta.mouse-y - ta.pressed-y;
+            if (abs(dx) < 5px && abs(dy) < 5px) {
+                root.recalled();
+            }
+        }
+    }
+}
+
+// One shared overlay character pad (v0.4 Task 8, D-036): the mouse path for
+// the solver/poly/stat/finance overlays' keyboard vocabularies. `chars` and
+// `labels` are parallel models — labels are the displayed glyphs (`×`, `−`,
+// `␣`), chars are the exact tokens fired on `char-pressed` (the same
+// convention as the core grid and the keypad func row: no string parsing in
+// slint). The extra keys (`⌫`, the solver's `▲▼`, the action words) ride the
+// same models as sentinel tokens; each overlay's instantiation dispatches
+// them to its dedicated callbacks and forwards everything else to the
+// overlay's char callback.
+//
+// 6-column grid with runtime row/col (`i / 6` is float division, so
+// `Math.floor` yields the i32 row and `Math.mod` the column); a ragged last
+// row is fine. Sizing follows the Key ruling: `preferred-height` (not just
+// `height`) is what the layout reads as the cell's preferred size — without
+// it a GridLayout row collapses to zero (observed in Xvfb). Cells carry no
+// explicit width: the six columns share the grid's width equally. 12px keeps
+// the widest label (`ITERATE`) inside a column.
+component CharPad {
+    in property <[string]> chars: [];
+    in property <[string]> labels: [];
+    callback char-pressed(string);
+
+    GridLayout {
+        spacing: 6px;
+
+        for c[i] in chars : Rectangle {
+            row: Math.floor(i / 6);
+            col: Math.mod(i, 6);
+            height: 34px;
+            preferred-height: 34px;
+            border-radius: 6px;
+            background: key.pressed ? #585b70 : (key.has-hover ? #45475a : #313244);
+
+            Text {
+                text: root.labels[i];
+                color: #cdd6f4;
+                font-family: "monospace";
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                width: parent.width;
+                height: parent.height;
+            }
+
+            key := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                clicked => {
+                    root.char-pressed(c);
+                }
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "OxiCalc";
     preferred-width: 420px;
-    preferred-height: 620px;
+    preferred-height: 880px;
     background: #1e1e2e;
 
     // Two-way link with the input field: typing updates `input-text` for Rust;
@@ -26,29 +213,45 @@ export component AppWindow inherits Window {
     // Rust-side sets and stay alive (i-slint-core properties/two_way_binding.rs).
     in-out property <string> input-text <=> input-field.text;
     in property <string> result-text: "";
-    in property <string> history-text: "";
+    // Per-entry history (v0.4 Task 3, rows from Task 10): one display
+    // string per entry ("{expr}\n= {result}"), filled by the submit handler
+    // from `History::entry_texts`; the history block renders one clickable
+    // row per entry.
+    in property <[string]> history-entries: [];
     in property <string> status-text: "BASIC  DEG  NORMAL";
     // Input cap (config `max_input_length`), set from Rust at startup.
     // Enforced while typing in `capture-key-pressed`; the Rust submit
     // handler re-checks it as a backstop for non-keyboard paste paths.
     in property <int> max-input-length: 256;
 
-    // Mode menu (Task 10): display-only. Rust owns all state (open,
-    // selected row, numeric edit buffer) and renders the rows from the
-    // config; every change persists immediately.
+    // Mode menu (Task 10; mouse support Task 6): Rust owns all state
+    // (open, selected row, numeric edit buffer) and renders the rows from
+    // the config; every change persists immediately. The rows/CLOSE/
+    // status-line MODE trigger are clickable; the keyboard routing block
+    // (`capture-key-pressed`) is unchanged.
     in property <bool> mode-menu-open: false;
     in property <[string]> menu-rows: [];
     in property <int> menu-selected: 0;
 
-    // Scientific keypad strip (Task 11): shown only when the mode is
-    // Scientific; Rust keeps it in sync with the config.
+    // Scientific mode flag (Task 11): Rust sets it from the config
+    // (`apply_mode_display`). The v0.3 scientific keypad strip that consumed
+    // it was replaced by the on-screen keypad (Task 4); the property stays
+    // because the Rust display state and the ui tests set/read it.
     in property <bool> scientific-mode: false;
-    // Stat/Finance keypad strips (v0.3): Rust sets these from the config
-    // (apply_mode_display); the Stat (Task 6b) and Finance (Task 8) strips
-    // consume them. Declared here because Slint generates setters only for
-    // declared properties.
+    // Stat/Finance mode flags (v0.3): Rust sets these from the config
+    // (`apply_mode_display`); the Stat (Task 6b) and Finance (Task 8)
+    // result panels consume them. Declared here because Slint generates
+    // setters only for declared properties.
     in property <bool> stat-mode: false;
     in property <bool> finance-mode: false;
+    // Keypad function-row models (v0.4 Task 3, D-036): Rust fills the two
+    // parallel models from the Key tables per mode+layout (`refresh_keypad`).
+    // The keypad's model row renders them (Task 4); in the Full layout
+    // (Task 5) `keypad-full` inserts the static F1–F3 rows above it and the
+    // model row becomes F4 (Row M's content never shows in Full).
+    in property <bool> keypad-full: false;
+    in property <[string]> keypad-func-labels: [];
+    in property <[string]> keypad-func-actions: [];
     // Stat overlays (Task 6b): display-only like the mode menu — Rust owns
     // the state and renders title/rows/hint; `capture-key-pressed` routes
     // the keyboard to the `stat-*` callbacks while an overlay is open.
@@ -117,6 +320,12 @@ export component AppWindow inherits Window {
     // Keypad token insertion (Task 11): Rust appends the token to the input
     // line (all-or-nothing against the input cap).
     callback insert-token(string);
+    // Keypad input-line keys (v0.4 Task 3): `backspace` deletes the last
+    // character of the input line (UTF-8-safe on the Rust side);
+    // `history-recall(i)` puts history entry *i*'s expression into the
+    // input line — input line only, no submit, no ANS/history mutation.
+    callback backspace;
+    callback history-recall(int);
     // Stat mode (Task 6b): strip entries (LIST/1-VAR/REG/DIST) and the
     // overlay keyboard set, fired from `capture-key-pressed` and the strip.
     callback stat-open-list;
@@ -424,8 +633,8 @@ export component AppWindow inherits Window {
                     return accept;
                 }
             }
-            // Ctrl+S opens the STO inline prompt (works in both modes; the
-            // keypad's STO button does the same in Scientific mode).
+            // Ctrl+S opens the STO inline prompt (works in all modes; the
+            // keypad's STO key does the same — Basic Row M, Full F3).
             if (event.modifiers.control && (event.text == "s" || event.text == "S")) {
                 root.stopping = true;
                 return accept;
@@ -477,34 +686,84 @@ export component AppWindow inherits Window {
             padding: 16px;
             spacing: 10px;
 
-            // Status line: mode, angle unit, notation (Task 9).
-            Text {
-                text: root.status-text;
-                color: #9399b2;
-                font-family: "monospace";
-                font-size: 13px;
+            // Status line: mode, angle unit, notation (Task 9) plus the MODE
+            // trigger (Task 6): a small clickable label opening the mode
+            // menu, mouse parity for the Row U MODE key. Rectangle +
+            // TouchArea, not Button (focus-steal risk, Key's ruling).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.status-text;
+                    color: #9399b2;
+                    font-family: "monospace";
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 48px;
+                    preferred-width: 48px;
+                    border-radius: 4px;
+                    background: mta.pressed ? #585b70
+                        : (mta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "MODE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    mta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.toggle-mode-menu();
+                        }
+                    }
+                }
             }
 
-            // History scrollback; auto-scrolls to the newest entry (see the
-            // `changed history-text` handler at the bottom).
+            // History scrollback (v0.4 Task 10): one clickable row per
+            // entry — click recalls the expression into the input line,
+            // drag pans the list (Flickable `interactive`, mouse pan on by
+            // default). The rows are driven by the `history-entries` model;
+            // the `changed history-entries` handler at the bottom
+            // auto-scrolls to the newest entry.
             Rectangle {
+                // Fixed-height viewport for the history list (Task 10). The
+                // keypad below has a large intrinsic height, so a purely
+                // stretch-driven history collapses to zero; this floor keeps
+                // about five two-line rows visible at any window height.
                 vertical-stretch: 1;
+                min-height: 250px;
                 clip: true;
 
                 flick := Flickable {
-                    // Keyboard-only in v0.1: no drag panning.
-                    interactive: false;
+                    interactive: true;
                     width: parent.width;
                     height: parent.height;
-                    content-height: hist-text.preferred-height;
+                    // Scroll extent = the rows' laid-out height (live: the
+                    // binding reads the layout's implicit preferred height,
+                    // so it tracks wrapping rows and window resizes).
+                    content-height: hist-layout.preferred-height;
 
-                    hist-text := Text {
-                        text: root.history-text;
-                        color: #9399b2;
-                        font-family: "monospace";
-                        font-size: 14px;
-                        width: parent.width;
-                        wrap: word-wrap;
+                    hist-layout := VerticalLayout {
+                        spacing: 2px;
+
+                        for entry[idx] in root.history-entries: HistoryRow {
+                            label: entry;
+                            recalled => {
+                                root.history-recall(idx);
+                            }
+                        }
                     }
                 }
             }
@@ -600,10 +859,11 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // STO inline prompt (Task 11): shown while `stopping`. Type one
-            // letter (a–Z) to store the last result under it; Esc cancels.
+            // STO inline prompt (Task 11; letter picker Task 9): shown while
+            // `stopping`. Click a letter on the picker below — or type one
+            // (a–Z) — to store the last result under it; Esc cancels.
             if root.stopping: Text {
-                text: "STO→  type a letter (Esc cancels)";
+                text: "STO→  click or type a letter (Esc cancels)";
                 color: #f9e2af;
                 font-family: "monospace";
                 font-size: 14px;
@@ -626,132 +886,311 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // Scientific keypad strip (Task 11): compact function buttons
-            // that insert their token at the END of the input line (no
-            // cursor-position insert in v0.2; journal notes the debt). Hidden
-            // in Basic mode. Buttons size to content; the visual/keyboard
-            // pass is the user's (build-verified only).
-            if root.scientific-mode: VerticalLayout {
+            // On-screen keypad (v0.4 Task 4, D-036): dual input — every
+            // operation also works by keyboard shortcut. Row U (utility),
+            // the Full layout's static F1–F3 rows (Task 5, `keypad-full`),
+            // the model-driven function row — Row M in Compact, F4 in Full
+            // (Rust fills the label/action models per mode+layout,
+            // `refresh_keypad`) — and the core grid Rows 1–5 (all modes).
+            // While `stopping` the keypad hides and the STO letter picker
+            // (the second `if root.stopping` branch below, Task 9) takes its
+            // place.
+            if !root.stopping: VerticalLayout {
                 spacing: 6px;
 
+                // Row U: MODE / SOLVER / POLY / ▲ / ▼.
                 HorizontalLayout {
-                    spacing: 6px;
-                    for tok in ["sin(", "cos(", "tan(", "asin(", "acos(", "atan("]: Button {
-                        text: tok;
-                        clicked => {
-                            root.insert-token(tok);
+                    spacing: 4px;
+
+                    Key {
+                        label: "MODE";
+                        activated => { root.toggle-mode-menu(); }
+                    }
+                    Key {
+                        label: "SOLVER";
+                        activated => { root.solver-open(); }
+                    }
+                    Key {
+                        label: "POLY";
+                        activated => { root.poly-open(); }
+                    }
+                    Key {
+                        label: "▲";
+                        activated => { root.recall-previous(); }
+                    }
+                    Key {
+                        label: "▼";
+                        activated => { root.recall-next(); }
+                    }
+                }
+
+                // Full layout only (Task 5, locked Key tables): F1–F3 are
+                // static function rows — identical in every mode — between
+                // Row U and the model row below. F4 IS that model row (see
+                // its comment): in Full the models carry the `ans` `,`
+                // prefix plus the mode block, so one row renders as Compact
+                // Row M or Full F4 and the dispatch chain stays single.
+
+                // F1: trigonometric functions (tokens are the labels).
+                if root.keypad-full: HorizontalLayout {
+                    spacing: 4px;
+
+                    Key {
+                        label: "sin(";
+                        activated => { root.insert-token("sin("); }
+                    }
+                    Key {
+                        label: "cos(";
+                        activated => { root.insert-token("cos("); }
+                    }
+                    Key {
+                        label: "tan(";
+                        activated => { root.insert-token("tan("); }
+                    }
+                    Key {
+                        label: "asin(";
+                        activated => { root.insert-token("asin("); }
+                    }
+                    Key {
+                        label: "acos(";
+                        activated => { root.insert-token("acos("); }
+                    }
+                    Key {
+                        label: "atan(";
+                        activated => { root.insert-token("atan("); }
+                    }
+                }
+
+                // F2: logarithms, exponentials and roots (tokens as labelled).
+                if root.keypad-full: HorizontalLayout {
+                    spacing: 4px;
+
+                    Key {
+                        label: "ln(";
+                        activated => { root.insert-token("ln("); }
+                    }
+                    Key {
+                        label: "log(";
+                        activated => { root.insert-token("log("); }
+                    }
+                    Key {
+                        label: "exp(";
+                        activated => { root.insert-token("exp("); }
+                    }
+                    Key {
+                        label: "10^(";
+                        activated => { root.insert-token("10^("); }
+                    }
+                    Key {
+                        label: "sqrt(";
+                        activated => { root.insert-token("sqrt("); }
+                    }
+                    Key {
+                        label: "nthroot(";
+                        activated => { root.insert-token("nthroot("); }
+                    }
+                }
+
+                // F3: permutations, constants and STO. `STO→` mirrors the
+                // model row's `stovar` action and the Ctrl+S branch in
+                // `capture-key-pressed` (same guard — opens the prompt).
+                if root.keypad-full: HorizontalLayout {
+                    spacing: 4px;
+
+                    Key {
+                        label: "nPr";
+                        activated => { root.insert-token("nPr"); }
+                    }
+                    Key {
+                        label: "nCr";
+                        activated => { root.insert-token("nCr"); }
+                    }
+                    Key {
+                        label: "!";
+                        activated => { root.insert-token("!"); }
+                    }
+                    Key {
+                        label: "π";
+                        activated => { root.insert-token("π"); }
+                    }
+                    Key {
+                        label: "e";
+                        activated => { root.insert-token("e"); }
+                    }
+                    Key {
+                        label: "STO→";
+                        activated => { root.stopping = true; }
+                    }
+                }
+
+                // Row M (Compact) / F4 (Full): the model-driven function
+                // row — one shared handler dispatches on the action string
+                // (locked Key tables): the named actions map to their
+                // callbacks, `stovar` opens the STO prompt (verbatim mirror
+                // of the Ctrl+S branch in `capture-key-pressed`), anything
+                // else is a token for `insert-token`. In Full the models
+                // carry the `ans` `,` prefix plus the mode block, so this
+                // row IS F4; Compact Row M's content (covered by F3/F4 in
+                // Full) never shows there — the handler is shared, not
+                // duplicated.
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    for item[i] in root.keypad-func-labels: Key {
+                        label: item;
+                        activated => {
+                            let action = root.keypad-func-actions[i];
+                            if (action == "stat-list") {
+                                root.stat-open-list();
+                            } else if (action == "stat-onevar") {
+                                root.stat-one-var();
+                            } else if (action == "stat-reg") {
+                                root.stat-open-reg();
+                            } else if (action == "stat-dist") {
+                                root.stat-open-dist();
+                            } else if (action == "fin-tvm") {
+                                root.fin-open-tvm();
+                            } else if (action == "fin-int") {
+                                root.fin-open-interest();
+                            } else if (action == "stovar") {
+                                root.stopping = true;
+                            } else {
+                                root.insert-token(action);
+                            }
                         }
                     }
                 }
-                HorizontalLayout {
-                    spacing: 6px;
-                    for tok in ["ln(", "log(", "exp(", "10^("]: Button {
-                        text: tok;
-                        clicked => {
-                            root.insert-token(tok);
-                        }
+
+                // Core grid Rows 1–5: digits and `.` insert the same
+                // character; the glyph operators map to their ASCII tokens
+                // (÷ × − → * * -, (−) → -); ⌫/ENTER/AC follow the locked
+                // Key tables. ENTER spans 4 columns (wide touch target).
+                // Each line of keys is wrapped in a `Row` element: that is
+                // how Slint's GridLayout assigns implicit row indices (bare
+                // children flow into a single row — verified in Xvfb).
+                GridLayout {
+                    spacing: 4px;
+
+                    // Row 1
+                    Row {
+                        Key { label: "7"; activated => { root.insert-token("7"); } }
+                        Key { label: "8"; activated => { root.insert-token("8"); } }
+                        Key { label: "9"; activated => { root.insert-token("9"); } }
+                        Key { label: "÷"; activated => { root.insert-token("*"); } }
+                        Key { label: "("; activated => { root.insert-token("("); } }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    for tok in ["sqrt(", "^", "nPr", "nCr", "!", "nthroot("]: Button {
-                        text: tok;
-                        clicked => {
-                            root.insert-token(tok);
-                        }
+
+                    // Row 2
+                    Row {
+                        Key { label: "4"; activated => { root.insert-token("4"); } }
+                        Key { label: "5"; activated => { root.insert-token("5"); } }
+                        Key { label: "6"; activated => { root.insert-token("6"); } }
+                        Key { label: "×"; activated => { root.insert-token("*"); } }
+                        Key { label: ")"; activated => { root.insert-token(")"); } }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        // STO opens the inline prompt; it is not a token.
-                        text: "STO";
-                        clicked => {
-                            root.stopping = true;
-                        }
+
+                    // Row 3
+                    Row {
+                        Key { label: "1"; activated => { root.insert-token("1"); } }
+                        Key { label: "2"; activated => { root.insert-token("2"); } }
+                        Key { label: "3"; activated => { root.insert-token("3"); } }
+                        Key { label: "−"; activated => { root.insert-token("-"); } }
+                        Key { label: "^"; activated => { root.insert-token("^"); } }
                     }
-                    Button {
-                        text: "ans";
-                        clicked => {
-                            root.insert-token("ans");
-                        }
+
+                    // Row 4
+                    Row {
+                        Key { label: "0"; activated => { root.insert-token("0"); } }
+                        Key { label: "."; activated => { root.insert-token("."); } }
+                        Key { label: "(−)"; activated => { root.insert-token("-"); } }
+                        Key { label: "+"; activated => { root.insert-token("+"); } }
+                        Key { label: "⌫"; activated => { root.backspace(); } }
                     }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    for tok in ["(", ")", ","]: Button {
-                        text: tok;
-                        clicked => {
-                            root.insert-token(tok);
+
+                    // Row 5: AC + ENTER (spans 4 columns).
+                    Row {
+                        Key { label: "AC"; activated => { root.clear-input(); } }
+                        Key {
+                            label: "ENTER";
+                            label-color: #f9e2af;
+                            colspan: 4;
+                            activated => { root.submit(); }
                         }
                     }
                 }
             }
-
-            // Stat keypad strip (Task 6b): the four Stat entries. Overlays
-            // are display-only (Rust renders title/rows/hint); 1-VAR runs
-            // on the current list and fills the result panel above.
-            if root.stat-mode: VerticalLayout {
+            // STO letter picker (v0.4 Task 9, D-036; spec D-e): replaces the
+            // keypad area while `stopping` — the mouse path for STO→, and the
+            // only place a–z appear on screen. Rows of 9+9+8 letters plus
+            // CANCEL. A letter click mirrors the keyboard letter path in
+            // `capture-key-pressed`: store the last result under the letter,
+            // then close the prompt; CANCEL only closes. The lowercase labels
+            // are correct as-is: `parse_store_key` normalizes case at store
+            // time. (Slint conditional elements have no `else`, so the hidden
+            // keypad branch above is a second `if`.)
+            if root.stopping: VerticalLayout {
                 spacing: 6px;
 
+                // Row 1: a–i
                 HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        text: "LIST";
-                        clicked => {
-                            root.stat-open-list();
-                        }
-                    }
-                    Button {
-                        text: "1-VAR";
-                        clicked => {
-                            root.stat-one-var();
-                        }
-                    }
-                    Button {
-                        text: "REG";
-                        clicked => {
-                            root.stat-open-reg();
-                        }
-                    }
-                    Button {
-                        text: "DIST";
-                        clicked => {
-                            root.stat-open-dist();
-                        }
-                    }
+                    spacing: 4px;
+
+                    StoKey { label: "a"; activated => { root.store-to-variable("a"); root.stopping = false; } }
+                    StoKey { label: "b"; activated => { root.store-to-variable("b"); root.stopping = false; } }
+                    StoKey { label: "c"; activated => { root.store-to-variable("c"); root.stopping = false; } }
+                    StoKey { label: "d"; activated => { root.store-to-variable("d"); root.stopping = false; } }
+                    StoKey { label: "e"; activated => { root.store-to-variable("e"); root.stopping = false; } }
+                    StoKey { label: "f"; activated => { root.store-to-variable("f"); root.stopping = false; } }
+                    StoKey { label: "g"; activated => { root.store-to-variable("g"); root.stopping = false; } }
+                    StoKey { label: "h"; activated => { root.store-to-variable("h"); root.stopping = false; } }
+                    StoKey { label: "i"; activated => { root.store-to-variable("i"); root.stopping = false; } }
                 }
-            }
 
-            // Finance keypad strip (Task 8): the two Finance entries.
-            // Overlays are display-only (Rust renders title/rows/hint);
-            // solving fills the result panel above.
-            if root.finance-mode: VerticalLayout {
-                spacing: 6px;
-
+                // Row 2: j–r
                 HorizontalLayout {
-                    spacing: 6px;
-                    Button {
-                        text: "TVM";
-                        clicked => {
-                            root.fin-open-tvm();
-                        }
-                    }
-                    Button {
-                        text: "INT";
-                        clicked => {
-                            root.fin-open-interest();
-                        }
-                    }
+                    spacing: 4px;
+
+                    StoKey { label: "j"; activated => { root.store-to-variable("j"); root.stopping = false; } }
+                    StoKey { label: "k"; activated => { root.store-to-variable("k"); root.stopping = false; } }
+                    StoKey { label: "l"; activated => { root.store-to-variable("l"); root.stopping = false; } }
+                    StoKey { label: "m"; activated => { root.store-to-variable("m"); root.stopping = false; } }
+                    StoKey { label: "n"; activated => { root.store-to-variable("n"); root.stopping = false; } }
+                    StoKey { label: "o"; activated => { root.store-to-variable("o"); root.stopping = false; } }
+                    StoKey { label: "p"; activated => { root.store-to-variable("p"); root.stopping = false; } }
+                    StoKey { label: "q"; activated => { root.store-to-variable("q"); root.stopping = false; } }
+                    StoKey { label: "r"; activated => { root.store-to-variable("r"); root.stopping = false; } }
+                }
+
+                // Row 3: s–z
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    StoKey { label: "s"; activated => { root.store-to-variable("s"); root.stopping = false; } }
+                    StoKey { label: "t"; activated => { root.store-to-variable("t"); root.stopping = false; } }
+                    StoKey { label: "u"; activated => { root.store-to-variable("u"); root.stopping = false; } }
+                    StoKey { label: "v"; activated => { root.store-to-variable("v"); root.stopping = false; } }
+                    StoKey { label: "w"; activated => { root.store-to-variable("w"); root.stopping = false; } }
+                    StoKey { label: "x"; activated => { root.store-to-variable("x"); root.stopping = false; } }
+                    StoKey { label: "y"; activated => { root.store-to-variable("y"); root.stopping = false; } }
+                    StoKey { label: "z"; activated => { root.store-to-variable("z"); root.stopping = false; } }
+                }
+
+                // CANCEL: closes the prompt without storing.
+                StoKey {
+                    label: "CANCEL";
+                    activated => { root.stopping = false; }
                 }
             }
         }
     }
 
-    // Mode menu overlay (Task 10). Display-only: Rust renders `menu-rows`
-    // and `menu-selected`; the FocusScope capture handler above intercepts
-    // the keys while `mode-menu-open` is true, so the input field never
-    // sees them and focus does not move.
+    // Mode menu overlay (Task 10; mouse support Task 6). Rust owns all
+    // state (open, selected row, numeric edit buffer) and renders the rows
+    // from the config; every change persists immediately. The rows, the
+    // header CLOSE and the status-line MODE trigger are clickable
+    // (Rectangle + TouchArea); the FocusScope capture handler above
+    // intercepts the keys while `mode-menu-open` is true, so the input
+    // field never sees them and focus does not move.
     if root.mode-menu-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -762,23 +1201,121 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: "MODE";
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the MODE title centred, CLOSE on the right (Task 6) —
+            // mouse parity for Esc: CLOSE fires `menu-cancel`. Same
+            // Rectangle + TouchArea ruling as Key (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: "MODE";
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: cta.pressed ? #585b70
+                        : (cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.menu-cancel();
+                        }
+                    }
+                }
             }
 
-            for row[i] in root.menu-rows: Text {
-                text: i == root.menu-selected ? "> " + row : "  " + row;
-                color: i == root.menu-selected ? #cdd6f4 : #9399b2;
-                font-family: "monospace";
-                font-size: 16px;
+            // Clickable rows (Task 6): Rectangle + TouchArea per row with
+            // two-step semantics — clicking an unselected row moves the
+            // selection to it, clicking the selected row again confirms
+            // (cycles the enum value / starts the numeric edit). Hover and
+            // pressed drive the background, as on the keypad keys.
+            for row[i] in root.menu-rows: Rectangle {
+                height: 30px;
+                preferred-height: 30px;
+                border-radius: 4px;
+                background: rta.pressed ? #585b70
+                    : (rta.has-hover ? #45475a
+                        : (i == root.menu-selected ? #313244 : transparent));
+
+                Text {
+                    text: i == root.menu-selected ? "> " + row : "  " + row;
+                    color: i == root.menu-selected ? #cdd6f4 : #9399b2;
+                    font-family: "monospace";
+                    font-size: 16px;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                rta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (i == root.menu-selected) {
+                            root.menu-confirm();
+                        } else {
+                            root.menu-move(i - root.menu-selected);
+                        }
+                    }
+                }
+            }
+
+            // On-screen digit pad (Task 11, R4): the mouse path for the
+            // numeric menu rows (Max input length / Max expression depth).
+            // The main keypad's digits fire `insert-token`, not
+            // `menu-digit`, so without this pad mouse users could not edit
+            // those two config values at all. Same sentinel-dispatch pattern
+            // as the overlay CharPads (Task 8): `⌫` fires `menu-backspace`,
+            // `OK` fires `menu-confirm`, everything else is a digit for
+            // `menu-digit`. Shown unconditionally while the menu is open:
+            // on enum rows the Rust handler ignores digits outside an edit
+            // (`on_menu_digit` only appends while a numeric edit buffer
+            // exists, and confirm starts one only on numeric rows) — the
+            // same behavior the keyboard routing block above has.
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", "⌫", "OK"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", "⌫", "OK"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.menu-backspace();
+                    } else if (c == "OK") {
+                        root.menu-confirm();
+                    } else {
+                        root.menu-digit(c);
+                    }
+                }
             }
 
             Text {
-                text: "Up/Down move   Left/Right change   Enter edit   Esc close";
+                text: "Click a row to select, click again to change · Esc closes";
                 color: #585b70;
                 font-family: "monospace";
                 font-size: 12px;
@@ -790,7 +1327,9 @@ export component AppWindow inherits Window {
     // Stat overlay (Task 6b): list editor, regression and distribution
     // flows. Display-only like the mode menu: Rust renders title/rows/hint
     // and owns every state change; `capture-key-pressed` routes keys to the
-    // `stat-*` callbacks while `stat-overlay-open` is true.
+    // `stat-*` callbacks while `stat-overlay-open` is true. Task 7 adds the
+    // mode-menu mouse parity: clickable rows (two-step select/confirm) and
+    // a CLOSE header button firing `stat-cancel`.
     if root.stat-overlay-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -801,19 +1340,110 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: root.stat-overlay-title;
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the title with CLOSE on the right (Task 7) — mouse
+            // parity for Esc. Same Rectangle + TouchArea ruling as Key and
+            // the mode menu (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.stat-overlay-title;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: stat-cta.pressed ? #585b70
+                        : (stat-cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    stat-cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.stat-cancel();
+                        }
+                    }
+                }
             }
 
-            for row[i] in root.stat-overlay-rows: Text {
-                text: i == root.stat-overlay-selected ? "> " + row : "  " + row;
-                color: i == root.stat-overlay-selected ? #cdd6f4 : #9399b2;
-                font-family: "monospace";
-                font-size: 15px;
+            // Clickable rows (Task 7): the mode-menu two-step wiring — an
+            // unselected row moves the selection, the selected row confirms.
+            for row[i] in root.stat-overlay-rows: Rectangle {
+                height: 30px;
+                preferred-height: 30px;
+                border-radius: 4px;
+                background: stat-rta.pressed ? #585b70
+                    : (stat-rta.has-hover ? #45475a
+                        : (i == root.stat-overlay-selected ? #313244 : transparent));
+
+                Text {
+                    text: i == root.stat-overlay-selected ? "> " + row : "  " + row;
+                    color: i == root.stat-overlay-selected ? #cdd6f4 : #9399b2;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                stat-rta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (i == root.stat-overlay-selected) {
+                            root.stat-confirm();
+                        } else {
+                            root.stat-move(i - root.stat-overlay-selected);
+                        }
+                    }
+                }
+            }
+
+            // On-screen character pad (Task 8): the mouse path for the stat
+            // vocabulary. The extra keys ride the same models as sentinel
+            // tokens and dispatch to the overlay's dedicated callbacks;
+            // everything else is a list value for `stat-digit`.
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "-",
+                    ",", " ", "⌫", "OK", "CLOSE"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "−",
+                    ",", "␣", "⌫", "OK", "CLOSE"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.stat-backspace();
+                    } else if (c == "OK") {
+                        root.stat-confirm();
+                    } else if (c == "CLOSE") {
+                        root.stat-cancel();
+                    } else {
+                        root.stat-digit(c);
+                    }
+                }
             }
 
             Text {
@@ -829,7 +1459,9 @@ export component AppWindow inherits Window {
     // Finance overlay (Task 8): TVM solver and interest quick tools.
     // Display-only like the Stat overlay: Rust renders title/rows/hint and
     // owns every state change; `capture-key-pressed` routes keys to the
-    // `fin-*` callbacks while `finance-overlay-open` is true.
+    // `fin-*` callbacks while `finance-overlay-open` is true. Task 7 adds
+    // the mode-menu mouse parity: clickable rows and a CLOSE header button
+    // firing `fin-cancel`.
     if root.finance-overlay-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -840,19 +1472,111 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: root.finance-overlay-title;
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the title with CLOSE on the right (Task 7) — mouse
+            // parity for Esc. Same Rectangle + TouchArea ruling as Key and
+            // the mode menu (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.finance-overlay-title;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: finance-cta.pressed ? #585b70
+                        : (finance-cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    finance-cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.fin-cancel();
+                        }
+                    }
+                }
             }
 
-            for row[i] in root.finance-overlay-rows: Text {
-                text: i == root.finance-overlay-selected ? "> " + row : "  " + row;
-                color: i == root.finance-overlay-selected ? #cdd6f4 : #9399b2;
-                font-family: "monospace";
-                font-size: 15px;
+            // Clickable rows (Task 7): the mode-menu two-step wiring — an
+            // unselected row moves the selection, the selected row confirms.
+            for row[i] in root.finance-overlay-rows: Rectangle {
+                height: 30px;
+                preferred-height: 30px;
+                border-radius: 4px;
+                background: finance-rta.pressed ? #585b70
+                    : (finance-rta.has-hover ? #45475a
+                        : (i == root.finance-overlay-selected ? #313244 : transparent));
+
+                Text {
+                    text: i == root.finance-overlay-selected ? "> " + row : "  " + row;
+                    color: i == root.finance-overlay-selected ? #cdd6f4 : #9399b2;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                finance-rta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (i == root.finance-overlay-selected) {
+                            root.fin-confirm();
+                        } else {
+                            root.fin-move(i - root.finance-overlay-selected);
+                        }
+                    }
+                }
+            }
+
+            // On-screen character pad (Task 8): the mouse path for the
+            // finance vocabulary (no space/comma — TVM fields are single
+            // numbers, mirroring the routing). The extra keys dispatch to
+            // the overlay's dedicated callbacks; everything else is a TVM
+            // value for `fin-digit`.
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "-",
+                    "⌫", "OK", "CLOSE"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "−",
+                    "⌫", "OK", "CLOSE"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.fin-backspace();
+                    } else if (c == "OK") {
+                        root.fin-confirm();
+                    } else if (c == "CLOSE") {
+                        root.fin-cancel();
+                    } else {
+                        root.fin-digit(c);
+                    }
+                }
             }
 
             Text {
@@ -868,7 +1592,11 @@ export component AppWindow inherits Window {
     // Solver overlay (Task 10): the TI-84-like equation solver panel.
     // Display-only like the Stat/Finance overlays: Rust renders title/rows/
     // hint and owns every state change; `capture-key-pressed` routes keys to
-    // the `solver-*` callbacks while `solver-overlay-open` is true.
+    // the `solver-*` callbacks while `solver-overlay-open` is true. Task 7
+    // adds the mode-menu mouse parity: clickable rows and a CLOSE header
+    // button firing `solver-cancel`. Clicking the selected field row fires
+    // `solver-confirm` (Iterate) — the same two-step wiring as everywhere
+    // else; the resulting UX quirk is noted in the Task 7 report.
     if root.solver-overlay-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -879,19 +1607,120 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: root.solver-overlay-title;
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the title with CLOSE on the right (Task 7) — mouse
+            // parity for Esc. Same Rectangle + TouchArea ruling as Key and
+            // the mode menu (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.solver-overlay-title;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: solver-cta.pressed ? #585b70
+                        : (solver-cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    solver-cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.solver-cancel();
+                        }
+                    }
+                }
             }
 
-            for row[i] in root.solver-overlay-rows: Text {
-                text: i == root.solver-overlay-selected ? "> " + row : "  " + row;
-                color: i == root.solver-overlay-selected ? #cdd6f4 : #9399b2;
-                font-family: "monospace";
-                font-size: 15px;
+            // Clickable rows (Task 7): the mode-menu two-step wiring — an
+            // unselected row moves the cursor, the selected row confirms
+            // (Iterate on the current field).
+            for row[i] in root.solver-overlay-rows: Rectangle {
+                height: 30px;
+                preferred-height: 30px;
+                border-radius: 4px;
+                background: solver-rta.pressed ? #585b70
+                    : (solver-rta.has-hover ? #45475a
+                        : (i == root.solver-overlay-selected ? #313244 : transparent));
+
+                Text {
+                    text: i == root.solver-overlay-selected ? "> " + row : "  " + row;
+                    color: i == root.solver-overlay-selected ? #cdd6f4 : #9399b2;
+                    font-family: "monospace";
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                solver-rta := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => {
+                        if (i == root.solver-overlay-selected) {
+                            root.solver-confirm();
+                        } else {
+                            root.solver-move(i - root.solver-overlay-selected);
+                        }
+                    }
+                }
+            }
+
+            // On-screen character pad (Task 8): the mouse path for the
+            // solver vocabulary. The extra keys ride the same models as
+            // sentinel tokens and dispatch to the overlay's dedicated
+            // callbacks; everything else is a parser character for
+            // `solver-char` (labels `× ÷ −` fire `* / -`, D-036 dual-input).
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "x",
+                    "+", "-", "*", "/",
+                    "^", "(", ")", "=", "⌫",
+                    "▲", "▼", "ITERATE", "CLOSE"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "x",
+                    "+", "−", "×", "÷",
+                    "^", "(", ")", "=", "⌫",
+                    "▲", "▼", "ITERATE", "CLOSE"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.solver-backspace();
+                    } else if (c == "▲") {
+                        root.solver-move(-1);
+                    } else if (c == "▼") {
+                        root.solver-move(1);
+                    } else if (c == "ITERATE") {
+                        root.solver-confirm();
+                    } else if (c == "CLOSE") {
+                        root.solver-cancel();
+                    } else {
+                        root.solver-char(c);
+                    }
+                }
             }
 
             Text {
@@ -908,7 +1737,10 @@ export component AppWindow inherits Window {
     // panel. Display-only like the Solver overlay: Rust renders title/rows/
     // hint and owns every state change; `capture-key-pressed` routes keys
     // to the `poly-*` callbacks while `poly-overlay-open` is true. One
-    // coefficient line — no selection marker (no field navigation).
+    // coefficient line — no selection marker (no field navigation). Task 7
+    // adds only the CLOSE header button (firing `poly-cancel`): the single
+    // coefficient row stays display-only (no two-step wiring — there is no
+    // selection to move).
     if root.poly-overlay-open: Rectangle {
         width: 100%;
         height: 100%;
@@ -919,19 +1751,88 @@ export component AppWindow inherits Window {
             padding: 32px;
             spacing: 10px;
 
-            Text {
-                text: root.poly-overlay-title;
-                color: #cdd6f4;
-                font-family: "monospace";
-                font-size: 18px;
-                horizontal-alignment: center;
+            // Header: the title with CLOSE on the right (Task 7) — mouse
+            // parity for Esc. Same Rectangle + TouchArea ruling as Key and
+            // the mode menu (no Button).
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.poly-overlay-title;
+                    color: #cdd6f4;
+                    font-family: "monospace";
+                    font-size: 18px;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Rectangle {
+                    height: 26px;
+                    preferred-height: 26px;
+                    width: 56px;
+                    preferred-width: 56px;
+                    border-radius: 4px;
+                    background: poly-cta.pressed ? #585b70
+                        : (poly-cta.has-hover ? #45475a : #313244);
+
+                    Text {
+                        text: "CLOSE";
+                        color: #9399b2;
+                        font-family: "monospace";
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+
+                    poly-cta := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            root.poly-cancel();
+                        }
+                    }
+                }
             }
 
+            // Display-only row (Task 7 keeps it that way): no TouchArea, no
+            // selection background.
             for row in root.poly-overlay-rows: Text {
                 text: row;
                 color: #9399b2;
                 font-family: "monospace";
                 font-size: 15px;
+            }
+
+            // On-screen character pad (Task 8): the mouse path for the poly
+            // vocabulary. The extra keys ride the same models as sentinel
+            // tokens and dispatch to the overlay's dedicated callbacks;
+            // everything else is a coefficient character for `poly-char`.
+            CharPad {
+                chars: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "-",
+                    "+", ",", " ", "⌫", "SOLVE",
+                    "CLOSE"
+                ];
+                labels: [
+                    "0", "1", "2", "3", "4", "5",
+                    "6", "7", "8", "9", ".", "−",
+                    "+", ",", "␣", "⌫", "SOLVE",
+                    "CLOSE"
+                ];
+                char-pressed(c) => {
+                    if (c == "⌫") {
+                        root.poly-backspace();
+                    } else if (c == "SOLVE") {
+                        root.poly-confirm();
+                    } else if (c == "CLOSE") {
+                        root.poly-cancel();
+                    } else {
+                        root.poly-char(c);
+                    }
+                }
             }
 
             Text {
@@ -944,8 +1845,10 @@ export component AppWindow inherits Window {
         }
     }
 
-    // Auto-scroll: keep the newest history entry visible.
-    changed history-text => {
+    // Auto-scroll: keep the newest history entry visible. Reading
+    // `content-height` here pulls the rows' laid-out height (live layout
+    // info), so the clamp is fresh when the model changes.
+    changed history-entries => {
         flick.content-y = min(0px, flick.height - flick.content-height);
     }
 }
