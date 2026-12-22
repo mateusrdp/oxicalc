@@ -613,3 +613,54 @@ status clause per D-015's "resolved in task 9" pattern.
 and `on_history_recall` puts `entry_expr(i)` into the input line — and
 removed both allowances; clippy is green under `-D warnings` without
 them.
+
+## D-039 — `SLINT_EMIT_DEBUG_INFO=1` via the build script, debug profile only (accepted, 2026-12-22)
+
+The headless UI tests (`oxicalc-app/src/ui_tests.rs`) drive real pointer
+clicks through `i-slint-backend-testing`'s `ElementHandle` API, which
+matches elements by id — that requires the element metadata the Slint
+compiler emits only when `SLINT_EMIT_DEBUG_INFO=1` is set at build time.
+Setting it per-invocation in CI/docs is fragile, so `oxicalc-app/build.rs`
+sets it itself, guarded on `PROFILE == "debug"`: release builds ship
+without the test scaffolding metadata, debug builds (where the tests run)
+get it automatically. No new dependencies; the `unsafe` `set_var` is safe
+because a build script runs single-threaded before any runtime threads
+exist (edition 2024 makes `set_var` unsafe; the rationale is recorded in
+the build script comment). Recorded here because AGENTS.md forbids
+`#[allow]`/suppression-style shortcuts without a registry entry — this is
+the inverse (adding build metadata, test-only, no suppression).
+
+## D-040 — `History::history_text` is `#[cfg(test)]`, not `#[allow(dead_code)]` (accepted, 2026-12-22)
+
+v0.4 Task 10 replaced the joined-string history rendering with the
+per-entry `entry_texts` model (clickable rows, D-f), leaving `history_text`
+with no production caller. Task 3's D-038 pattern used a scoped
+`#[allow(dead_code)]` for accessors whose consumers landed later; for
+`history_text` the consumers never come — the joined format is only
+asserted by unit tests (it pins the format `entry_texts` joins into).
+Task 10 therefore marked it `#[cfg(test)]` instead of carrying another
+allowance: clippy's `-D warnings` dead-code gate stays clean without any
+suppression, and the doc comment now says "test-only" so the next reader
+does not resurrect a production caller. The `entry_texts` doc comment no
+longer intra-doc-links it (the link breaks in non-test builds).
+
+## D-041 — Ruling R4: menu numeric rows edit via a reused CharPad digit pad (accepted, 2026-12-22)
+
+v0.4 Task 11 open question: the mode menu's numeric rows (Max input
+length, Max expression depth) were keyboard-only — with the menu open,
+digits route to `menu-digit`, but a mouse-only user had no way to type
+them. Ruling: show the shared `CharPad` component (D-d, Task 8) inside
+the menu overlay while it is open, with `0–9 ⌫ OK` (12 keys, labels
+identical to chars), dispatched to the existing callbacks — `⌫` →
+`menu-backspace`, `OK` → `menu-confirm`, digits → `menu-digit`. Reusing
+CharPad keeps the fifth pad free (no new component, no new callbacks);
+dispatching to the existing menu callbacks keeps the keyboard and mouse
+paths byte-identical (D-036 dual-input). Digits on enum rows are a
+no-op: the Rust `on_menu_digit` handler already ignores digits unless a
+numeric edit buffer exists, so the pad mirrors the keyboard routing
+exactly instead of duplicating row-type logic in slint. The pad shows
+unconditionally while the menu is open (always visible = discoverable;
+a hidden-until-editing pad would need a hover/long-press affordance the
+TI-84 never had). UI test: `menu_digit_pad_edits_numeric_row` pins the
+full pad edit cycle (select → digits → ⌫ → OK → persisted config) and
+the enum-row no-op.

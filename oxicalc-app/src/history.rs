@@ -113,9 +113,9 @@ impl History {
             .join("\n")
     }
 
-    /// One display string per entry, in the same per-entry format as
-    /// [`history_text`]: `"{expr}\n= {result}"`. An empty history gives an
-    /// empty vector.
+    /// One display string per entry, in the same per-entry format as the
+    /// test-only `history_text`: `"{expr}\n= {result}"`. An empty history
+    /// gives an empty vector.
     pub fn entry_texts(&self) -> Vec<String> {
         self.entries
             .iter()
