@@ -93,7 +93,7 @@ Confirmed v0.2 scope (user decision, session 02): `1E5`-style
 scientific-notation input and implicit multiplication (`2π`, `2(3+4)`)
 are both IN v0.2.
 
-## v0.3 — Statistics + numeric solver + Finance mode  (moderate) — done (session 04, PR pending)
+## v0.3 — Statistics + numeric solver + Finance mode  (moderate) — done (session 04, PR #3 merged)
 
 Learned in v0.2 that apply here:
 
@@ -128,21 +128,42 @@ Deferred from v0.3 (recorded, user-approved): see journal 004 debt list —
 sci-strip row clipped at preferred 620px height (v0.2 origin) and the
 polish carry-overs now listed under v0.5 (moved by D-036).
 
-## v0.4 — On-screen GUI input layer + mouse support  (moderate) ← current milestone
+## v0.4 — On-screen GUI input layer + mouse support  (moderate) — done (session 05, PR #4)
 
 The interaction-model change (D-036): OxiCalc stops being keyboard-driven.
 Design spec first (`docs/superpowers/specs/`), then implement.
 
-- [ ] On-screen numeric/operation keypad (digits, `+ - * / ^ ( )`, ENTER,
+- [x] On-screen numeric/operation keypad (digits, `+ - * / ^ ( )`, ENTER,
       backspace, mode-relevant function keys), clickable in every mode;
       keyboard shortcuts keep working — no regression
-- [ ] Mouse/touch pass over existing surfaces: input line, mode menu,
+      (Compact + Full layouts, mode-adaptive; Tasks 1–5, 7)
+- [x] Mouse/touch pass over existing surfaces: input line, mode menu,
       keypad strips, stat/finance/solver/poly overlays — verify every
       control is clickable and fix gaps; history interaction by click
-- [ ] Touch-ready hit targets and spacing (full mobile UX stays in the
+      (menu rows + CLOSE, four overlay CharPads, STO letter picker,
+      history rows with drag pan + click-to-recall; Tasks 6, 8–10)
+- [x] Touch-ready hit targets and spacing (full mobile UX stays in the
       mobile milestone)
-- [ ] Contract tests for the new input paths + Xvfb matrix re-verification
-      including mouse injection
+- [x] Contract tests for the new input paths + Xvfb matrix re-verification
+      including mouse injection (265 tests; 79/79 mouse-only Xvfb checks,
+      journal 005)
+
+Learned in v0.4 that apply to v0.5:
+
+- The shared `CharPad` component (display glyph / fired ASCII sentinel
+  dispatch) is the reusable pattern for any new symbol-entry surface —
+  matrix dimension entry and element editing should reuse it, not fork it.
+- Click-vs-drag on scrollable surfaces needs the <5px both-axes gate +
+  Flickable interception (Task 10); matrix editor scrolling inherits this.
+- Xvfb XTEST mouse-injection driver recipe is in `docs/LEARNINGS.md`
+  (2026-12-22 entry); reuse it for matrix-mode verification.
+- Menu-numeric-row editing now has an on-screen digit pad (D-041); matrix
+  dimensions (rows/cols 1–99?) may want the same treatment — decide from
+  source, not guess.
+
+Deferred from v0.4 (recorded, user-approved 2026-12-22): REG X/Y stage
+display, post-poly-SOLVE keypad clip, Stat OK overlay behavior — all moved
+to the v0.5 polish carry-overs list below.
 
 ## v0.5 — Matrix mode  (moderate)
 
@@ -157,8 +178,8 @@ Moved behind the GUI input layer by D-036 (2026-12-21).
 - [ ] Complex numbers only if already free from earlier milestones;
       otherwise skip
 
-Polish carry-overs to fold in (recorded in journal 004, user-approved
-deferrals; move with the matrix milestone per D-036):
+Polish carry-overs to fold in (recorded in journal 004 + 005,
+user-approved deferrals; move with the matrix milestone per D-036):
 
 - [ ] Fix Scientific strip last-row clipping at the app's preferred 620px
       height (v0.2 origin; tighten sci-strip row heights/spacing or raise
@@ -168,6 +189,12 @@ deferrals; move with the matrix milestone per D-036):
 - [ ] Close the `69!` / `1E5+1` golden-test gap
 - [ ] Replace the `÷` glyph with an accepted notation
 - [ ] De-duplicate the verbatim slint overlay blocks (Task 11 review M3)
+- [ ] REG mode: X/Y regression stages indistinguishable on screen — propose
+      a stage-suffixed result title (v0.4 follow-up, journal 005)
+- [ ] Post-poly-SOLVE the keypad is clipped ~23px at the preferred 880px
+      height (pre-existing v0.4 layout issue; re-verify with Xvfb driver)
+- [ ] Stat overlay OK keeps the overlay open (Enter parity, user decision
+      2026-12-22); revisit only if a touch user finds it surprising
 
 ## v0.6 — Basic graphing  (moderate–hard) — deliberately scoped down
 
