@@ -267,3 +267,23 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   random ones). `‖|B⁻¹|·|B|‖∞ ≥ 1/(n·ε)` separated every sampled case (D-049).
 - CI runs only for PRs that target `develop` or `main`. A stacked PR gets no run
   unless it is opened against `develop` first and retargeted afterwards.
+
+## 2026-12-24 — graph mode (drawing and testing with Slint)
+
+- `Path` works in both the femtovg and the software renderer with default
+  features. Its cost follows the number of points, so dropping points that lie
+  on the line made it 2–5 times faster (figures in D-050). Set `viewbox-width`
+  and `viewbox-height`, or the path is stretched to fill the element.
+- `NaN` or `inf` in `Path.commands` drops the whole path and prints it to stderr.
+- To redraw once per frame without a timer, let a property binding call a `pure
+  callback` with a revision number as an argument. Slint evaluates it only when
+  it draws, so any number of input events in between costs one call.
+- A Slint `float` is `f32`. Keep plot coordinates in Rust and hand over fractions
+  or a revision; an `f32` property would not notice a change deep in a zoom.
+- A callback of a component must not be named like a value of an enum it uses:
+  with `callback table(…)`, `accessible-role: table` no longer compiles.
+- In a `HorizontalLayout`, an explicit `min-width` replaces the text's own
+  minimum, and columns get squeezed until their text is cut.
+- `cargo test` does not rebuild the application: run `cargo build` before looking
+  at it on Xvfb.
+- Mouse wheel on Xvfb: XTEST buttons 4 and 5.

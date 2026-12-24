@@ -192,17 +192,17 @@ keypad clipping at 620px and after a polynomial solve, history notation, the
 dead clamp, the `69!` and `1E5+1` goldens, the `÷` key, the duplicated
 overlays, and the ambiguous regression stages.
 
-## v0.6 — Basic graphing  (moderate–hard) — deliberately scoped down
+## v0.6 — Basic graphing  (moderate–hard) — done (D-050 to D-052, journal 008)
 
-- [ ] Y= style editor: up to 10 function slots (TI-84 style), enable/disable
-- [ ] Plot: rectangular functions only. Pan (drag), zoom in/out/reset,
+- [x] Y= style editor: up to 10 function slots (TI-84 style), enable/disable
+- [x] Plot: rectangular functions only. Pan (drag), zoom in/out/reset,
       standard window
-- [ ] Trace: cursor with coordinate readout
-- [ ] Table view: x/table generated from active functions with configurable
+- [x] Trace: cursor with coordinate readout
+- [x] Table view: x/table generated from active functions with configurable
       TblStart/ΔTbl
 
 Explicitly OUT: parametric, polar, sequences, inequalities, multiple
-styles, 3D. If any of these feel necessary, stop and ask the user.
+styles, 3D. None was needed.
 
 ## v0.7 — Desktop packaging + distribution  (moderate, DevOps-heavy)
 

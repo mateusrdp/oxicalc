@@ -4,9 +4,9 @@ A native calculator app driven by keyboard and mouse/touch alike, with
 the TI-84 series as feature inspiration, written in Rust with
 [Slint](https://slint.rs).
 
-**Status:** pre-alpha. v0.1–v0.5 are done: basic, scientific, statistics,
-finance and matrix modes, an equation solver and polynomial roots. Graphing
-(v0.6) is next. See [ROADMAP.md](ROADMAP.md).
+**Status:** pre-alpha. v0.1–v0.6 are done: basic, scientific, statistics,
+finance, matrix and graph modes, an equation solver and polynomial roots.
+Packaging (v0.7) is next. See [ROADMAP.md](ROADMAP.md).
 
 ## Using it
 
@@ -23,6 +23,9 @@ Everything works from the keyboard and from the on-screen keypad.
 | Ctrl+L, Ctrl+1, Ctrl+R, Ctrl+D | Statistics: lists, 1-Var, regression, distributions |
 | Ctrl+T, Ctrl+I | Finance: TVM, interest |
 | Ctrl+G, Ctrl+O | Matrices: edit, operations |
+| Ctrl+Y, Ctrl+W, Ctrl+B, Ctrl+T | Graph: functions, window, table setup, table |
+| T, +, −, 0, S | Graph: trace, zoom in, zoom out, reset, standard window |
+| Arrows | Graph: pan, move the trace cursor, or scroll the table |
 
 - `ans` is the last result; an operator on an empty line continues from it.
 - Parentheses still open at the end close themselves: `sin(30` works.
@@ -31,18 +34,24 @@ Everything works from the keyboard and from the on-screen keypad.
 - Matrices `[A]`–`[J]` hold up to 10×10 values, typed one row per line. A matrix
   result is kept in `[Ans]`, and `L ÷ R` means `L·R⁻¹`.
 
+- Graphs `Y1`–`Y10` are functions of `x` and may use stored variables. Drag to
+  pan, turn the wheel to zoom, tap a curve to trace it. RESET returns to the
+  window set last.
+
 ## Code layout
 
 - `oxicalc-core`: the expression engine, without dependencies. `tokenizer` →
   `parser` → `eval`, generic over a numeric `domain`.
 - `oxicalc-app/src/math`: solver, polynomials, regression, statistics,
-  distributions, finance, matrices. Pure functions.
+  distributions, finance, matrices, and for graphs the window's scaling and the
+  curves' sampling. Pure functions.
 - `oxicalc-app/src/panels`: one `Panel` per feature, each a `form` plus a
   `submit`.
 - `oxicalc-app/src/app.rs`: routes input to `model` and `panels`, then updates
-  the window. `keypad.rs` lists the keys; `storage.rs` saves the state files,
-  whose contents are in `config.rs`, `variables.rs`, `lists.rs` and
-  `matrices.rs`.
+  the window. `plot.rs` holds what graph mode shows; the view asks it for the
+  lines when it draws. `keypad.rs` lists the keys; `storage.rs` saves the state files,
+  whose contents are in `config.rs`, `variables.rs`, `lists.rs`, `matrices.rs`
+  and `graph.rs`.
 - `oxicalc-app/ui`: the Slint view.
 
 ## Building
