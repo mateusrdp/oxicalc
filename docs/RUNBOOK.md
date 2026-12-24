@@ -60,6 +60,6 @@ matters. Deleting a file resets it.
   Flatpak bring what they need. For the AppImage and own builds, install the
   distribution's Wayland/X11 client libraries, `libxkbcommon` and OpenGL.
 - **Wrong or missing icon in the task bar:** the desktop file, the icon and
-  `APP_ID` in `main.rs` must have the same name.
+  `APP_ID` in `lib.rs` must have the same name.
 - **Slint build errors after a version bump:** keep `slint` and `slint-build`
   on the same minor version; they must match.
