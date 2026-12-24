@@ -32,7 +32,12 @@ pub fn divide(a: &Matrix, b: &Matrix) -> Result<Matrix, MatrixError> {
     finite(factors.solve(a).ok_or(MatrixError::Singular)?)
 }
 
-/// Zero for a matrix that [`divide`] reports as singular.
+/// `a` must be square.
+pub fn inverse(a: &Matrix) -> Result<Matrix, MatrixError> {
+    divide(&Matrix::identity(a.nrows(), a.nrows()), a)
+}
+
+/// Zero for a matrix that [`inverse`] reports as singular.
 pub fn determinant(a: &Matrix) -> Result<f64, MatrixError> {
     require(a.is_square(), MatrixError::NotSquare)?;
     let factors = Factors::new(a);
@@ -148,10 +153,6 @@ mod tests {
 
     fn identity(size: usize) -> Matrix {
         Matrix::identity(size, size)
-    }
-
-    fn inverse(a: &Matrix) -> Result<Matrix, MatrixError> {
-        divide(&Matrix::identity(a.nrows(), a.nrows()), a)
     }
 
     fn matrix(rows: &[&[f64]]) -> Matrix {
@@ -350,6 +351,7 @@ mod tests {
         assert_eq!(multiply(&wide, &wide), Err(MatrixError::SizeMismatch));
         assert_eq!(divide(&wide, &identity(2)), Err(MatrixError::SizeMismatch));
         assert_eq!(divide(&wide, &wide), Err(MatrixError::NotSquare));
+        assert_eq!(inverse(&wide), Err(MatrixError::NotSquare));
         assert_eq!(determinant(&wide), Err(MatrixError::NotSquare));
         let huge = matrix(&[&[f64::MAX]]);
         assert_eq!(add(&huge, &huge), Err(MatrixError::Overflow));

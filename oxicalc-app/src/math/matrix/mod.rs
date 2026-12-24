@@ -80,7 +80,11 @@ pub fn divide(a: &Matrix, b: &Matrix) -> Result<Matrix, MatrixError> {
 
 pub fn inverse(a: &Matrix) -> Result<Matrix, MatrixError> {
     require(a.is_square(), MatrixError::NotSquare)?;
-    divide(&identity(a.nrows()), a)
+    if is_exact(a) {
+        divide(&identity(a.nrows()), a)
+    } else {
+        float::inverse(&to_floats(a)).map(from_floats)
+    }
 }
 
 /// Zero exactly for a matrix that [`inverse`] reports as singular.
