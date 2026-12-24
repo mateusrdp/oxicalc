@@ -87,6 +87,9 @@ implementation (golden tests cite the reference behavior):
 - Identifiers are lowercased at lex time, so `ANS`, `Ans`, and `ans` all
   resolve to the same variable.
 
+**Amended by D-042:** `0^-1` is a divide by zero, a parenthesis left open at
+the end closes itself, and a wrong argument count reads `ERR: ARGUMENT`.
+
 ## D-011 — v0.1 display format: 10 decimal places, not TI-84 significant digits (accepted, 2026-12-18; resolved by v0.2 task 8)
 
 `format_result` renders fixed-point with up to 10 decimal places (trailing
@@ -136,6 +139,9 @@ compatible via `#[serde(default)]`).
 - Configured values are used as-is, without clamping: 0 is pathological
   but the user's responsibility (documented here, not enforced).
 
+**Amended by D-043:** the configured limits are clamped on use (1024
+characters, 512 levels). Larger values let a long input overflow the stack.
+
 ## D-014 — Nested percent (`50%%`) is accepted as repeated /100 (accepted, 2026-12-18)
 
 Review finding M4: the parser applies postfix `%` repeatedly, so `50%%`
@@ -144,21 +150,10 @@ documented in any citable source found during review, so the behaviour is
 kept (simpler than rejecting) and documented in `parser.rs` and here,
 flagged for review once a citable reference is available.
 
-## D-015 — Temporary `dead_code` allowance on `oxicalc-app::variables` (accepted, 2026-12-18; resolved in task 9)
+## D-015 — Temporary `dead_code` allowance on `oxicalc-app::variables` (resolved)
 
-Plan task 7 lands the a–Z variable store (`variables.rs`) before its
-consumers exist: STO/RCL wiring is task 9. `oxicalc-app` is a binary
-crate, so `pub` items nothing in-crate calls trip `dead_code` under
-`-D warnings`. The module carries a module-level `#![allow(dead_code)]`
-until task 9 wires `load`/`save`/`get`/`store` into `main.rs`. The
-allowance must be removed in the task 9 commit, at which point this
-decision is resolved. (`#[expect(dead_code)]` was considered and
-rejected: in test builds the items are used, so the expectation would be
-unfulfilled and fail `--all-targets -D warnings`.)
-
-**Resolved:** task 9 wired the store into `main.rs` (startup load, vars
-closure in submit, STO handler) and removed the allowance; every item is
-now used in-crate.
+The code landed before its consumer; the allowance was removed when the
+consumer did. No allowance remains in the code base.
 
 ## D-016 — Fraction display: display-layer rational approximation, tolerance 1e-12 (accepted, 2026-12-18; tolerance set by user 2026-12-19)
 
@@ -229,6 +224,8 @@ The tokenizer maps the Unicode character `π` (U+03C0) to `Ident("pi")`;
 multiplication with the constant (design call 4). `π` is the **only** Unicode
 math glyph in v0.2; anything beyond is deferred (design out-of-scope list).
 
+**Amended by D-042:** `×`, `÷` and `−` are accepted too.
+
 ## D-020 — Overflow bounds follow the f64 range, not the TI-84 display limits (accepted, 2026-12-18)
 
 Research §10 ruling: **DEVIATE**. The TI-84 refuses values beyond its display
@@ -251,6 +248,8 @@ results: sin(π) = 1.2246467991473532e-16, cos(π) = −1, tan(π/2) =
 counterparts likewise (cos(90°) = 6.123233995736766e-17 → display
 "6.123233996E-17"). The deviation is invisible at display precision except
 in these edge cases, where the golden tests document it.
+
+**Amended by D-042:** still true for radians. Degrees no longer go through π.
 
 ## D-022 — TI-84 is inspiration, not spec: prefer the most precise form (accepted, 2026-12-19)
 
@@ -285,6 +284,9 @@ no file I/O. To make the real wiring testable, the callback setup was
 extracted from `main()` into `wire_callbacks(ui, cfg, variables, history,
 last_value, menu)`; `main()` calls it. Worked example:
 `oxicalc-app/src/ui_tests.rs`.
+
+**Amended by D-046:** the tests now click elements and press keys instead of
+invoking callbacks.
 
 ## D-024 — Non-finite evaluation results never commit (accepted, 2026-12-19)
 
@@ -328,6 +330,9 @@ License: MIT — permissive, GPL-3.0-compatible (policy item 4).
 Transitive additions: `approx` + `num-traits` only (verified with
 `cargo tree` after the manifest change).
 
+**Amended by D-044.** 0.19 was re-evaluated on 2026-12-24 and gives the same
+results to the last digit, so the pin stays.
+
 ## D-026 — Stat lists get their own store, not the a–Z map (accepted, 2026-12-19)
 
 Design call DC-2 (v0.3 design spec). Stat lists `L1`..`L6` (the TI-84's
@@ -361,96 +366,33 @@ a reason comment until the clear-entry UI task lands. Store semantics:
 lists are sparse — a never-stored name reads back as `None`, and `clear`
 removes the entry entirely (Task 2 review carry m2).
 
-## D-027 — Temporary `dead_code` allowance on `oxicalc-app::stats` (accepted, 2026-12-19)
+**Amended by D-043:** an empty list and a never-stored list are now the same
+thing.
 
-Task 3 lands the 1-Var stats math (`stats.rs`: `OneVarStats`,
-`one_var_stats`, `StatsError`) before its consumers exist: the Stat-mode
-UI wires it in tasks 5/6b. `oxicalc-app` is a binary crate, so `pub`
-items nothing in-crate calls trip `dead_code` under `-D warnings`. The
-module carries a module-level `#![allow(dead_code)]` (D-015 precedent;
-same pattern as D-026's allowance clause for `lists.rs`) until the task
-that wires `one_var_stats` into `main.rs` removes it, at which point this
-entry's allowance clause is resolved.
+## D-027 — Temporary `dead_code` allowance on `oxicalc-app::stats` (resolved)
 
-Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
-removed; the Stat-mode 1-Var Stats result panel (`main.rs`) consumes
-`one_var_stats` directly.
+The code landed before its consumer; the allowance was removed when the
+consumer did. No allowance remains in the code base.
 
-## D-028 — Temporary `dead_code` allowance on `oxicalc-app::regression` (accepted, 2026-12-19)
+## D-028 — Temporary `dead_code` allowance on `oxicalc-app::regression` (resolved)
 
-Task 4 lands the regression math (`regression.rs`: `LinReg`, `QuadReg`,
-`ExpReg`, `LnReg`, `linreg`, `quadreg`, `expreg`, `logreg`, `RegError`)
-before its consumers exist: the Stat-mode UI wires it in task 6b.
-`oxicalc-app` is a binary crate, so `pub` items nothing in-crate calls
-trip `dead_code` under `-D warnings`. The module carries a module-level
-`#![allow(dead_code)]` (D-015 precedent; same pattern as D-026/D-027's
-allowance clauses for `lists.rs`/`stats.rs`) until the task that wires
-the regressions into `main.rs` removes it, at which point this entry's
-allowance clause is resolved.
+The code landed before its consumer; the allowance was removed when the
+consumer did. No allowance remains in the code base.
 
-Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
-removed; the Stat-mode regression flow (`main.rs`) consumes all four
-regression types through the overlay picker and result panel.
+## D-029 — Temporary `dead_code` allowance on `oxicalc-app::distributions` (resolved)
 
-## D-029 — Temporary `dead_code` allowance on `oxicalc-app::distributions` (accepted, 2026-12-19)
+The code landed before its consumer; the allowance was removed when the
+consumer did. No allowance remains in the code base.
 
-Task 5 lands the distributions math (`distributions.rs`: `normal_pdf`,
-`normal_cdf`, `binom_pdf`, `binom_cdf`, `poisson_pdf`, `poisson_cdf`,
-`t_pdf`, `t_cdf`, `DistError`) before its consumers exist: the Stat-mode
-UI wires it in task 6b. `oxicalc-app` is a binary crate, so `pub` items
-nothing in-crate calls trip `dead_code` under `-D warnings`. The module
-carries a module-level `#![allow(dead_code)]` (D-015 precedent; same
-pattern as D-026/D-027/D-028's allowance clauses for
-`lists.rs`/`stats.rs`/`regression.rs`) until the task that wires the
-distributions into `main.rs` removes it, at which point this entry's
-allowance clause is resolved.
+## D-030 — Temporary `dead_code` allowance on `oxicalc-app::finance` (resolved)
 
-Status (Task 6b, 2026-12-20): resolved — the module-level allowance is
-removed; the Stat-mode distribution flow (`main.rs`) consumes the pdf/cdf
-wrappers through the overlay picker, with UI-side finite-input validation
-so ±inf never reaches the math (Task 5 carry, ruling 3).
+The code landed before its consumer; the allowance was removed when the
+consumer did. No allowance remains in the code base.
 
-## D-030 — Temporary `dead_code` allowance on `oxicalc-app::finance` (accepted, 2026-12-20)
+## D-031 — Temporary `dead_code` allowance on `oxicalc-app::solver` (resolved)
 
-Task 7 lands the finance math (`finance.rs`: `Tvm`, `SolveFor`,
-`tvm_solve`, `simple_interest`, `compound_interest`, `continuous_interest`,
-`FinanceError`) before its consumers exist: the Finance-mode UI wires it
-in task 8. `oxicalc-app` is a binary crate, so `pub` items nothing in-crate
-calls trip `dead_code` under `-D warnings`. The module carries a
-module-level `#![allow(dead_code)]` (D-015 precedent; same pattern as
-D-026/D-027/D-028/D-029's allowance clauses for
-`lists.rs`/`stats.rs`/`regression.rs`/`distributions.rs`) until the task
-that wires `tvm_solve` and the interest functions into `main.rs` removes
-it, at which point this entry's allowance clause is resolved.
-
-Status (Task 8, 2026-12-20): resolved — the module-level allowance is
-removed (clippy `-D warnings` stays clean without it); the Finance-mode UI
-(`main.rs`) consumes `tvm_solve` through the TVM solver overlay and the
-three interest functions through the interest quick tools, with
-UI-side parsing (`parse_tvm_field` / `parse_interest_param`) gating
-non-finite buffers before they reach the math (ruling 1c).
-
-## D-031 — Temporary `dead_code` allowance on `oxicalc-app::solver` (accepted, 2026-12-20)
-
-Task 9 lands the solver math (`solver.rs`: `solve`, `solve_equation`,
-`SolveOutcome`, `SolveError`) before its consumers exist: the Solver-mode
-UI wires it in task 10 (task 9 adds only the `mod solver;` declaration).
-`oxicalc-app` is a binary crate, so `pub` items nothing in-crate calls
-trip `dead_code` under `-D warnings`. The module carries a module-level
-`#![allow(dead_code)]` (D-015 precedent; same pattern as
-D-026/D-027/D-028/D-029's allowance clauses for
-`lists.rs`/`stats.rs`/`regression.rs`/`distributions.rs` and D-030's for
-`finance.rs`) until task 10 wires the Solver-mode UI onto `solve_equation`
-and removes it, at which point this entry gains a resolution status
-clause.
-
-Status (Task 10, 2026-12-20): resolved — the module-level allowance is
-removed (clippy `-D warnings` stays clean without it); the Solver panel UI
-(`main.rs`, Ctrl+E overlay reachable from any mode per DC-1) consumes
-`solve_equation` through the equation/guess/bounds flow, with UI-side
-pre-validation (guess outside both bounds → inline "ERR: BAD GUESS" before
-the math call, per Task 9's bounds hard-constraint ruling) and `SolveOutcome`
-root + iteration count rendered on the result card.
+The code landed before its consumer; the allowance was removed when the
+consumer did. No allowance remains in the code base.
 
 ## D-032 — Singleton and empty stat-list semantics, the R2 ruling (accepted, 2026-12-20)
 
@@ -487,6 +429,9 @@ L2={6,11,18,27,38} → a=8.0, b=−4.0, S6/S8) and recorded in a code
 comment in `regression.rs` per the research §4 ruling. ExpReg/LnReg
 follow TI's pinned model forms (y = a·bˣ; y = a + b·ln(x), S1 p. 202).
 
+**Correction (2026-12-24):** the LnReg result panel labelled the fit
+`y=a·ln(x)+b` while reporting the coefficients of `y=a+b·ln(x)`.
+
 ## D-034 — Solver algorithm deviations per DC-4 (accepted, 2026-12-20)
 
 Task 9's solver (`solver.rs`) deviates from the RE-documented TI
@@ -514,6 +459,8 @@ behavior (research §6) where TI publishes no algorithm:
 Semantics fidelity (real-only, equation=0, guess+bounds,
 closest-to-guess) is replicated per DC-5/research §6; the algorithm is
 OxiCalc's own (D-022 family).
+
+**Algorithm superseded by D-044.** The bounds rule still holds.
 
 ## D-035 — Polynomial real roots: design and even-multiplicity limitation (accepted, 2026-12-20)
 
@@ -559,6 +506,10 @@ bisection-approximated roots): `[1,0,−4]`→`[−2, 2]`; `[1,0,−1,0]`→
 −4, not an error); `[1,−2,1]`→`[1]` + inconclusive (double root, no
 sign change).
 
+**Algorithm superseded by D-044.** The input order and the no-degree-cap rule
+still hold. The grid scan lost roots closer together than its step and beyond
+±10⁴, and reported points that merely came near zero.
+
 ## D-036 — Interaction model: keyboard + mouse/touch in parallel; GUI input layer becomes v0.4 (accepted, 2026-12-21)
 
 User direction (session 05): OxiCalc is **not** a keyboard-driven
@@ -591,28 +542,10 @@ precedent, D-025) so `oxicalc-core` stays dependency-free (D-007/D-008).
 The `docs/DEPENDENCIES.md` inventory entry and version pin are recorded
 when the manifest changes in v0.5.
 
-## D-038 — Temporary `dead_code` allowance on `History::entry_texts`/`entry_expr` (accepted, 2026-12-21; resolved in v0.4 task 3)
+## D-038 — Temporary `dead_code` allowance on `History::entry_texts`/`entry_expr` (resolved)
 
-v0.4 GUI-input plan task 2 lands the per-entry history accessors
-(`oxicalc-app/src/history.rs`: `entry_texts`, `entry_expr`) before their
-consumers exist: task 3 wires both (`refresh_history` fills the
-`history-entries` property from `entry_texts`; `on_history_recall` puts
-`entry_expr(i)` into the input line via the `history-recall` callback).
-`oxicalc-app` is a binary crate, so `pub` items nothing in-crate calls
-trip `dead_code` under `-D warnings`. Each method carries a scoped
-item-level `#[allow(dead_code)]` with a reason comment (D-026's
-scoped-allow style, as for `Lists::clear`): `history.rs` is an existing
-live module whose other items all have consumers, so the module-level
-allowance of the D-015/D-027–D-031 pattern would suppress future dead
-code module-wide. The allowances must be removed in the task 3 commit
-that wires the consumers, at which point this entry gains a resolution
-status clause per D-015's "resolved in task 9" pattern.
-
-**Resolved:** v0.4 task 3 (2026-12-21) wired both consumers —
-`refresh_history` fills the `history-entries` model from `entry_texts`,
-and `on_history_recall` puts `entry_expr(i)` into the input line — and
-removed both allowances; clippy is green under `-D warnings` without
-them.
+The code landed before its consumer; the allowance was removed when the
+consumer did. No allowance remains in the code base.
 
 ## D-039 — `SLINT_EMIT_DEBUG_INFO=1` via the build script, debug profile only (accepted, 2026-12-22)
 
@@ -630,6 +563,10 @@ the build script comment). Recorded here because AGENTS.md forbids
 `#[allow]`/suppression-style shortcuts without a registry entry — this is
 the inverse (adding build metadata, test-only, no suppression).
 
+**Amended (2026-12-24):** the build script asks for the metadata through
+`CompilerConfiguration::with_debug_info` instead of setting an environment
+variable, which needed `unsafe`.
+
 ## D-040 — `History::history_text` is `#[cfg(test)]`, not `#[allow(dead_code)]` (accepted, 2026-12-22)
 
 v0.4 Task 10 replaced the joined-string history rendering with the
@@ -643,6 +580,8 @@ allowance: clippy's `-D warnings` dead-code gate stays clean without any
 suppression, and the doc comment now says "test-only" so the next reader
 does not resurrect a production caller. The `entry_texts` doc comment no
 longer intra-doc-links it (the link breaks in non-test builds).
+
+**Moot:** the method was removed with D-045.
 
 ## D-041 — Ruling R4: menu numeric rows edit via a reused CharPad digit pad (accepted, 2026-12-22)
 
@@ -664,3 +603,76 @@ a hidden-until-editing pad would need a hover/long-press affordance the
 TI-84 never had). UI test: `menu_digit_pad_edits_numeric_row` pins the
 full pad edit cycle (select → digits → ⌫ → OK → persisted config) and
 the enum-row no-op.
+
+**Superseded by D-045:** every panel, settings included, uses the same keypad.
+
+## D-042 — Engine accuracy and input conveniences (accepted, 2026-12-24)
+
+Review of v0.4, applying D-022 (prefer the most precise form):
+
+- **Degrees reduce exactly** to within 45° before conversion to radians, so
+  `cos(90)` and `sin(180)` are 0, `sin(30)` is 0.5 and `tan(90)` is
+  `ERR: DOMAIN`. For this, `Domain::call` receives the angle unit: only the
+  domain knows how to reduce an angle without loss.
+- `n!` and `nPr` carry a compensated product, `nCr` rounds its integer partial
+  results, and `nthroot` takes one Newton step (∛64 was 3.9999999999999996).
+- `Expr<V>` holds parsed values instead of literal text, so repeated evaluation
+  (solver now, graphing later) does not re-parse numbers.
+- Parentheses left open at the end close themselves, as on the TI-84; the
+  function keys insert an opening one.
+- A name multiplies what follows it, `x(x+1)`, except a number: `x2` stays an
+  error.
+- Errors carry a position and the caret moves there.
+
+## D-043 — One storage type, and limits that are enforced (accepted, 2026-12-24)
+
+`Stored<T>` replaces three copies of load/save code. Changes go through
+`update`, which saves by writing a sibling file and renaming it, so a crash
+cannot truncate user data. File formats are unchanged. A relative
+`XDG_CONFIG_HOME` is ignored, as its specification requires.
+
+## D-044 — Numerical methods (accepted, 2026-12-24)
+
+- **Brent's method** (`math/roots.rs`) is the only bracketing root finder; the
+  solver, polynomials and finance had one each. Std only.
+- **Solver:** Newton with step halving until f changes sign, then Brent; if
+  Newton stalls, a widening search around the guess. A sign change across a
+  pole is rejected. Convergence is relative to the size of f at the guess.
+- **Polynomials:** roots are isolated between the critical points, found by
+  solving the derivative first. This needs no grid, bound or degree cap. A
+  repeated root is recognised by a value below the rounding error of
+  evaluating it.
+- **Quadratic regression** uses orthogonal polynomials of the centred data. The
+  normal equations were off by 3 in `c` for x = 2000…2020.
+- **Finance** works in log-growth with `ln_1p`/`exp_m1`, and finds negative
+  rates.
+- **`libm::erfc`** computes the normal CDF: `statrs` is only good to about
+  1e-11 there. `libm` was already a transitive dependency. `puruspe` was
+  considered in place of `statrs` and rejected: it returns 0 for a binomial CDF
+  with n = 10⁶.
+
+## D-045 — Panels are forms; the keypad is data (accepted, 2026-12-24)
+
+Each feature (settings, solver, lists, …) is a `Panel`: a `Form` of text and
+choice rows plus a `submit`. `Panels` owns opening, editing and errors, and one
+Slint component draws them all. Adding a feature means adding a panel, not a
+state machine, a set of callbacks and an overlay.
+
+- Wizards became single forms. Enter goes to the first missing value, then
+  submits. Rows act on one click, not two.
+- Fields accept expressions, including `ans` and variables.
+- The keypad is a list of keys built in `keypad.rs`. Keys that enter text are
+  dispatched as key events, so the input line handles caret, selection and undo
+  and there is a single input path.
+- A single-valued panel result becomes `ans`. This changes the earlier rule
+  that panels leave `ans` alone: without it the result had to be retyped.
+- One result card is shown at a time, which resolves the clipped keypad after
+  a polynomial solve.
+- Mode tabs and format chips are always visible, and the theme follows the
+  desktop unless set.
+
+## D-046 — UI tests act like a user (accepted, 2026-12-24)
+
+Tests click elements by accessible label and dispatch key events. Tests that
+invoked callbacks directly could not notice that the `÷` key entered `*`, or
+that a click on an empty area disabled the keyboard.
