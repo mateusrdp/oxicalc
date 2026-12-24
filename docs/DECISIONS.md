@@ -1039,3 +1039,94 @@ without dependencies (D-007, D-008). Compared on the same machine:
 `"5π/6"`, and floats as before. The text is an expression, read by the engine itself.
 Files of earlier versions load unchanged. v0.8 cannot read a file with such text and
 would start with empty variables.
+
+## D-071 — Exact square roots: sums of up to four terms (accepted, 2026-12-24)
+
+A new kind of exact number is a sum of whole multiples of square roots over a common
+denominator, such as `(1+√5)/2` or `√2+√3`. Compared with `a+b√d`, one root per number:
+
+| | one root | sums |
+|---|---|---|
+| Add / multiply / divide `(1+√5)/2` | 50 / 162 / 335 ns | 127 / 167 / 518 ns |
+| Size of a value | 40 bytes, boxed | 40 bytes, boxed |
+| √2+√3, sin 15°, tan 7.5° | floats | exact |
+
+- Sums cost next to nothing more, against about 600 ns for a whole input line.
+- **Four terms** are what two different roots need: 1, √a, √b, √ab. Calculating with any
+  two roots never leaves the form, and every tangent in D-072 fits. One more root, a cube
+  root or a nested one gives a float, rounded once from the exact value where possible.
+- **Limits:** 1000 bits per coefficient, about 300 digits, and 64 bits under a root. A
+  division gives up when the divisor grows beyond 4000 bits. The slowest line of 1024
+  characters with roots takes 0.08 s, less than the 0.09 s of `nCr` in v0.9.
+- Squares of primes below 1000 are taken out of a root. A larger one can stay under it,
+  as `√(1009²·1013)`: right, only less simple. Roots that differ by such a square are
+  still recognized as the same.
+- `radicals.rs` uses this type (`Surd`) instead of its own.
+- The `Domain` trait did not change.
+- 60 000 random expressions agreed with mpmath at 120 digits, and every conversion to a
+  float was the nearest one.
+
+## D-072 — Which trigonometric values are exact (accepted, 2026-12-24)
+
+- Sines and cosines at multiples of 15° and at those of 18° where they need no nested
+  root (sin 18°, sin 54°, cos 36°, cos 72°); tangents at multiples of 7.5°. Their
+  inverses are the same tables read backwards.
+- **That is all there are** at rational degrees: a number is a sum of square roots only if
+  applying any automorphism of its field twice leaves it as it is. Checked for all
+  fractions of a turn with denominators up to 720.
+- Replaces the rule of D-067, which knew the rational values only.
+
+## D-073 — Signs, order and rounding without floats (accepted, 2026-12-24)
+
+- abs, int, round, min and max enclose an irrational number between two integers over a
+  power of two, and double the precision until both ends give the same answer. That ends,
+  because the terms are linearly independent, so a sum is zero only if it has no terms.
+- The same gives the nearest float, so nothing is lost where terms cancel.
+- π takes part: `min(π, 3.14159265358979323847)` is right now, and `int(10^30π)` is exact.
+  Its digits come from Machin's formula and are kept, because computing them takes longer
+  than using them.
+
+## D-074 — `√` in expressions and files (accepted, 2026-12-24)
+
+- The engine reads `√` as a prefix operator that binds tighter than `^`, as its bar would
+  end there: `√2^2` is 2, `√4!` is √24, `2√2/3` is (2√2)/3. So every exact result can be
+  typed, copied and stored as it is shown. Writing `sqrt(2)` in the files only would have
+  meant a second way to write numbers.
+- **`variables.toml`** holds such numbers as text, as in D-070. v0.8 and v0.9 cannot read
+  them and start with empty variables.
+- **`matrices.toml`** uses the same entries: `1`, `"1/2"`, `0.5`. Files of v0.8 and v0.9
+  load unchanged; their entries are floats and stay floats until they are typed again.
+  Older versions read whole numbers and floats, but reject a file with text in it and
+  start with empty matrices. They overwrite it when a matrix is saved.
+
+## D-075 — Exact matrices (accepted, 2026-12-24)
+
+Extends D-037 and D-049, which now apply to matrices with a float in them.
+
+- **Entries may hold square roots** and multiples of π, not only fractions. Rotations and
+  symmetric matrices need them, and it costs one elimination of 40 lines over the exact
+  domain.
+- **Fractions are eliminated in whole numbers** (Bareiss): every entry is a minor of the
+  matrix, so nothing has to be reduced on the way. That is about five times faster than
+  fractions, and the size of the numbers is known.
+- **Singular means determinant 0**, and RREF has no tolerance.
+- One float entry makes a result float, by nalgebra, with the rules of D-049. So does a
+  result that is not exact, or beyond the limits: entries of 1330 bits, about 400 digits
+  and the longest shown in full, and 10 000 bits on the way.
+- Slowest 10×10 cases found, on a desktop: inverse 30 ms, RREF 6 ms, product 7 ms. With
+  1-digit entries of the form a+b√2 the inverse takes 1.4 ms.
+- An entry holds either kind of number, so a float matrix is converted for nalgebra and
+  back. That adds 0.5 to 1.2 µs to an operation on a 10×10 one. Keeping float matrices in
+  a type of their own would save it, but lose the exact entries of mixed ones.
+- 4000 random matrices up to 8×8 agreed with SymPy, about a quarter of them with
+  roots.
+
+## D-076 — How exact matrices are shown (accepted, 2026-12-24)
+
+- The rule of D-068 holds for matrices too: a fraction is exact, a decimal is rounded.
+- In a table, an exact entry of more than 20 characters is a decimal marked with ≈, so
+  that two columns fit on a small phone. EDIT shows it in full, and so does the card of a
+  determinant.
+- The card keeps its values, so the a/b key switches it.
+- The editor keeps the entries that were not edited. A float would otherwise turn into
+  the decimal fraction that it is shown as.

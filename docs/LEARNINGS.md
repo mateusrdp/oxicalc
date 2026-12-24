@@ -382,3 +382,17 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   attached keyboard, which saves working out where the keys are.
 - This machine's timings vary by a factor of two. Run the old and the new benchmark in
   turns and compare the best runs.
+
+## 2026-12-24 — exact roots and matrices (engine, measuring)
+
+- A sum of square roots of different square-free numbers is zero only if all its
+  coefficients are. That makes equality structural, and every sign decidable by adding
+  digits until the enclosure excludes zero.
+- To tell whether a benchmark got slower or its code only moved, build both versions with
+  `RUSTFLAGS="-C llvm-args=-align-all-functions=6 -C llvm-args=-align-all-nofallthru-blocks=5"`.
+  3 ns of 47 on graphs vanished that way; the machine code was the same.
+- In fraction-free Gauss–Jordan elimination the rows above a pivot keep non-zero entries in
+  the columns without a pivot, left of the current one. They have to be scaled as well.
+- `f64` reads whole numbers from TOML, so `[1, 2]` loads where `[1.0, 2.0]` was written.
+- `CARGO_PROFILE_BENCH_STRIP=false` keeps the symbols for `nm` and `objdump`.
+- UI tests need the debug profile: `build.rs` leaves the element names out of release builds.

@@ -18,7 +18,7 @@
 | `toml` | 1.2.3 | oxicalc-app | Config file format (D-009) | MIT OR Apache-2.0 |
 | `statrs` | 0.18.0 | oxicalc-app | Statistical distributions, normal PDF, binomial, Poisson, t (D-025) | MIT |
 | `libm` | 0.2 | oxicalc-app | `erfc` for the normal CDF (D-044); already pulled in by Slint | MIT |
-| `nalgebra` | 0.35 (`std` only) | oxicalc-app | Matrix storage and LU factorization (D-037, D-047) | Apache-2.0 |
+| `nalgebra` | 0.35 (`std` only) | oxicalc-app | Matrix storage; LU factorization of float matrices (D-037, D-047, D-075) | Apache-2.0 |
 | `i-slint-backend-testing` | =1.19.1 (exact pin) | oxicalc-app (dev) | Headless UI contract tests (D-023) | GPL-3.0-only OR royalty-free |
 | `i-slint-core` | =1.19.1 (exact pin) | oxicalc-app (dev) | Names the touch phases, to play fingers in UI tests; already pulled in by Slint | GPL-3.0-only OR royalty-free |
 
@@ -33,6 +33,7 @@ releases during the build.
 
 `oxicalc-core`: **no dependencies** by design (D-007, D-008). `num-rational`,
 `num-bigint` and `rug` were considered for exact numbers and rejected (D-066).
+Square roots and exact matrices (v0.10) are our own code as well and added nothing.
 
 Transitive dependencies are accepted as-is from Slint and serde/toml; they
 are reviewed only when a dependency is added or updated.
