@@ -9,7 +9,8 @@ use crate::error::CalcError;
 pub(crate) enum Token {
     /// A numeric literal, kept as its source text (e.g. `"1.5"`, `".5"`, `"1."`).
     Number(String),
-    /// An identifier (e.g. `pi`, `e`, `ans`), lowercased at lex time.
+    /// An identifier (e.g. `pi`, `e`, `ans`), lowercased at lex time, or a
+    /// constant's name with its braces (e.g. `{kB}`), where case matters.
     Ident(String),
     /// `+`
     Plus,
@@ -74,6 +75,10 @@ pub(crate) fn tokenize(input: &str) -> Result<Vec<Spanned>, CalcError> {
             'a'..='z' | 'A'..='Z' => {
                 let len = prefix_len(rest, |b| b.is_ascii_alphabetic());
                 (Token::Ident(rest[..len].to_ascii_lowercase()), len)
+            }
+            '{' => {
+                let len = rest.find('}').ok_or(CalcError::UnexpectedEnd)? + 1;
+                (Token::Ident(rest[..len].to_string()), len)
             }
             'π' => (Token::Ident("pi".into()), ch.len_utf8()),
             '+' => (Token::Plus, 1),
@@ -180,6 +185,19 @@ mod tests {
     fn idents_are_case_folded() {
         assert_eq!(tokenize("ANS").unwrap(), vec![Token::Ident("ans".into())]);
         assert_eq!(tokenize("Pi").unwrap(), vec![Token::Ident("pi".into())]);
+    }
+
+    #[test]
+    fn constants_keep_their_braces_and_case() {
+        assert_eq!(
+            tokenize("2{kB}x").unwrap(),
+            vec![
+                Token::Number("2".into()),
+                Token::Ident("{kB}".into()),
+                Token::Ident("x".into()),
+            ]
+        );
+        assert_eq!(tokenize("2{kB"), Err(CalcError::UnexpectedEnd));
     }
 
     #[test]

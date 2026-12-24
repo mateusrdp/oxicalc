@@ -4,7 +4,7 @@ use crate::domain::{AngleUnit, Domain};
 use crate::error::CalcError;
 use crate::parser::Expr;
 
-/// Resolves a variable name (lowercase) to its value.
+/// Resolves a variable name (lowercase) or a constant's `{name}` to its value.
 pub type Variables<'a, V> = &'a dyn Fn(&str) -> Option<V>;
 
 impl<V: Clone> Expr<V> {
