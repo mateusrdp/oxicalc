@@ -229,6 +229,8 @@ Packaging, fully self-hosted, **no third-party services**:
 - [x] Compact, colour-coded keypad that folds away
 - [x] Resizable, scrollable canvas
 - [x] One combo box for all constants, by mode
+- [x] Three modes: basic, scientific, finance (D-058), with accounting tools (D-059,
+      journal 011)
 
 ## v0.8 — Mobile: Android + iOS  (hard)
 
