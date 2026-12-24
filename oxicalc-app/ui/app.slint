@@ -457,8 +457,11 @@ export component AppWindow inherits Window {
                     property <length> margin: 8px;
 
                     vertical-stretch: 1;
-                    // A panel gets more room; the keypad's keys shrink first.
-                    min-height: root.panel-open ? 216px : Theme.touch ? 110px : 150px;
+                    // A panel gets more room; the keypad's keys shrink first. So does a
+                    // result card, which needs 156px to leave the input line in view.
+                    min-height: root.panel-open ? 216px
+                        : root.card != "" && !root.graphing ? 156px
+                        : Theme.touch ? 110px : 150px;
                     preferred-height: self.min-height;
                     border-radius: Theme.radius + 2px;
                     border-width: 1px;

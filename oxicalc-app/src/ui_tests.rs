@@ -1431,6 +1431,25 @@ fn every_control_fits_and_suits_a_finger() {
     }
 }
 
+#[test]
+fn a_result_card_leaves_the_line_in_view_on_the_smallest_phone() {
+    let mut stored = config(Mode::Scientific);
+    stored.key_height = 48.0;
+    let calc = Calculator::on_phone(stored, 360.0, 616.0);
+    calc.control("p");
+    calc.enter("1 -10 35 -50 24");
+    assert_eq!(calc.card().lines().count(), 5);
+    let line_end = calc.place("Expression", 0.0, 1.0).y;
+    assert!(line_end < calc.place("Constants", 0.0, 0.0).y);
+    for button in buttons(&calc.ui) {
+        assert!(
+            button.size().height >= 31.0,
+            "{:?}",
+            button.accessible_label()
+        );
+    }
+}
+
 fn buttons(ui: &AppWindow) -> Vec<ElementHandle> {
     ElementQuery::from_root(ui)
         .match_accessible_role(AccessibleRole::Button)
