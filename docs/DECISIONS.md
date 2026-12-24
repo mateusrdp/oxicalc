@@ -965,3 +965,23 @@ Owner's request, for every system.
   a tooltip shows it on the desktop, so the symbols need not be guessed there.
 - `symbol` in `keypad.rs` is the only table for the keys. Symbols that Android's fonts
   lack are drawn as paths (`symbols.slint`) instead of adding a font to the app.
+
+## D-066 — Exact numbers are our own code (accepted, 2026-12-24)
+
+`oxicalc-core` gets its own integers and fractions of any size (`exact/`), and stays
+without dependencies (D-007, D-008). Compared on the same machine:
+
+| | `num-rational` 0.4 | `rug` 1 (GMP) | own code |
+|---|---|---|---|
+| 1/3 + 5/7 | 221 ns | 70 ns | 41 ns |
+| gcd of two 10 000-bit numbers | 587 µs | 76 µs | 96 µs |
+| Added to a stripped program | 86 KB | 329 KB | 30 KB |
+| Android and iOS | plain Rust | C build of GMP; cross-compiling is untested and needs the feature `force-cross` | plain Rust |
+
+- Everyday fractions decide how fast the calculator feels. Values up to 64 bits are
+  held inline, without the heap; both crates allocate for each of them.
+- Reducing fractions is the slowest step with large numbers, hence Lehmer's gcd.
+  Multiplication and division are the schoolbook ones: at the size limit the faster
+  algorithms gain little.
+- The price is about 600 lines to maintain. They agreed with `num-bigint` in 400 000
+  rounds of random operations, biased towards the limbs that cause carries.
