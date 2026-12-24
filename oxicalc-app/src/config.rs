@@ -117,6 +117,13 @@ impl From<AngleUnit> for oxicalc_core::AngleUnit {
 /// term, so this also bounds the recursion.
 pub const INPUT_LENGTH_LIMIT: usize = 1024;
 
+/// Default height of a keypad row: larger for fingers than for a mouse.
+const KEY_HEIGHT: f32 = if cfg!(any(target_os = "android", target_os = "ios")) {
+    48.0
+} else {
+    36.0
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -145,7 +152,7 @@ impl Default for Config {
             keypad_layout: KeypadLayout::default(),
             theme: ColorTheme::default(),
             keypad_visible: true,
-            key_height: 36.0,
+            key_height: KEY_HEIGHT,
             max_input_length: 256,
             max_expression_depth: oxicalc_core::DEFAULT_MAX_DEPTH,
         }

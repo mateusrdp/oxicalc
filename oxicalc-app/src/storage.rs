@@ -1,4 +1,4 @@
-//! Values persisted as TOML files in the platform's configuration directory.
+//! Values persisted as TOML files in one directory.
 
 use std::fmt;
 use std::ops::Deref;
@@ -15,11 +15,11 @@ pub struct Stored<T> {
 }
 
 impl<T: Default + Serialize + DeserializeOwned> Stored<T> {
-    /// Load `file_name`. A missing file gives the default; an unreadable one
+    /// Load `file_name` from `dir`. A missing file gives the default; an unreadable one
     /// also does, with a warning, because a damaged file must not stop the
     /// calculator from starting.
-    pub fn load(file_name: &str) -> Self {
-        let path = config_dir().map(|dir| dir.join(file_name));
+    pub fn load(dir: Option<&Path>, file_name: &str) -> Self {
+        let path = dir.map(|dir| dir.join(file_name));
         let value = match path.as_deref().map(read) {
             Some(Ok(value)) => value,
             Some(Err(error)) => {
@@ -97,9 +97,10 @@ fn write<T: Serialize>(value: &T, path: &Path) -> Result<(), StorageError> {
         .map_err(StorageError::Io)
 }
 
-/// `$XDG_CONFIG_HOME` or `~/.config` on Linux and the BSDs, `~/Library/
-/// Application Support` on macOS, `%APPDATA%` on Windows.
-fn config_dir() -> Option<PathBuf> {
+/// Where the state files belong: `oxicalc` in `$XDG_CONFIG_HOME` or `~/.config` on
+/// Linux and the BSDs, in `~/Library/Application Support` on macOS and iOS, in
+/// `%APPDATA%` on Windows. Android tells its apps the directory instead.
+pub fn config_dir() -> Option<PathBuf> {
     // The XDG specification says to ignore relative paths.
     let absolute = |name| {
         std::env::var_os(name)
@@ -108,7 +109,7 @@ fn config_dir() -> Option<PathBuf> {
     };
     let base = if cfg!(windows) {
         absolute("APPDATA")
-    } else if cfg!(target_os = "macos") {
+    } else if cfg!(target_vendor = "apple") {
         absolute("HOME").map(|home| home.join("Library/Application Support"))
     } else {
         absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")))

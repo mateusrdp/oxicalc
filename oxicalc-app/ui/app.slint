@@ -241,6 +241,28 @@ export component AppWindow inherits Window {
     pure callback graph-scene(int, float, float) -> GraphScene;
     pure callback graph-table(int, int) -> [TableColumn];
 
+    // The part of the window that no system bar, camera or rounded corner covers.
+    property <length> usable-width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+    property <length> usable-height: root.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
+    // What the size means for the layout. Set by handlers instead of bindings,
+    // because the window's minimum size depends on the layout in turn.
+    property <bool> wide;
+    property <bool> short;
+    changed usable-width => { root.classify-size(); }
+    changed usable-height => { root.classify-size(); }
+    function classify-size() {
+        root.wide = root.usable-width > root.usable-height;
+        root.short = root.usable-height < 700px;
+    }
+    property <length> margin: Theme.touch ? 8px : 14px;
+    property <length> spacing: Theme.touch ? 6px : 8px;
+    // A phone on its side has no room for the keypad below the canvas.
+    property <bool> beside: Theme.touch && root.wide && root.keypad-open;
+    // Something is open that the back gesture closes.
+    property <bool> covered: root.constants-open || root.panel-open || root.prompt != "";
+    // A key is on its way to the input line.
+    property <bool> typing;
+
     public function set-input(text: string, caret: int) {
         line.text = text;
         line.accepted-text = text;
@@ -255,11 +277,20 @@ export component AppWindow inherits Window {
         // Sees every key before the input line. Keys pressed on the keypad
         // arrive here too, as synthesised events.
         capture-key-pressed(event) => {
+            root.typing = true;
+            // Android's back button or gesture. Unanswered, it leaves the app.
+            if (event.text == Key.Back) {
+                if (root.covered) {
+                    root.run(Command.close, "");
+                    return accept;
+                }
+                return reject;
+            }
             if (event.modifiers.control) {
                 return root.shortcut(event.text) ? accept : reject;
             }
             if (event.text == Key.Escape) {
-                root.run(root.constants-open || root.panel-open || root.prompt != "" ? Command.close : Command.clear, "");
+                root.run(root.covered ? Command.close : Command.clear, "");
                 return accept;
             }
             if (root.prompt != "") {
@@ -319,334 +350,381 @@ export component AppWindow inherits Window {
             }
             return reject;
         }
+        capture-key-released(event) => {
+            root.typing = false;
+            return reject;
+        }
 
-        VerticalLayout {
-            padding: 14px;
-            spacing: 8px;
+        GridLayout {
+            padding-left: root.margin + root.safe-area-insets.left;
+            padding-right: root.margin + root.safe-area-insets.right;
+            padding-top: root.margin + root.safe-area-insets.top;
+            padding-bottom: root.margin + root.safe-area-insets.bottom;
+            spacing: root.spacing;
 
-            HorizontalLayout {
-                spacing: Theme.gap;
+            VerticalLayout {
+                row: 0;
+                col: 0;
+                // Next to the keypad, both get half of the width.
+                min-width: 0;
+                preferred-width: 0;
+                horizontal-stretch: 1;
+                spacing: root.spacing;
 
-                for label[i] in ["BASIC", "SCIENTIFIC", "FINANCE"]: Tile {
-                    height: 32px;
-                    horizontal-stretch: 3;
-                    label: label;
-                    font-size: 12px;
-                    font-weight: i == root.mode ? 700 : 400;
-                    base: i == root.mode ? Theme.accent : Theme.surface;
-                    label-color: i == root.mode ? Theme.on-accent : Theme.muted;
-                    clicked => { root.set-mode(i); }
+                HorizontalLayout {
+                    spacing: Theme.gap;
+
+                    for label[i] in ["BASIC", "SCIENTIFIC", "FINANCE"]: Tile {
+                        height: Theme.target(32px);
+                        horizontal-stretch: 3;
+                        label: label;
+                        symbol: ["±", "ƒ", "$"][i];
+                        font-size: 18px;
+                        font-weight: i == root.mode ? 700 : 400;
+                        base: i == root.mode ? Theme.accent : Theme.surface;
+                        label-color: i == root.mode ? Theme.on-accent : Theme.muted;
+                        clicked => { root.set-mode(i); }
+                    }
+
+                    Tile {
+                        height: Theme.target(32px);
+                        horizontal-stretch: 2;
+                        label: "SETUP";
+                        symbol: "⚙";
+                        base: transparent;
+                        border-width: 1px;
+                        border-color: Theme.outline;
+                        label-color: Theme.muted;
+                        clicked => { root.run(Command.settings, ""); }
+                    }
                 }
 
-                Tile {
-                    height: 32px;
-                    horizontal-stretch: 2;
-                    label: "SETUP";
-                    font-size: 12px;
-                    base: transparent;
+                if root.mode == 1: HorizontalLayout {
+                    spacing: Theme.gap;
+
+                    for label[i] in ["CALC", "STAT", "MATRIX", "GRAPH"]: Tile {
+                        height: Theme.target(28px);
+                        horizontal-stretch: 1;
+                        label: label;
+                        symbol: ["√", "σ", "[ ]", "∿"][i];
+                        font-size: 16px;
+                        base: i == root.topic ? Theme.tinted(Theme.accent) : Theme.surface;
+                        label-color: i == root.topic ? Theme.accent : Theme.muted;
+                        border-width: i == root.topic ? 1px : 0px;
+                        border-color: Theme.accent;
+                        clicked => { root.set-topic(i); }
+                    }
+                }
+
+                // SETUP has these too, so a small screen can leave them out.
+                if root.mode == 1 && !(Theme.touch && root.short): HorizontalLayout {
+                    spacing: Theme.gap;
+
+                    Tile {
+                        height: Theme.target(26px);
+                        horizontal-stretch: 1;
+                        label: root.angle;
+                        symbol: root.angle == "DEG" ? "360°" : "2π";
+                        font-size: 14px;
+                        label-color: Theme.muted;
+                        clicked => { root.cycle-angle(); }
+                    }
+
+                    Tile {
+                        height: Theme.target(26px);
+                        horizontal-stretch: 1;
+                        label: root.number-format;
+                        symbol: root.number-format == "DECIMAL" ? "0.5" : "½";
+                        font-size: 14px;
+                        label-color: Theme.muted;
+                        clicked => { root.cycle-number-format(); }
+                    }
+
+                    Tile {
+                        height: Theme.target(26px);
+                        horizontal-stretch: 1;
+                        label: root.notation;
+                        symbol: root.notation == "NORMAL" ? "1000" : root.notation == "SCI" ? "10ⁿ" : "10³ⁿ";
+                        font-size: 14px;
+                        label-color: Theme.muted;
+                        clicked => { root.cycle-notation(); }
+                    }
+                }
+
+                canvas := Rectangle {
+                    property <length> margin: 8px;
+
+                    vertical-stretch: 1;
+                    // A panel gets more room; the keypad's keys shrink first.
+                    min-height: root.panel-open ? 216px : Theme.touch ? 110px : 150px;
+                    preferred-height: self.min-height;
+                    border-radius: Theme.radius + 2px;
                     border-width: 1px;
                     border-color: Theme.outline;
-                    label-color: Theme.muted;
-                    clicked => { root.run(Command.settings, ""); }
-                }
-            }
+                    background: Theme.canvas;
 
-            if root.mode == 1: HorizontalLayout {
-                spacing: Theme.gap;
-
-                for label[i] in ["CALC", "STAT", "MATRIX", "GRAPH"]: Tile {
-                    height: 28px;
-                    horizontal-stretch: 1;
-                    label: label;
-                    font-size: 12px;
-                    base: i == root.topic ? Theme.tinted(Theme.accent) : Theme.surface;
-                    label-color: i == root.topic ? Theme.accent : Theme.muted;
-                    border-width: i == root.topic ? 1px : 0px;
-                    border-color: Theme.accent;
-                    clicked => { root.set-topic(i); }
-                }
-            }
-
-            if root.mode == 1: HorizontalLayout {
-                spacing: Theme.gap;
-
-                Tile {
-                    height: 26px;
-                    horizontal-stretch: 1;
-                    label: root.angle;
-                    font-size: 12px;
-                    label-color: Theme.muted;
-                    clicked => { root.cycle-angle(); }
-                }
-
-                Tile {
-                    height: 26px;
-                    horizontal-stretch: 1;
-                    label: root.number-format;
-                    font-size: 12px;
-                    label-color: Theme.muted;
-                    clicked => { root.cycle-number-format(); }
-                }
-
-                Tile {
-                    height: 26px;
-                    horizontal-stretch: 1;
-                    label: root.notation;
-                    font-size: 12px;
-                    label-color: Theme.muted;
-                    clicked => { root.cycle-notation(); }
-                }
-            }
-
-            canvas := Rectangle {
-                property <length> margin: 8px;
-
-                vertical-stretch: 1;
-                // A panel gets more room; the keypad's keys shrink first.
-                min-height: root.panel-open ? 216px : 150px;
-                preferred-height: self.min-height;
-                border-radius: Theme.radius + 2px;
-                border-width: 1px;
-                border-color: Theme.outline;
-                background: Theme.canvas;
-
-                VerticalLayout {
-                    padding: canvas.margin;
-                    spacing: 8px;
-
-                    Rectangle {
-                        vertical-stretch: 1;
-                        min-height: 0;
-
-                        scroll := Flickable {
-                            function scroll-by(distance: length) {
-                                self.content-y = clamp(self.content-y + distance, self.height - self.content-height, 0px);
-                            }
-
-                            width: 100%;
-                            height: 100%;
-                            content-height: max(self.height, rows.preferred-height);
-
-                            rows := VerticalLayout {
-                                // Entries sit at the bottom, next to the input.
-                                alignment: end;
-
-                                for item[i] in root.history: HistoryRow {
-                                    item: item;
-                                    clicked => { root.recall-history(i); }
-                                }
-                            }
-                        }
-
-                        ScrollBar {
-                            offset <=> scroll.content-y;
-                            content-height: scroll.content-height;
-                        }
-                    }
-
-                    if root.card != "": ResultCard {
-                        text: root.card;
-                        columns: root.card-columns;
-                    }
-
-                    if root.card == "": HorizontalLayout {
-                        // In line with the results above.
-                        padding-left: 8px;
-                        padding-right: 8px;
+                    VerticalLayout {
+                        padding: canvas.margin;
                         spacing: 8px;
 
-                        if root.memory != "": Text {
-                            text: root.memory;
-                            color: Theme.memory;
-                            font-family: Theme.font;
-                            font-size: 13px;
-                            vertical-alignment: center;
-                        }
+                        Rectangle {
+                            vertical-stretch: 1;
+                            min-height: 0;
 
-                        Text {
-                            horizontal-stretch: 1;
-                            text: root.result;
-                            color: root.result-is-error ? Theme.error : Theme.text;
-                            font-family: Theme.font;
-                            font-size: root.result-is-error ? 18px : 32px;
-                            horizontal-alignment: right;
-                            vertical-alignment: center;
-                            min-height: 40px;
-                            overflow: elide;
-                        }
-                    }
+                            scroll := Flickable {
+                                function scroll-by(distance: length) {
+                                    self.content-y = clamp(self.content-y + distance, self.height - self.content-height, 0px);
+                                }
 
-                    Rectangle {
-                        height: 44px;
-                        border-radius: Theme.radius;
-                        background: Theme.surface;
-                        clip: true;
+                                width: 100%;
+                                height: 100%;
+                                content-height: max(self.height, rows.preferred-height);
 
-                        line := TextInput {
-                            property <length> margin: 10px;
-                            // The last text within the length limit.
-                            in-out property <string> accepted-text;
+                                rows := VerticalLayout {
+                                    // Entries sit at the bottom, next to the input.
+                                    alignment: end;
 
-                            x: margin;
-                            width: max(parent.width - 2 * margin, self.preferred-width);
-                            height: 100%;
-                            vertical-alignment: center;
-                            color: Theme.text;
-                            selection-background-color: Theme.accent;
-                            selection-foreground-color: Theme.on-accent;
-                            font-family: Theme.font;
-                            font-size: 20px;
-                            accessible-label: "Expression";
-
-                            edited => {
-                                // Typing and pasting past the limit are undone.
-                                if (self.text.character-count > root.max-input-length) {
-                                    self.text = self.accepted-text;
-                                } else {
-                                    self.accepted-text = self.text;
-                                    root.input-changed();
+                                    for item[i] in root.history: HistoryRow {
+                                        item: item;
+                                        clicked => { root.recall-history(i); }
+                                    }
                                 }
                             }
-                            cursor-position-changed(cursor) => {
-                                if (cursor.x + self.x < margin) {
-                                    self.x = margin - cursor.x;
-                                } else if (cursor.x + self.x > parent.width - margin - self.text-cursor-width) {
-                                    self.x = parent.width - margin - self.text-cursor-width - cursor.x;
+
+                            ScrollBar {
+                                offset <=> scroll.content-y;
+                                content-height: scroll.content-height;
+                            }
+                        }
+
+                        if root.card != "": ResultCard {
+                            text: root.card;
+                            columns: root.card-columns;
+                        }
+
+                        if root.card == "": HorizontalLayout {
+                            // In line with the results above.
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 8px;
+
+                            if root.memory != "": Text {
+                                text: root.memory;
+                                color: Theme.memory;
+                                font-family: Theme.font;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.result;
+                                color: root.result-is-error ? Theme.error : Theme.text;
+                                font-family: Theme.font;
+                                font-size: root.result-is-error ? 18px : 32px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                                min-height: 40px;
+                                overflow: elide;
+                            }
+                        }
+
+                        Rectangle {
+                            height: 44px;
+                            border-radius: Theme.radius;
+                            background: Theme.surface;
+                            clip: true;
+
+                            line := TextInput {
+                                property <length> margin: 10px;
+                                // The last text within the length limit.
+                                in-out property <string> accepted-text;
+
+                                x: margin;
+                                width: max(parent.width - 2 * margin, self.preferred-width);
+                                height: 100%;
+                                vertical-alignment: center;
+                                color: Theme.text;
+                                selection-background-color: Theme.accent;
+                                selection-foreground-color: Theme.on-accent;
+                                font-family: Theme.font;
+                                font-size: 20px;
+                                accessible-label: "Expression";
+                                // Slint opens the system's keyboard, which would cover the
+                                // keypad, when an editable line is focused or tapped. On
+                                // touch screens the line is therefore editable only while
+                                // a key is on its way.
+                                read-only: Theme.touch && !root.typing;
+
+                                edited => {
+                                    // Typing and pasting past the limit are undone.
+                                    if (self.text.character-count > root.max-input-length) {
+                                        self.text = self.accepted-text;
+                                    } else {
+                                        self.accepted-text = self.text;
+                                        root.input-changed();
+                                    }
+                                }
+                                cursor-position-changed(cursor) => {
+                                    if (cursor.x + self.x < margin) {
+                                        self.x = margin - cursor.x;
+                                    } else if (cursor.x + self.x > parent.width - margin - self.text-cursor-width) {
+                                        self.x = parent.width - margin - self.text-cursor-width - cursor.x;
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // These cover the calculator instead of replacing it, so the input
-                // line keeps its text and the keyboard focus.
-                if root.graphing: GraphView {
-                    x: canvas.margin;
-                    y: canvas.margin;
-                    width: parent.width - 2 * canvas.margin;
-                    height: parent.height - 2 * canvas.margin;
-                    title: root.graph-title;
-                    detail: root.graph-detail;
-                    slot: root.graph-slot;
-                    is-error: root.graph-is-error;
-                    table-open: root.table-open;
-                    revision: root.graph-revision;
-                    scene(revision, width, height) => { return root.graph-scene(revision, width, height); }
-                    table(revision, rows) => { return root.graph-table(revision, rows); }
-                    drag(right, down) => { root.graph-drag(right, down); }
-                    zoom(right, down, factor) => { root.graph-zoom(right, down, factor); }
-                    tap(right, down) => { root.graph-tap(right, down); }
-                    scroll(rows, columns) => { root.table-scroll(rows, columns); }
-                }
-
-                if root.panel-open: PanelView {
-                    x: canvas.margin;
-                    y: canvas.margin;
-                    width: parent.width - 2 * canvas.margin;
-                    height: parent.height - 2 * canvas.margin;
-                    title: root.panel-title;
-                    rows: root.panel-rows;
-                    selected: root.panel-selected;
-                    hint: root.panel-hint;
-                    error: root.panel-error;
-                    close => { root.run(Command.close, ""); }
-                    select(row) => { root.panel-select(row); }
-                    cycle(row, delta) => { root.panel-cycle(row, delta); }
-                }
-            }
-
-            if root.prompt != "": Text {
-                text: root.prompt;
-                color: Theme.accent;
-                font-family: Theme.font;
-                font-size: 13px;
-            }
-
-            bar := HorizontalLayout {
-                height: 28px;
-                spacing: Theme.gap;
-
-                if root.mode != 0: ConstantsBox {
-                    horizontal-stretch: 2;
-                    preferred-width: 0;
-                    enabled: root.constants-available;
-                    clicked => { root.run(Command.constants, ""); }
-                }
-
-                Splitter {
-                    property <length> start-height;
-
-                    horizontal-stretch: 2;
-                    preferred-width: 0;
-                    drag-started => { self.start-height = keypad.height; }
-                    dragged(down) => {
-                        // The lower half of the smallest keypad's height is
-                        // where the drag closes it.
-                        if (root.keypad-open != (self.start-height - down > keypad.least-height / 2)) {
-                            root.run(Command.keypad, "");
-                        }
-                        // A closed keypad reopens at the height it had.
-                        if (root.keypad-open) {
-                            root.key-height = clamp((self.start-height - down + Theme.gap) / root.key-rows,
-                                root.least-key-height, root.greatest-key-height) / 1px;
-                        }
+                    // These cover the calculator instead of replacing it, so the input
+                    // line keeps its text and the keyboard focus.
+                    if root.graphing: GraphView {
+                        x: canvas.margin;
+                        y: canvas.margin;
+                        width: parent.width - 2 * canvas.margin;
+                        height: parent.height - 2 * canvas.margin;
+                        title: root.graph-title;
+                        detail: root.graph-detail;
+                        slot: root.graph-slot;
+                        is-error: root.graph-is-error;
+                        table-open: root.table-open;
+                        revision: root.graph-revision;
+                        scene(revision, width, height) => { return root.graph-scene(revision, width, height); }
+                        table(revision, rows) => { return root.graph-table(revision, rows); }
+                        drag(right, down) => { root.graph-drag(right, down); }
+                        zoom(right, down, factor) => { root.graph-zoom(right, down, factor); }
+                        tap(right, down) => { root.graph-tap(right, down); }
+                        scroll(rows, columns) => { root.table-scroll(rows, columns); }
                     }
-                    drag-ended => {
-                        if (root.keypad-open) { root.set-key-height(root.key-height); }
+
+                    if root.panel-open: PanelView {
+                        x: canvas.margin;
+                        y: canvas.margin;
+                        width: parent.width - 2 * canvas.margin;
+                        height: parent.height - 2 * canvas.margin;
+                        title: root.panel-title;
+                        rows: root.panel-rows;
+                        selected: root.panel-selected;
+                        hint: root.panel-hint;
+                        error: root.panel-error;
+                        close => { root.run(Command.close, ""); }
+                        select(row) => { root.panel-select(row); }
+                        cycle(row, delta) => { root.panel-cycle(row, delta); }
                     }
                 }
 
-                Tile {
-                    width: 62px;
-                    label: root.keypad-open ? "KEYS ▾" : "KEYS ▴";
-                    accessible-label: "Keypad";
-                    accessible-checkable: true;
-                    accessible-checked: root.keypad-open;
-                    font-size: 12px;
-                    label-color: Theme.navigation;
-                    base: Theme.tinted(Theme.navigation);
-                    clicked => { root.run(Command.keypad, ""); }
+                if root.prompt != "": Text {
+                    text: root.prompt;
+                    color: Theme.accent;
+                    font-family: Theme.font;
+                    font-size: 13px;
                 }
+
             }
 
-            keypad := Rectangle {
-                property <length> least-height: root.key-rows * root.least-key-height - Theme.gap;
-
+            VerticalLayout {
+                row: root.beside ? 0 : 1;
+                col: root.beside ? 1 : 0;
+                min-width: 0;
+                preferred-width: 0;
+                horizontal-stretch: 1;
                 vertical-stretch: 0;
-                min-height: root.keypad-open ? self.least-height : 0px;
-                // The stored height can be anything: the file is the user's to edit.
-                preferred-height: root.keypad-open
-                    ? root.key-rows * clamp(root.key-height * 1px, root.least-key-height, root.greatest-key-height) - Theme.gap
-                    : 0px;
-                max-height: self.preferred-height;
+                spacing: root.spacing;
 
-                if root.keypad-open: Keypad {
-                    width: 100%;
-                    height: 100%;
-                    keys: root.keys;
-                    rows: root.key-rows;
-                    pressed(key) => {
-                        // Keys that enter text act on the focused element.
-                        line.focus();
-                        root.key-pressed(key.text, key.command);
+                HorizontalLayout {
+                    height: Theme.touch ? 36px : 28px;
+                    spacing: Theme.gap;
+
+                    if root.mode != 0: ConstantsBox {
+                        horizontal-stretch: 2;
+                        preferred-width: 0;
+                        enabled: root.constants-available;
+                        clicked => { root.run(Command.constants, ""); }
+                    }
+
+                    if root.beside: Rectangle { horizontal-stretch: 2; }
+
+                    if !root.beside: Splitter {
+                        property <length> start-height;
+
+                        horizontal-stretch: 2;
+                        preferred-width: 0;
+                        drag-started => { self.start-height = keypad.height; }
+                        dragged(down) => {
+                            // The lower half of the smallest keypad's height is
+                            // where the drag closes it.
+                            if (root.keypad-open != (self.start-height - down > keypad.least-height / 2)) {
+                                root.run(Command.keypad, "");
+                            }
+                            // A closed keypad reopens at the height it had.
+                            if (root.keypad-open) {
+                                root.key-height = clamp((self.start-height - down + Theme.gap) / root.key-rows,
+                                    root.least-key-height, root.greatest-key-height) / 1px;
+                            }
+                        }
+                        drag-ended => {
+                            if (root.keypad-open) { root.set-key-height(root.key-height); }
+                        }
+                    }
+
+                    Tile {
+                        width: 62px;
+                        label: "Keypad";
+                        symbol: root.keypad-open ? "▼" : "▲";
+                        accessible-checkable: true;
+                        accessible-checked: root.keypad-open;
+                        font-size: 12px;
+                        label-color: Theme.navigation;
+                        base: Theme.tinted(Theme.navigation);
+                        clicked => { root.run(Command.keypad, ""); }
+                    }
+                }
+
+                keypad := Rectangle {
+                    property <length> least-height: root.key-rows * root.least-key-height - Theme.gap;
+
+                    vertical-stretch: root.beside ? 1 : 0;
+                    min-height: root.keypad-open ? self.least-height : 0px;
+                    // The stored height can be anything: the file is the user's to edit.
+                    preferred-height: root.keypad-open
+                        ? root.key-rows * clamp(root.key-height * 1px, root.least-key-height, root.greatest-key-height) - Theme.gap
+                        : 0px;
+                    // Beside the canvas, the keys share whatever height there is.
+                    max-height: root.beside ? 10000px : self.preferred-height;
+
+                    if root.keypad-open: Keypad {
+                        width: 100%;
+                        height: 100%;
+                        keys: root.keys;
+                        rows: root.key-rows;
+                        pressed(key) => {
+                            // Keys that enter text act on the focused element.
+                            line.focus();
+                            root.key-pressed(key.text, key.command);
+                        }
                     }
                 }
             }
         }
     }
 
-    // Over everything else: clicking anywhere outside the list closes it.
+    // Over everything but the keypad, which types into the search: clicking
+    // anywhere else outside the list closes it.
     if root.constants-open: TouchArea {
+        x: 0;
+        y: 0;
+        width: root.beside ? keypad.absolute-position.x : root.width;
+        height: root.beside ? root.height : keypad.absolute-position.y;
         clicked => { root.run(Command.close, ""); }
 
         ConstantsList {
             // Opens upwards, where the room is.
             property <length> bottom: canvas.absolute-position.y + canvas.height + 4px;
 
-            x: 14px;
+            x: canvas.absolute-position.x;
             y: self.bottom - self.height;
-            width: root.width - 28px;
-            height: min(self.bottom - 14px, 460px);
+            width: canvas.width;
+            height: min(self.bottom - root.safe-area-insets.top - root.margin, 460px);
             rows: root.constants;
             selected: root.constants-selected;
             filter: root.constants-filter;

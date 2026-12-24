@@ -1,0 +1,20 @@
+// Symbols that some system's fonts lack, Android's above all, drawn as lines on a
+// 20 by 20 grid. Anything else is empty and shown as text.
+export global Symbols {
+    public pure function path(symbol: string) -> string {
+        if (symbol == "⌫") { return "M1 10 L7 4 H19 V16 H7 Z M10 7 L16 13 M16 7 L10 13"; }
+        if (symbol == "✓") { return "M3 10 L8 15 L17 5"; }
+        if (symbol == "✕") { return "M4 4 L16 16 M16 4 L4 16"; }
+        if (symbol == "␣") { return "M3 9 V14 H17 V9"; }
+        if (symbol == "⚙") { return "M2 5 H18 M2 10 H18 M2 15 H18 M6 3 V7 M13 8 V12 M8 13 V17"; }
+        if (symbol == "∿") { return "M1 10 C4 0 7 0 10 10 S16 20 19 10"; }
+        if (symbol == "▦") { return "M2 3 H18 V17 H2 Z M2 8 H18 M2 12.5 H18 M8 3 V17"; }
+        if (symbol == "⌖") { return "M10 1 V7 M10 13 V19 M1 10 H7 M13 10 H19 M4 10 A6 6 0 1 1 16 10 A6 6 0 1 1 4 10"; }
+        if (symbol == "⛶") { return "M2 7 V2 H7 M13 2 H18 V7 M18 13 V18 H13 M7 18 H2 V13"; }
+        if (symbol == "⟋") { return "M2 18 L18 3 M4 11 H6 M8 15 H10 M10 5 H12 M15 10 H17"; }
+        if (symbol == "⌒") { return "M1 17 C7 17 7 3 10 3 S13 17 19 17"; }
+        if (symbol == "◷") { return "M2 10 A8 8 0 1 1 18 10 A8 8 0 1 1 2 10 M10 5 V10 H14"; }
+        if (symbol == "▙") { return "M3 18 V3 M8 18 V8 M13 18 V12 M18 18 V15"; }
+        return "";
+    }
+}

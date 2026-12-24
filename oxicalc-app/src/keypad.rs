@@ -49,6 +49,7 @@ const fn tool(label: &'static str, command: Command) -> Key {
 fn named(label: &'static str, name: NamedKey, role: KeyRole, span: f32) -> KeySpec {
     KeySpec {
         label: label.into(),
+        symbol: symbol(label).into(),
         text: name.into(),
         command: Command::Type,
         role,
@@ -138,8 +139,50 @@ const EXTRA_SCIENTIFIC: &[Key] = &[
     typed("round", "round("),
 ];
 
-/// Digit keys are narrower than the others, which have longer labels.
-const DIGIT_WIDTH: f32 = 0.8;
+/// What a key shows. Its label is its name, which is a word where the symbol does
+/// not read well aloud.
+fn symbol(label: &'static str) -> &'static str {
+    match label {
+        "ENTER" => "=",
+        "SOLVE" | "SAVE" | "DONE" | "FIT" | "CALCULATE" | "INSERT" => "✓",
+        "CANCEL" => "✕",
+        "space" => "␣",
+        "STO" => "▶x",
+        "RCL" => "x▶",
+        "SOLVER" => "x=?",
+        "POLY" => "xⁿ",
+        "abs" => "|x|",
+        "round" => "≈",
+        "exp" => "eˣ",
+        "10^" => "10ˣ",
+        "EE" => "E",
+        "LIST" => "{ }",
+        "1-VAR" => "Σ",
+        "REG" => "⟋",
+        "DIST" => "⌒",
+        "EDIT" => "[ ]",
+        "MATH" => "A×B",
+        "TVM" => "◷",
+        "AMORT" => "▙",
+        "INTEREST" => "i%",
+        "NPV IRR" => "NPV",
+        "DEPREC" => "$▼",
+        "PRICING" => "$+%",
+        "WINDOW" => "⛶",
+        "TBLSET" => "Δx",
+        "TABLE" => "▦",
+        "PLOT" => "∿",
+        "TRACE" => "⌖",
+        "ZOOM +" => "+",
+        "ZOOM −" => "−",
+        "RESET" => "1:1",
+        "STD" => "±10",
+        _ => label,
+    }
+}
+
+/// Digits are typed most, so their keys are the largest around them.
+const DIGIT_WIDTH: f32 = 1.3;
 
 /// Keys and the number of rows they fill.
 pub struct Keypad {
@@ -228,6 +271,7 @@ impl Keypad {
         let mut rows: Vec<_> = GRAPH.iter().map(|row| specs(row)).collect();
         if table_open {
             rows[0][3].label = "PLOT".into();
+            rows[0][3].symbol = symbol("PLOT").into();
         }
         rows.push(vec![
             arrow("◀", NamedKey::LeftArrow),
@@ -283,31 +327,54 @@ impl Keypad {
 
     /// Letters for choosing a variable. For recall, unset ones are disabled.
     pub fn letters(recall: Option<&Variables>) -> Self {
-        let letter = |c: char| {
-            let unset = recall.is_some_and(|variables| variables.get(&c.to_string()).is_none());
-            KeySpec {
-                label: c.to_string().into(),
-                text: c.to_string().into(),
-                command: Command::Letter,
-                role: if unset {
-                    KeyRole::Disabled
-                } else {
-                    KeyRole::Digit
-                },
-                width: 1.0,
-                ..KeySpec::default()
-            }
-        };
-        let row = |letters: std::ops::RangeInclusive<char>| letters.map(letter).collect::<Vec<_>>();
-        let mut last = row('y'..='z');
-        last.push(named("CANCEL", NamedKey::Escape, KeyRole::Edit, 4.0));
-        Self::new(vec![
-            row('a'..='f'),
-            row('g'..='l'),
-            row('m'..='r'),
-            row('s'..='x'),
-            last,
-        ])
+        let cancel = named("CANCEL", NamedKey::Escape, KeyRole::Edit, 4.0);
+        Self::alphabet('a', vec![cancel], |letter| {
+            let unset = recall.is_some_and(|variables| variables.get(letter).is_none());
+            let role = if unset {
+                KeyRole::Disabled
+            } else {
+                KeyRole::Digit
+            };
+            (Command::Letter, role)
+        })
+    }
+
+    /// Letters for searching the constants, which ignores case. Capitals tell
+    /// the keys apart from the constants' names.
+    pub fn search() -> Self {
+        let last = vec![
+            wide(&typed("space", " "), 1.4),
+            named("⌫", NamedKey::Backspace, KeyRole::Edit, 1.0),
+            enter("INSERT"),
+        ];
+        Self::alphabet('A', last, |_| (Command::Type, KeyRole::Digit))
+    }
+
+    /// The 26 letters from `first` on, six in a row, followed by `last`.
+    fn alphabet(
+        first: char,
+        last: Vec<KeySpec>,
+        kind: impl Fn(&str) -> (Command, KeyRole),
+    ) -> Self {
+        let letters: Vec<KeySpec> = (first..)
+            .take(26)
+            .map(|letter| {
+                let label = letter.to_string();
+                let (command, role) = kind(&label);
+                KeySpec {
+                    label: label.as_str().into(),
+                    symbol: label.as_str().into(),
+                    text: label.into(),
+                    command,
+                    role,
+                    width: 1.0,
+                    ..KeySpec::default()
+                }
+            })
+            .collect();
+        let mut rows: Vec<_> = letters.chunks(6).map(<[_]>::to_vec).collect();
+        rows[4].extend(last);
+        Self::new(rows)
     }
 }
 
@@ -441,6 +508,7 @@ fn spec(key: &Key) -> KeySpec {
 fn wide(key: &Key, span: f32) -> KeySpec {
     KeySpec {
         label: key.label.into(),
+        symbol: symbol(key.label).into(),
         text: key.text.into(),
         command: key.command,
         role: key.role,
@@ -463,6 +531,7 @@ mod tests {
             Keypad::functions("PLOT", KeypadLayout::Compact),
             Keypad::functions("PLOT", KeypadLayout::Full),
             Keypad::graph(false),
+            Keypad::search(),
             Keypad::letters(None),
             Keypad::letters(Some(&Variables::default())),
         ];

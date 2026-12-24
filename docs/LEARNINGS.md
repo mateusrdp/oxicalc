@@ -329,3 +329,35 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
 - Elements scrolled out of a `Flickable` are not found by accessible label.
 - A shortcut cannot enter text by sending key events: Control is still held, and the
   `TextInput` ignores the event.
+
+## 2026-12-24 — mobile (Slint on Android and iOS, emulators in CI)
+
+- Slint opens the system's keyboard when a `TextInput` that is not `read-only` gets the
+  focus or a tap. A `read-only` one still sends its text to Android when it is drawn
+  (1.19.1), so Android's caret handle can appear, but no keyboard.
+- A `GridLayout`'s `row` and `col` may depend on properties, although the documentation
+  asks for constants. What depends on the window's size makes a binding loop with the
+  window's minimum size: set it from a `changed` handler.
+- An element with a `width` or `height` of its own is centred in its parent. An overlay
+  that covers a part needs `x: 0; y: 0`.
+- When a second finger lands, Slint releases the first under the second one's
+  `touch-finger-id`; after a pinch it presses again with the finger that is left. Both
+  look like taps.
+- `i-slint-backend-testing` does not compile with its feature `internal` from crates.io.
+  Fingers can be sent with `WindowEvent::internal(InternalEvent::Touch { … })`.
+- Android's fonts lack ⌫, ▾ and ▴. ▲ ▼ ◀ ▶ are there.
+- An `aapt2` + `zipalign` + `apksigner` script of 60 lines replaces Gradle for an app
+  without Java. `apksigner` takes a plain key and certificate, without a keystore.
+- `avdmanager` and `emulator` look for devices in different places: set
+  `ANDROID_AVD_HOME`. Run `adb start-server` before the emulator, which starts one too.
+- `am start -W` returns before the window takes taps, and the home screen can still come
+  up over it after booting: `am wait-for-broadcast-idle`, then tap something harmless
+  until the app reacts.
+- On user-debug emulator images `adb root` opens the app's private files, so a test can
+  read a result instead of comparing pictures.
+- XCUITest finds Slint's elements by `accessible-label` (`app.buttons["7"]`). There is no
+  such tree on Android.
+- GitHub's Macs are slow to start a simulator (2 to 5 minutes) and can be queued for
+  long. Do not run two simulators at once there.
+- Keep Xcode's results out of `target`: `rust-cache` restores them and `xcodebuild`
+  refuses to overwrite.

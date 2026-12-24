@@ -1,3 +1,4 @@
+import { Symbols } from "symbols.slint";
 import { Theme } from "theme.slint";
 
 // The groups of keys, each in its own colour.
@@ -55,7 +56,10 @@ export enum Command {
 
 // `x` and `width` are fractions of the keypad's width.
 export struct KeySpec {
+    // The key's name for screen readers and tooltips.
     label: string,
+    // What it shows.
+    symbol: string,
     text: string,
     command: Command,
     role: KeyRole,
@@ -66,7 +70,10 @@ export struct KeySpec {
 
 // A labelled touch target. Not a `Button`: those take keyboard focus.
 export component Tile inherits Rectangle {
+    // The name, for screen readers.
     in property <string> label;
+    // What is shown. A symbol that says less than the name gets a tooltip.
+    in property <string> symbol: label;
     in property <length> font-size: 16px;
     in property <color> label-color: Theme.text;
     in property <color> base: Theme.surface;
@@ -88,11 +95,25 @@ export component Tile inherits Rectangle {
         : touch.has-hover ? base.mix(Theme.pressed, 60%)
         : base;
 
-    Text {
+    property <string> drawing: Symbols.path(root.symbol);
+    property <color> ink: root.enabled ? root.label-color : Theme.muted.with-alpha(50%);
+
+    if root.drawing != "": Path {
+        width: 18px;
+        height: 18px;
+        viewbox-width: 20;
+        viewbox-height: 20;
+        commands: root.drawing;
+        stroke: root.ink;
+        stroke-width: 1.6px;
+    }
+
+    if root.drawing == "": Text {
         width: 100%;
         height: 100%;
-        text: root.label;
-        color: root.enabled ? root.label-color : Theme.muted.with-alpha(50%);
+        text: root.symbol;
+        color: root.ink;
+        accessible-role: none;
         font-family: Theme.font;
         font-size: root.font-size;
         font-weight: root.font-weight;
@@ -101,6 +122,10 @@ export component Tile inherits Rectangle {
     }
 
     touch := TouchArea { enabled: root.enabled; }
+
+    if !Theme.touch && root.symbol != root.label: Rectangle {
+        Tooltip { text: @markdown("\{root.label}"); }
+    }
 }
 
 component KeyTile inherits Tile {
@@ -119,7 +144,7 @@ component KeyTile inherits Tile {
         : Theme.tinted(tint);
     label-color: role == KeyRole.primary ? Theme.on-accent : tint;
     // Words need the smaller size to fit; digits and signs stay large.
-    font-size: role == KeyRole.digit ? 17px : self.label.character-count > 1 ? 13px : 16px;
+    font-size: role == KeyRole.digit ? 20px : self.symbol.character-count > 1 ? 14px : 18px;
     font-weight: role == KeyRole.digit || role == KeyRole.primary ? 700 : 400;
     border-width: self.enabled ? 1px : 0px;
     border-color: role == KeyRole.digit ? Theme.outline : tint.with-alpha(30%);
@@ -140,6 +165,7 @@ export component Keypad inherits Rectangle {
         width: key.width * (root.width + Theme.gap) - Theme.gap;
         height: root.pitch - Theme.gap;
         label: key.label;
+        symbol: key.symbol;
         role: key.role;
         clicked => { root.pressed(key); }
     }

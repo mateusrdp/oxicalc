@@ -232,17 +232,19 @@ Packaging, fully self-hosted, **no third-party services**:
 - [x] Three modes: basic, scientific, finance (D-058), with accounting tools (D-059,
       journal 011)
 
-## v0.8 — Mobile: Android + iOS  (hard)
+## v0.8 — Mobile: Android + iOS  (hard) — done (D-060 to D-065, journal 012)
 
-- [ ] Android: Slint Android shell, build signed (debug/self-signed) APK in
-      CI, publish APK to the release. This is the F-Droid candidate path
-- [ ] iOS: Slint iOS shell as an Xcode project; CI build (unsigned .app /
-      simulator artifact). Be honest in docs: App Store distribution needs
-      an Apple developer account (third party) — out of scope by design;
-      the project just must *build* and be ready to sideload/test
-- [ ] Mobile-specific UX pass: on-screen GUI (v0.4) tuned for touch — hit
-      targets, keyboard handling, screen size adaptation. Performance check
-      on a low-end device profile
+- [x] Android: Slint Android shell, APK built and tested in CI, signed and attached to
+      the release. Installed and updated through Obtainium
+- [x] iOS: Slint iOS shell as an Xcode project, built and tested in the simulator.
+      App Store distribution needs an Apple developer account (third party) and is
+      out of scope by design
+- [x] Touch: hit targets, screen sizes, rotation, safe areas, pinch zoom, the app's
+      own keypad instead of the system's keyboard. Start and frame times measured in
+      an emulator (journal 012)
+- [x] Larger digit keys, and symbols instead of words on keys and tabs, everywhere
+
+Not done: F-Droid (D-064), and a check on real devices, a low-end one above all.
 
 ## v0.9 — Exact arithmetic + algebraic solving  (hard) — last, by design
 

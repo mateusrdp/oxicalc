@@ -1,5 +1,7 @@
 //! Calculator state shared by the main view and the panels.
 
+use std::path::Path;
+
 use oxicalc_core::{CalcError, Expr, FloatDomain, parse};
 
 use crate::config::Config;
@@ -26,13 +28,14 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn load() -> Self {
-        let graph = Stored::<Graph>::load("graph.toml");
+    /// Load the state files in `dir`.
+    pub fn load(dir: Option<&Path>) -> Self {
+        let graph = Stored::<Graph>::load(dir, "graph.toml");
         Self {
-            config: Stored::load("config.toml"),
-            variables: Stored::load("variables.toml"),
-            lists: Stored::load("lists.toml"),
-            matrices: Stored::load("matrices.toml"),
+            config: Stored::load(dir, "config.toml"),
+            variables: Stored::load(dir, "variables.toml"),
+            lists: Stored::load(dir, "lists.toml"),
+            matrices: Stored::load(dir, "matrices.toml"),
             plot: Plot::new(graph.window),
             graph,
             history: History::default(),

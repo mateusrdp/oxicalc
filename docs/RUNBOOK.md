@@ -31,6 +31,30 @@ job is a required status check under branch protection on `main`.
 removes them in clean containers. It runs on PRs that touch `packaging/`, its
 workflows or the Cargo manifests, and takes about 15 minutes.
 
+`.github/workflows/mobile.yml` builds the Android package, starts it in an emulator,
+and builds and tests the iOS app in two simulators. It runs on PRs that touch the app,
+the core, `oxicalc-android`, `ios` or its scripts, not on documentation. Screenshots
+are attached to the run.
+
+## Android
+
+Building and testing: [PACKAGING.md](PACKAGING.md#building-and-testing-locally). To run
+the app on a connected phone, build and sign it as described there, then
+`adb install -r target/packages/*-arm64-v8a.apk`. Messages: `adb logcat -s
+RustStdoutStderr`.
+
+## iOS
+
+Needs a Mac with Xcode 16 or newer, Rust from rustup, and
+`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`.
+
+- **Simulator:** open `ios/OxiCalc.xcodeproj`, choose one and press Run.
+- **Your own device:** the same, after choosing your team under Signing &
+  Capabilities and, if Xcode says that the name is taken, another bundle identifier. A
+  free Apple ID is enough, but the app then stops starting after seven days until you
+  install it again.
+- **App Store:** not planned. It needs a paid Apple developer account.
+
 ## Release (milestone)
 
 1. All gates green on `develop`, with the new version in `Cargo.toml`.
@@ -41,7 +65,8 @@ Setup, signing key and what to do when it fails: [PACKAGING.md](PACKAGING.md).
 
 ## Files
 
-In `<config dir>/oxicalc/` (`~/.config` on Linux): `config.toml`,
+In `<config dir>/oxicalc/` (`~/.config` on Linux, `Library/Application Support` in the
+app's container on iOS), and in the app's private directory on Android: `config.toml`,
 `variables.toml`, `lists.toml`, `matrices.toml` (rows of numbers under `a`–`j`
 and `ans`, up to 10×10) and `graph.toml` (up to ten `[[functions]]` with
 `expression` and `enabled`, the `[window]` as `x` and `y` ranges, and the
@@ -54,12 +79,17 @@ matters. Deleting a file resets it.
 
 ## Troubleshooting
 
+- **A symbol shows as an empty box on Android:** its fonts lack the character. Draw it in
+  `symbols.slint`.
+- **The Android app crashes at the start with a missing `__ndk1` symbol:** it was linked
+  with an NDK older than r30.
+
 - **Plots feel slow:** `SLINT_BACKEND=winit-software` or `winit-femtovg` picks the
   renderer. Without a GPU the software one can be the faster of the two.
 - **Window does not open on a minimal Linux install:** the `.deb`, `.rpm` and
   Flatpak bring what they need. For the AppImage and own builds, install the
   distribution's Wayland/X11 client libraries, `libxkbcommon` and OpenGL.
 - **Wrong or missing icon in the task bar:** the desktop file, the icon and
-  `APP_ID` in `main.rs` must have the same name.
+  `APP_ID` in `lib.rs` must have the same name.
 - **Slint build errors after a version bump:** keep `slint` and `slint-build`
   on the same minor version; they must match.
