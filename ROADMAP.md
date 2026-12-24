@@ -224,6 +224,12 @@ Packaging, fully self-hosted, **no third-party services**:
 - [x] F-Droid prep: verify Slint license acceptability; document F-Droid
       build metadata requirements in `docs/PACKAGING.md` for later
 
+## GUI pass (requested, between milestones) — done (D-056, D-057, journal 010)
+
+- [x] Compact, colour-coded keypad that folds away
+- [x] Resizable, scrollable canvas
+- [x] One combo box for all constants, by mode
+
 ## v0.8 — Mobile: Android + iOS  (hard)
 
 - [ ] Android: Slint Android shell, build signed (debug/self-signed) APK in

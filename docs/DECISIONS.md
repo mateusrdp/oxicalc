@@ -830,3 +830,30 @@ D-003 takes Slint under its royalty-free licence. That asks for the `AboutSlint`
 widget in the app or the Slint badge on a public page near the downloads. The
 badge is on the Pages site and in the README, so the app needs no About screen.
 F-Droid needs the GPL option instead; see `docs/PACKAGING.md`.
+
+## D-056 — Constants are named in braces (accepted, 2026-12-24)
+
+- An expression refers to a constant as `{name}`. Letters alone clash with the
+  variables (`c`, `h`, `g`), and an inserted number would join the digits before it.
+  Braces also separate a constant from what is typed next, without a space, which
+  separates values in lists.
+- The core only recognises the braces; names and values are in
+  `oxicalc-app/src/constants.rs`. Case matters: `{g}` is gravity, `{G}` is Newton's
+  constant.
+- Values are CODATA 2022, ISO 2533, IAU and WGS 84. Those that follow from exact
+  constants are formulas. Interest and exchange rates are left out: they change.
+- **One combo box holds them all**, so π and e are no longer on the keypad. Finance
+  mode lists finance and mathematics, all other modes the scientific groups. A
+  constant is known in every mode, so old expressions keep working.
+- The list is our own: the one in std-widgets has no groups or search and follows
+  the desktop's colours instead of the app's theme. It builds only visible rows.
+
+## D-057 — Canvas and keypad share the window (accepted, 2026-12-24)
+
+- The splitter sets the height of a keypad row (28 to 60 px), not of the keypad, so
+  every mode keeps the setting although the number of rows differs. It is saved when
+  the drag ends. Dragging past the smallest size folds the keypad away.
+- Digits are narrower than the other keys, and the general keys moved next to them:
+  two rows fewer in the calculator modes and the panels.
+- Each group of keys has its colour (`KeyRole`). Tints keep label contrast at 4.5:1
+  or more in both themes.
