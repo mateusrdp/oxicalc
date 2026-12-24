@@ -10,6 +10,7 @@ mod history;
 mod keypad;
 mod lists;
 mod math;
+mod matrices;
 mod model;
 mod panels;
 mod storage;

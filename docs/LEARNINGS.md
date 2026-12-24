@@ -254,3 +254,16 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   debug info: `CompilerConfiguration::with_debug_info(true)` in `build.rs`.
 - Without a window manager an Xvfb window keeps its preferred size and is cut
   off by a smaller display. Resize it (`win.configure`) before judging layout.
+
+## 2026-12-24 — matrix mode (Slint layout, numerics, CI)
+
+- `font-family: "monospace"` can render as a proportional face (seen headless
+  on Linux although `fc-match monospace` finds DejaVu Sans Mono). Do not align
+  columns with spaces: give each column its own `Text` in a `HorizontalLayout`.
+- A `Flickable` holding wrapped text: put the `Text` in a `VerticalLayout` with
+  the wanted width, and use the layout's `preferred-height` as `content-height`.
+- Do not detect a singular matrix from LU pivots. Elimination leaves rounding
+  noise above any pivot bound in some rank-deficient matrices (up to 3 % of
+  random ones). `‖|B⁻¹|·|B|‖∞ ≥ 1/(n·ε)` separated every sampled case (D-049).
+- CI runs only for PRs that target `develop` or `main`. A stacked PR gets no run
+  unless it is opened against `develop` first and retargeted afterwards.

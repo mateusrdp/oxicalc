@@ -135,15 +135,15 @@ impl Form {
         }
     }
 
-    /// Replace the rows from `start` on, keeping the text of rows whose label
-    /// stays.
+    /// Replace the rows from `start` on, keeping the text or chosen option of
+    /// rows whose label stays.
     pub fn replace_from(&mut self, start: usize, fields: Vec<Field>) {
         let old = self.fields.split_off(start);
         self.fields.extend(fields);
         for row in start..self.fields.len() {
             let label = self.fields[row].label;
             if let Some(kept) = old.iter().find(|field| field.label == label) {
-                self.set_text(row, kept.value().to_string());
+                self.fields[row] = kept.clone();
             }
         }
         self.select(self.selected);
@@ -273,5 +273,8 @@ mod tests {
         form.replace_from(1, vec![Field::number("n", ""), Field::number("k", "")]);
         assert_eq!((form.value(1), form.value(2)), ("12", ""));
         assert!(form.selected() < form.fields().len());
+        assert!(form.cycle(0, 1));
+        form.replace_from(0, vec![Field::choice("mode", ["a", "b", "c"], 0)]);
+        assert_eq!(form.value(0), "b", "a chosen option is kept too");
     }
 }

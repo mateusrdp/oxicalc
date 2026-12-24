@@ -68,6 +68,10 @@ const FINANCE: &[Key] = &[
     action("TVM", Command::Tvm),
     action("INTEREST", Command::Interest),
 ];
+const MATRIX: &[Key] = &[
+    action("EDIT", Command::MatrixEdit),
+    action("MATH", Command::MatrixMath),
+];
 const GENERAL: &[Key] = &[
     typed("ans", "ans"),
     typed("π", "π"),
@@ -149,6 +153,7 @@ impl Keypad {
         match mode {
             Mode::Stat => rows.push(specs(STAT)),
             Mode::Finance => rows.push(specs(FINANCE)),
+            Mode::Matrix => rows.push(specs(MATRIX)),
             Mode::Basic | Mode::Scientific => {}
         }
         match (layout, mode) {

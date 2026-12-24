@@ -3,6 +3,7 @@
 
 pub mod distributions;
 pub mod finance;
+pub mod matrix;
 pub mod poly;
 pub mod regression;
 mod roots;

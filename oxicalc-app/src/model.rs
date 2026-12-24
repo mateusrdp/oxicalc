@@ -6,6 +6,7 @@ use crate::config::Config;
 use crate::format::{err_message, format_result};
 use crate::history::History;
 use crate::lists::Lists;
+use crate::matrices::Matrices;
 use crate::storage::Stored;
 use crate::variables::Variables;
 
@@ -13,6 +14,7 @@ pub struct Model {
     pub config: Stored<Config>,
     pub variables: Stored<Variables>,
     pub lists: Stored<Lists>,
+    pub matrices: Stored<Matrices>,
     pub history: History,
     /// The last finite result, which expressions refer to as `ans`.
     pub ans: Option<f64>,
@@ -24,6 +26,7 @@ impl Model {
             config: Stored::load("config.toml"),
             variables: Stored::load("variables.toml"),
             lists: Stored::load("lists.toml"),
+            matrices: Stored::load("matrices.toml"),
             history: History::default(),
             ans: None,
         }
@@ -67,6 +70,7 @@ mod tests {
             config: Stored::in_memory(config),
             variables: Stored::in_memory(Variables::default()),
             lists: Stored::in_memory(Lists::default()),
+            matrices: Stored::in_memory(Matrices::default()),
             history: History::default(),
             ans: Some(2.0),
         }

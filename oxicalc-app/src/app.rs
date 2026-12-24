@@ -39,9 +39,12 @@ pub struct App {
     /// Text and error flag of the result line.
     result: (String, bool),
     card: String,
+    /// The table under the card's text; empty for a plain card.
+    card_columns: Vec<SharedString>,
     shown_keypad: Option<KeypadView>,
     history_rows: Rc<VecModel<HistoryItem>>,
     form_rows: Rc<VecModel<FormRow>>,
+    column_rows: Rc<VecModel<SharedString>>,
 }
 
 impl App {
@@ -53,12 +56,15 @@ impl App {
             prompt: None,
             result: Default::default(),
             card: String::new(),
+            card_columns: Vec::new(),
             shown_keypad: None,
             history_rows: Rc::default(),
             form_rows: Rc::default(),
+            column_rows: Rc::default(),
         }));
         ui.set_history(app.borrow().history_rows.clone().into());
         ui.set_panel_rows(app.borrow().form_rows.clone().into());
+        ui.set_card_columns(app.borrow().column_rows.clone().into());
         app.borrow_mut().show(ui);
         connect(ui, &app);
         app
@@ -103,6 +109,8 @@ impl App {
             Command::Distribution => self.open(PanelKind::Distribution),
             Command::Tvm => self.open(PanelKind::Tvm),
             Command::Interest => self.open(PanelKind::Interest),
+            Command::MatrixEdit => self.open(PanelKind::MatrixEdit),
+            Command::MatrixMath => self.open(PanelKind::MatrixMath),
             Command::Letter if self.prompt == Some(Prompt::Store) => self.store(text),
             // Entered as key events, by `handle`.
             Command::Letter | Command::Type | Command::Operator => {}
@@ -140,9 +148,17 @@ impl App {
     }
 
     fn submit_panel(&mut self) {
-        if let Some(Outcome::Result { card, value }) = self.panels.enter(&mut self.model) {
-            self.card = card;
-            self.model.ans = value.or(self.model.ans);
+        match self.panels.enter(&mut self.model) {
+            Some(Outcome::Result { card, value }) => {
+                self.card = card;
+                self.card_columns.clear();
+                self.model.ans = value.or(self.model.ans);
+            }
+            Some(Outcome::Grid { heading, columns }) => {
+                self.card = heading;
+                self.card_columns = columns.into_iter().map(Into::into).collect();
+            }
+            Some(Outcome::Close) | None => {}
         }
     }
 
@@ -188,6 +204,8 @@ impl App {
             ("d", Mode::Stat) => Command::Distribution,
             ("t", Mode::Finance) => Command::Tvm,
             ("i", Mode::Finance) => Command::Interest,
+            ("g", Mode::Matrix) => Command::MatrixEdit,
+            ("o", Mode::Matrix) => Command::MatrixMath,
             _ => return None,
         })
     }
@@ -209,6 +227,7 @@ impl App {
         ui.set_result_is_error(self.result.1);
         ui.set_has_ans(self.model.ans.is_some());
         ui.set_card(self.card.as_str().into());
+        sync(&self.column_rows, self.card_columns.iter().cloned());
         ui.set_prompt(
             match self.prompt {
                 None => "",

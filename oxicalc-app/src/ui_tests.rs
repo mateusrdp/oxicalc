@@ -10,6 +10,7 @@ use crate::app::App;
 use crate::config::{AngleUnit, Config, KeypadLayout, Mode, NumberFormat};
 use crate::history::History;
 use crate::lists::Lists;
+use crate::matrices::Matrices;
 use crate::model::Model;
 use crate::storage::Stored;
 use crate::variables::Variables;
@@ -44,6 +45,7 @@ impl Calculator {
                 config: Stored::in_memory(config),
                 variables: Stored::in_memory(Variables::default()),
                 lists: Stored::in_memory(lists),
+                matrices: Stored::in_memory(Matrices::default()),
                 history: History::default(),
                 ans: None,
             },
@@ -108,6 +110,24 @@ impl Calculator {
 
     fn card(&self) -> String {
         self.ui.get_card().to_string()
+    }
+
+    /// The card's table, row by row, with cells separated by spaces.
+    fn table(&self) -> String {
+        let columns: Vec<Vec<String>> = self
+            .ui
+            .get_card_columns()
+            .iter()
+            .map(|column| column.lines().map(String::from).collect())
+            .collect();
+        let rows = columns.first().map_or(0, Vec::len);
+        (0..rows)
+            .map(|row| {
+                let cells: Vec<&str> = columns.iter().map(|c| c[row].as_str()).collect();
+                cells.join(" ")
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn rows(&self) -> Vec<FormRow> {
@@ -475,4 +495,208 @@ fn stored_preferences_are_shown_at_startup() {
     assert_eq!(calc.ui.get_angle(), "RAD");
     calc.click("asin 1 ENTER");
     assert_eq!(calc.result(), "573204/364913", "π/2 as a fraction");
+}
+
+/// A matrix mode calculator with [A] and [B] typed into the editor.
+fn with_matrices(a: &[&str], b: &[&str]) -> Calculator {
+    let calc = Calculator::in_mode(Mode::Matrix);
+    calc.click("EDIT");
+    calc.enter_matrix(a);
+    calc.first_row();
+    calc.press(Key::RightArrow);
+    calc.enter_matrix(b);
+    calc.click("SAVE");
+    assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+    calc
+}
+
+impl Calculator {
+    /// With the matrix choice selected in the editor, set a 2×2 or 2×3 size
+    /// from the rows given and type them.
+    fn enter_matrix(&self, rows: &[&str]) {
+        assert_eq!(rows.len(), 2);
+        let columns = rows[0].split(',').count();
+        self.press(Key::DownArrow);
+        self.press(Key::DownArrow);
+        for _ in 2..columns {
+            self.press(Key::RightArrow);
+        }
+        for row in rows {
+            self.press(Key::DownArrow);
+            self.keys(row);
+        }
+    }
+
+    /// Move the selection up to the panel's first row.
+    fn first_row(&self) {
+        while self.ui.get_panel_selected() != 0 {
+            self.press(Key::UpArrow);
+        }
+    }
+
+    /// Open MATH and pick the operation `steps` to the right of the last one.
+    fn operate(&self, steps: usize) {
+        self.control("o");
+        for _ in 0..steps {
+            self.press(Key::RightArrow);
+        }
+        self.press(Key::Return);
+    }
+
+    /// Click the form row with this label and value.
+    #[track_caller]
+    fn click_row(&self, row: &str) {
+        let element = ElementHandle::find_by_accessible_label(&self.ui, row).next();
+        element
+            .unwrap_or_else(|| panic!("no row {row:?}"))
+            .mock_single_click(PointerEventButton::Left);
+    }
+}
+
+#[test]
+fn matrices_typed_in_the_editor_are_multiplied() {
+    let calc = with_matrices(&["1, 2", "3, 4"], &["5, 6", "7, 8"]);
+    calc.click("MATH");
+    calc.click_row("Operation: L + R");
+    calc.click_row("Operation: L − R");
+    calc.click("CALCULATE");
+    assert_eq!(calc.card(), "[A] × [B] → [Ans]  (2×2)");
+    assert_eq!(calc.table(), "19 22\n43 50");
+    // The editor reopens on the matrix it showed last.
+    calc.control("g");
+    assert_eq!(calc.row_value("Row 1"), "5, 6");
+    calc.first_row();
+    calc.press(Key::LeftArrow);
+    assert_eq!(calc.row_value("Row 1"), "1, 2");
+}
+
+#[test]
+fn matrices_are_entered_with_the_mouse_alone() {
+    let calc = Calculator::in_mode(Mode::Matrix);
+    calc.click("EDIT");
+    // A click on a choice moves it on: 2 rows → 3 → … → 10 → 1.
+    for rows in 2..=10 {
+        calc.click_row(&format!("Rows: {rows}"));
+    }
+    calc.click_row("Columns: 2");
+    for columns in 3..=10 {
+        calc.click_row(&format!("Columns: {columns}"));
+    }
+    calc.click_row("Row 1: ");
+    calc.click("(−) 7 SAVE");
+    calc.click("MATH");
+    for operation in ["L + R", "L − R", "L × R", "L ÷ R", "Transpose"] {
+        calc.click_row(&format!("Operation: {operation}"));
+    }
+    calc.click("CALCULATE");
+    assert_eq!(calc.result(), "", "a determinant goes to the card");
+    assert_eq!(calc.card(), "det [A] = -7");
+    calc.click("+ 1 ENTER");
+    assert_eq!(calc.result(), "-6", "and becomes ans");
+}
+
+#[test]
+fn matrix_results_are_reused_and_stored() {
+    let calc = with_matrices(&["2, 0", "0, 4"], &["1, 1", "0, 1"]);
+    // Inverse of [A], stored in [C] too.
+    calc.control("o");
+    for _ in 0..6 {
+        calc.press(Key::RightArrow);
+    }
+    calc.press(Key::DownArrow);
+    calc.press(Key::DownArrow);
+    for _ in 0..3 {
+        calc.press(Key::RightArrow);
+    }
+    calc.press(Key::Return);
+    assert_eq!(calc.card(), "inverse [A] → [Ans], [C]  (2×2)");
+    assert_eq!(calc.table(), "0.5 0\n0 0.25");
+    // [C] ÷ [Ans] is the identity.
+    calc.control("o");
+    for _ in 0..3 {
+        calc.press(Key::LeftArrow);
+    }
+    assert_eq!(calc.row_value("Operation"), "L ÷ R");
+    calc.press(Key::DownArrow);
+    calc.press(Key::RightArrow);
+    calc.press(Key::RightArrow);
+    calc.press(Key::DownArrow);
+    calc.press(Key::LeftArrow);
+    calc.press(Key::LeftArrow);
+    assert_eq!(
+        (calc.row_value("Left"), calc.row_value("Right")),
+        ("[C]".into(), "[Ans]".into())
+    );
+    calc.press(Key::Return);
+    assert_eq!(calc.card(), "[C] ÷ [Ans] → [Ans]  (2×2)");
+    assert_eq!(calc.table(), "1 0\n0 1");
+}
+
+#[test]
+fn matrix_errors_keep_the_panel_open_and_say_why() {
+    let calc = with_matrices(&["1, 2", "2, 4"], &["1, 2, 3", "4, 5, 6"]);
+    calc.operate(0);
+    assert_eq!(
+        calc.ui.get_panel_error(),
+        "ERR: SIZE MISMATCH ([A] is 2×2, [B] is 2×3)"
+    );
+    // Divide by the singular [A] on both sides.
+    for _ in 0..3 {
+        calc.press(Key::RightArrow);
+    }
+    calc.press(Key::DownArrow);
+    calc.press(Key::DownArrow);
+    calc.press(Key::LeftArrow);
+    calc.press(Key::Return);
+    assert_eq!(calc.ui.get_panel_error(), "ERR: SINGULAR ([A] is 2×2)");
+    assert!(calc.ui.get_panel_open());
+    calc.press(Key::LeftArrow);
+    assert_eq!(calc.row_value("Right"), "[Ans]");
+    calc.press(Key::Return);
+    assert_eq!(calc.ui.get_panel_error(), "ERR: [Ans] IS EMPTY");
+}
+
+#[test]
+fn the_editor_keeps_edits_until_all_are_valid() {
+    let calc = Calculator::in_mode(Mode::Matrix);
+    calc.control("g");
+    calc.enter_matrix(&["1, 2", "3"]);
+    calc.first_row();
+    calc.press(Key::RightArrow);
+    calc.enter_matrix(&["5, 6", "7, 8"]);
+    calc.press(Key::Return);
+    assert_eq!(calc.ui.get_panel_error(), "[A] Row 2: ERR: NEEDS 2 VALUES");
+    // Back to [A]: its text is still there.
+    calc.first_row();
+    calc.press(Key::LeftArrow);
+    assert_eq!(calc.row_value("Row 2"), "3");
+    for _ in 0..4 {
+        calc.press(Key::DownArrow);
+    }
+    calc.keys(", 2*2");
+    calc.press(Key::Return);
+    assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+    calc.control("g");
+    assert_eq!(calc.row_value("Row 2"), "3, 4");
+    calc.first_row();
+    calc.press(Key::RightArrow);
+    assert_eq!(calc.row_value("Row 1"), "5, 6");
+}
+
+#[test]
+fn identity_and_rref() {
+    let calc = with_matrices(&["1, 2, 3", "4, 5, 6"], &["1, 0", "0, 1"]);
+    calc.operate(7);
+    assert_eq!(calc.card(), "rref [A] → [Ans]  (2×3)");
+    assert_eq!(calc.table(), "1 0 -1\n0 1 2");
+    calc.operate(1);
+    assert_eq!(calc.card(), "identity 3 → [Ans]  (3×3)");
+    assert_eq!(calc.table(), "1 0 0\n0 1 0\n0 0 1");
+    // A plain card afterwards must not keep the table.
+    calc.control("p");
+    calc.enter("1 -2");
+    assert_eq!(
+        (calc.card(), calc.table()),
+        ("x₁ = 2".into(), String::new())
+    );
 }
