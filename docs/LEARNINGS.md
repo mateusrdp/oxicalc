@@ -361,3 +361,22 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   long. Do not run two simulators at once there.
 - Keep Xcode's results out of `target`: `rust-cache` restores them and `xcodebuild`
   refuses to overwrite.
+
+## 2026-12-24 — exact arithmetic (engine, polynomials, measuring)
+
+- The size of the value type multiplies in a recursive evaluator. Boxing the rare large
+  case took a value from 72 to 40 bytes, which halved small operations as well as the
+  stack of a debug build, where a line of 1024 characters had overflowed the 2 MB
+  that Rust gives a thread by default.
+- With only one integer `From` implementation, `2.into()` infers its type. A second one
+  makes every literal ambiguous.
+- Check own arithmetic against an established library with limbs of all ones, all zeros
+  and a lone top bit; plain random numbers hardly ever reach the correction steps.
+- In Zassenhaus' method, sums of square roots (Swinnerton-Dyer polynomials) are the worst
+  case. Checking the constant term before multiplying out made them 20 times faster.
+- `f64::powi(-n)` is 0 where `2^n` overflows. Scale by a power of two in two steps near
+  the ends of the range.
+- `adb shell input keycombination CTRL_LEFT F` and `input text` type into the app like an
+  attached keyboard, which saves working out where the keys are.
+- This machine's timings vary by a factor of two. Run the old and the new benchmark in
+  turns and compare the best runs.

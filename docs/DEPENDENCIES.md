@@ -31,7 +31,8 @@ brings `android-activity`, `jni`, `ndk` (all MIT OR Apache-2.0) and Skia (BSD-3-
 iOS brings Skia as well. `skia-bindings` downloads Skia ready-built from its GitHub
 releases during the build.
 
-`oxicalc-core`: **no dependencies** by design (D-007, D-008).
+`oxicalc-core`: **no dependencies** by design (D-007, D-008). `num-rational`,
+`num-bigint` and `rug` were considered for exact numbers and rejected (D-066).
 
 Transitive dependencies are accepted as-is from Slint and serde/toml; they
 are reviewed only when a dependency is added or updated.

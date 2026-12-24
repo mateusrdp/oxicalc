@@ -19,6 +19,7 @@
 | Test | `cargo test --all` |
 | Format | `cargo fmt --all` |
 | Lint | `cargo clippy --all-targets -- -D warnings` |
+| Speed of the engine | `cargo bench -p oxicalc-core` |
 | All gates | `cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test --all` |
 
 ## CI
@@ -67,7 +68,7 @@ Setup, signing key and what to do when it fails: [PACKAGING.md](PACKAGING.md).
 
 In `<config dir>/oxicalc/` (`~/.config` on Linux, `Library/Application Support` in the
 app's container on iOS), and in the app's private directory on Android: `config.toml`,
-`variables.toml`, `lists.toml`, `matrices.toml` (rows of numbers under `a`–`j`
+`variables.toml` (numbers, or exact ones as text such as `"2/3"` or `"5π/6"`), `lists.toml`, `matrices.toml` (rows of numbers under `a`–`j`
 and `ans`, up to 10×10) and `graph.toml` (up to ten `[[functions]]` with
 `expression` and `enabled`, the `[window]` as `x` and `y` ranges, and the
 `[table]` with `start` and `step`). A damaged file is reported on stderr and
@@ -78,6 +79,9 @@ matters. Deleting a file resets it.
 `theme` is `system`, `dark` or `light`.
 
 ## Troubleshooting
+
+- **All variables are gone after going back to v0.8:** it cannot read exact values in
+  `variables.toml`. Replace the quoted ones by decimals, or keep v0.9.
 
 - **A symbol shows as an empty box on Android:** its fonts lack the character. Draw it in
   `symbols.slint`.

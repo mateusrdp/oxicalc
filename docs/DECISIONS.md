@@ -973,7 +973,7 @@ without dependencies (D-007, D-008). Compared on the same machine:
 
 | | `num-rational` 0.4 | `rug` 1 (GMP) | own code |
 |---|---|---|---|
-| 1/3 + 5/7 | 221 ns | 70 ns | 41 ns |
+| 1/3 + 5/7 | 221 ns | 70 ns | 21 ns |
 | gcd of two 10 000-bit numbers | 587 µs | 76 µs | 96 µs |
 | Added to a stripped program | 86 KB | 329 KB | 30 KB |
 | Android and iOS | plain Rust | C build of GMP; cross-compiling is untested and needs the feature `force-cross` | plain Rust |
@@ -983,5 +983,59 @@ without dependencies (D-007, D-008). Compared on the same machine:
 - Reducing fractions is the slowest step with large numbers, hence Lehmer's gcd.
   Multiplication and division are the schoolbook ones: at the size limit the faster
   algorithms gain little.
+- Larger ones are boxed. That keeps a value at 40 bytes, which halved the time above
+  and the stack that the longest lines need.
 - The price is about 600 lines to maintain. They agreed with `num-bigint` in 400 000
   rounds of random operations, biased towards the limbs that cause carries.
+
+## D-067 — The exact domain, and its limits (accepted, 2026-12-24)
+
+- **The `Domain` trait did not change** (D-008): tokenizer, parser and evaluator are as
+  they were. It already owned the angle unit (D-042), which exact angles need. Only
+  `evaluate` became generic.
+- **A value is a fraction, a multiple of π, or a float.** What is not rational is
+  computed by the float domain from the nearest floats, so it is what it was before.
+- **The input line is exact, repeated evaluation is not.** Graphs, the equation solver,
+  statistics, matrices and finance keep using floats. Their speed did not change.
+- **Sine, cosine and tangent are exact** where they are rational: by Niven's theorem
+  only at multiples of 15°, where they are 0, ±1/2 or ±1. So are their inverses.
+- **At most 10 000 bits**, about 3000 digits, so that 1000! fits. Beyond it, results
+  are floats. Powers are refused by their size before they are computed. The slowest line
+  of 1024 characters found takes 0.1 s on a desktop.
+- `(-8)^(1/3)` stays non-real, as for floats; `nthroot(3,-8)` is −2.
+
+## D-068 — How exact results are shown (accepted, 2026-12-24)
+
+- **In fraction format, a fraction means exact and a decimal means rounded.** The
+  approximation of D-016 no longer applies to the input line: e was 1084483/398959 and
+  is 2.718281828 again. Panels still use it, because their results are floats.
+- Results over 400 digits are decimals. Others are complete in the history, where they
+  wrap, and cut off in the result line.
+- Constants in braces are floats, because most are measured. π is exact.
+- **Two keys:** `π`, and `a/b` ("EXACT"), which switches between exact and decimal.
+  Phones need it most: the row with that switch is hidden on small screens (D-063).
+- The history keeps the text of its results. It was written again with every key press,
+  which long exact numbers would make noticeable.
+
+## D-069 — Factoring and roots in radicals (accepted, 2026-12-24)
+
+- **Zassenhaus' method**, complete for every polynomial within the limits: degree 40 and
+  512 bits per coefficient. Kronecker's method is shorter but hopeless above degree 8 or
+  so; the lattice methods only pay at much higher degrees. It agreed with SymPy on 1 469
+  random products. The slowest case found takes 0.2 s, for 3000 characters of
+  coefficients.
+- **Roots are taken from the factors.** Each is simple there, so repeated roots are exact
+  now, which floats limit to half the digits (D-044).
+- **Radicals:** always for degree 2; Cardano for cubics with one real root; Ferrari for
+  quartics whose resolvent has a rational root. Three irrational roots of a cubic cannot
+  be written with real radicals, and nested cube roots would help nobody. Those, higher
+  degrees and forms over 60 characters are decimals, marked with ≈.
+- Real roots only, as before. With irrational coefficients, or beyond the limits, the
+  numerical method of D-044 is used.
+
+## D-070 — Exact variables in the file (accepted, 2026-12-24)
+
+`variables.toml` holds whole numbers as `42`, other exact ones as text such as `"2/3"` or
+`"5π/6"`, and floats as before. The text is an expression, read by the engine itself.
+Files of earlier versions load unchanged. v0.8 cannot read a file with such text and
+would start with empty variables.

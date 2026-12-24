@@ -246,16 +246,18 @@ Packaging, fully self-hosted, **no third-party services**:
 
 Not done: F-Droid (D-064), and a check on real devices, a low-end one above all.
 
-## v0.9 — Exact arithmetic + algebraic solving  (hard) — last, by design
+## v0.9 — Exact arithmetic + algebraic solving  (hard) — done (D-066 to D-070, journal 013)
 
-- [ ] Enable the exact domain: rational backend via `rug`/`num-rational`
-      (exact integers, arbitrary precision), unit-aware exact fractions
-- [ ] Display exact results (a/b, with π kept symbolic where trivial)
-- [ ] Algebraic solving upgraded to exact where feasible (quadratic/cubic/
-      quartic closed forms, exact factorization of polynomials with rational
-      coefficients). Full CAS is explicitly OUT of scope
-- [ ] This milestone validates the v0.1 domain-trait design; if it requires
-      core rewrites, that is a design bug — document and fix the design
+- [x] The exact domain: integers and fractions of up to 10 000 bits, by our own code
+      instead of `rug`/`num-rational` (D-066), and angles that know their unit
+- [x] Exact results (a/b, multiples of π) with a key to switch, kept in `ans`,
+      variables and the memory
+- [x] Polynomials: factorization over the rationals up to degree 40, roots with
+      square and cube roots up to degree 4 where feasible. Full CAS is explicitly
+      OUT of scope
+- [x] The v0.1 domain trait took the exact backend without a change (D-067)
+
+Not done: exact matrices, and square roots outside of polynomials, which stay decimals.
 
 > Note: numbered v0.9 after the D-036 reordering (the kickoff §3 "v0.9"
 > reference now matches; §5's v0.8 label is superseded).

@@ -104,7 +104,7 @@ secret first and stops with an error if it is missing or damaged.
 ## Making a release
 
 1. Set `version` in the root `Cargo.toml`. Nothing else holds the version. Android's
-   `versionCode` follows from it: 0.8.0 is 800, 1.2.3 is 10203. Describe the changes in
+   `versionCode` follows from it: 0.9.0 is 900, 1.2.3 is 10203. Describe the changes in
    `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 2. Merge `develop` into `main` by pull request.
 3. Start the workflow: Actions → Release → Run workflow, or
