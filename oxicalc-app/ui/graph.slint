@@ -110,38 +110,68 @@ component PlotView inherits Rectangle {
         background: Theme.canvas;
     }
 
-    touch := TouchArea {
+    pinch := ScaleRotateGestureHandler {
+        // Two fingers were down and the last one has not been lifted yet.
+        property <bool> unfinished;
+        property <float> last-scale;
         property <length> last-x;
         property <length> last-y;
-        property <bool> dragging;
 
-        pointer-event(event) => {
-            if (event.button != PointerEventButton.left) {
-                return;
-            }
-            if (event.kind == PointerEventKind.down) {
-                self.last-x = self.mouse-x;
-                self.last-y = self.mouse-y;
-                self.dragging = false;
-            } else if (event.kind == PointerEventKind.up && !self.dragging) {
-                root.tap(self.mouse-x / root.width, self.mouse-y / root.height);
-            }
+        width: 100%;
+        height: 100%;
+        started => {
+            self.last-scale = 1;
+            self.last-x = self.center.x;
+            self.last-y = self.center.y;
         }
-        moved => {
-            // A finger never holds quite still: a tap may move a little.
-            if (abs(self.mouse-x - self.last-x) >= 5px || abs(self.mouse-y - self.last-y) >= 5px) {
-                self.dragging = true;
-            }
-            if (self.dragging) {
-                root.drag((self.mouse-x - self.last-x) / root.width, (self.mouse-y - self.last-y) / root.height);
-                self.last-x = self.mouse-x;
-                self.last-y = self.mouse-y;
-            }
+        updated => {
+            // The point between the fingers stays between them.
+            root.drag((self.center.x - self.last-x) / root.width, (self.center.y - self.last-y) / root.height);
+            root.zoom(self.center.x / root.width, self.center.y / root.height, self.last-scale / self.scale);
+            self.last-scale = self.scale;
+            self.last-x = self.center.x;
+            self.last-y = self.center.y;
         }
-        scroll-event(event) => {
-            // A mouse wheel's notch is 60px or more, a touchpad sends less.
-            root.zoom(self.mouse-x / root.width, self.mouse-y / root.height, pow(1.2, -event.delta-y / 60px));
-            return accept;
+        ended => { self.unfinished = true; }
+
+        touch := TouchArea {
+            property <length> last-x;
+            property <length> last-y;
+            property <bool> dragging;
+            property <int> finger;
+
+            pointer-event(event) => {
+                if (event.button != PointerEventButton.left) {
+                    return;
+                }
+                if (event.kind == PointerEventKind.down) {
+                    self.last-x = self.mouse-x;
+                    self.last-y = self.mouse-y;
+                    // The finger that stays after a pinch can pan, but it is not a tap.
+                    self.dragging = pinch.unfinished && event.touch-finger-id != 0;
+                    self.finger = event.touch-finger-id;
+                    pinch.unfinished = false;
+                } else if (event.kind == PointerEventKind.up && !self.dragging && event.touch-finger-id == self.finger) {
+                    // When a second finger lands, Slint releases the first in its name.
+                    root.tap(self.mouse-x / root.width, self.mouse-y / root.height);
+                }
+            }
+            moved => {
+                // A finger never holds quite still: a tap may move a little.
+                if (abs(self.mouse-x - self.last-x) >= 5px || abs(self.mouse-y - self.last-y) >= 5px) {
+                    self.dragging = true;
+                }
+                if (self.dragging) {
+                    root.drag((self.mouse-x - self.last-x) / root.width, (self.mouse-y - self.last-y) / root.height);
+                    self.last-x = self.mouse-x;
+                    self.last-y = self.mouse-y;
+                }
+            }
+            scroll-event(event) => {
+                // A mouse wheel's notch is 60px or more, a touchpad sends less.
+                root.zoom(self.mouse-x / root.width, self.mouse-y / root.height, pow(1.2, -event.delta-y / 60px));
+                return accept;
+            }
         }
     }
 }
