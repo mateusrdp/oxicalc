@@ -232,7 +232,11 @@ mod tests {
     fn exact_text_evaluates_back_to_the_value() {
         for value in [5.0, -0.1, 1e300, -2.5e-300, f64::MAX, 1.0 / 3.0] {
             let text = exact(value);
-            let back = oxicalc_core::evaluate(&text, Default::default(), &|_| None);
+            let back = oxicalc_core::evaluate::<oxicalc_core::FloatDomain>(
+                &text,
+                Default::default(),
+                &|_| None,
+            );
             assert_eq!(back, Ok(value), "{text}");
         }
         assert_eq!(exact(48.0), "48");

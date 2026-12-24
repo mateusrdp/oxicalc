@@ -45,9 +45,11 @@ impl Model {
 
     /// Evaluate with the current settings, `ans` and the stored variables.
     pub fn evaluate(&self, expression: &str) -> Result<f64, CalcError> {
-        oxicalc_core::evaluate(expression, self.config.evaluation(), &|name| {
-            self.value_of(name)
-        })
+        oxicalc_core::evaluate::<oxicalc_core::FloatDomain>(
+            expression,
+            self.config.evaluation(),
+            &|name| self.value_of(name),
+        )
     }
 
     /// Parse a function of x. Everything else it refers to is filled in now.
