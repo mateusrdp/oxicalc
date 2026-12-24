@@ -378,7 +378,8 @@ export component AppWindow inherits Window {
                         height: Theme.target(32px);
                         horizontal-stretch: 3;
                         label: label;
-                        font-size: 12px;
+                        symbol: ["±", "ƒ", "$"][i];
+                        font-size: 18px;
                         font-weight: i == root.mode ? 700 : 400;
                         base: i == root.mode ? Theme.accent : Theme.surface;
                         label-color: i == root.mode ? Theme.on-accent : Theme.muted;
@@ -389,7 +390,7 @@ export component AppWindow inherits Window {
                         height: Theme.target(32px);
                         horizontal-stretch: 2;
                         label: "SETUP";
-                        font-size: 12px;
+                        symbol: "⚙";
                         base: transparent;
                         border-width: 1px;
                         border-color: Theme.outline;
@@ -405,7 +406,8 @@ export component AppWindow inherits Window {
                         height: Theme.target(28px);
                         horizontal-stretch: 1;
                         label: label;
-                        font-size: 12px;
+                        symbol: ["√", "σ", "[ ]", "∿"][i];
+                        font-size: 16px;
                         base: i == root.topic ? Theme.tinted(Theme.accent) : Theme.surface;
                         label-color: i == root.topic ? Theme.accent : Theme.muted;
                         border-width: i == root.topic ? 1px : 0px;
@@ -422,7 +424,8 @@ export component AppWindow inherits Window {
                         height: Theme.target(26px);
                         horizontal-stretch: 1;
                         label: root.angle;
-                        font-size: 12px;
+                        symbol: root.angle == "DEG" ? "360°" : "2π";
+                        font-size: 14px;
                         label-color: Theme.muted;
                         clicked => { root.cycle-angle(); }
                     }
@@ -431,7 +434,8 @@ export component AppWindow inherits Window {
                         height: Theme.target(26px);
                         horizontal-stretch: 1;
                         label: root.number-format;
-                        font-size: 12px;
+                        symbol: root.number-format == "DECIMAL" ? "0.5" : "½";
+                        font-size: 14px;
                         label-color: Theme.muted;
                         clicked => { root.cycle-number-format(); }
                     }
@@ -440,7 +444,8 @@ export component AppWindow inherits Window {
                         height: Theme.target(26px);
                         horizontal-stretch: 1;
                         label: root.notation;
-                        font-size: 12px;
+                        symbol: root.notation == "NORMAL" ? "1000" : root.notation == "SCI" ? "10ⁿ" : "10³ⁿ";
+                        font-size: 14px;
                         label-color: Theme.muted;
                         clicked => { root.cycle-notation(); }
                     }
@@ -545,10 +550,10 @@ export component AppWindow inherits Window {
                                 font-family: Theme.font;
                                 font-size: 20px;
                                 accessible-label: "Expression";
-                                // Slint opens the system's keyboard when an editable line
-                                // is focused or tapped. It would cover the keypad, so on
-                                // touch screens the line is editable only while a key
-                                // is on its way.
+                                // Slint opens the system's keyboard, which would cover the
+                                // keypad, when an editable line is focused or tapped. On
+                                // touch screens the line is therefore editable only while
+                                // a key is on its way.
                                 read-only: Theme.touch && !root.typing;
 
                                 edited => {
@@ -664,8 +669,8 @@ export component AppWindow inherits Window {
 
                     Tile {
                         width: 62px;
-                        label: root.keypad-open ? "KEYS ▾" : "KEYS ▴";
-                        accessible-label: "Keypad";
+                        label: "Keypad";
+                        symbol: root.keypad-open ? "▼" : "▲";
                         accessible-checkable: true;
                         accessible-checked: root.keypad-open;
                         font-size: 12px;

@@ -926,6 +926,8 @@ Owner's request. Replaces the six mode tabs of D-051 and before.
 
 - **One view.** `Theme.touch` is on for Android and iOS and raises every control to
   44 px, with less margin around it. The desktop's layout does not change.
+- **Digit keys are 1.3 times as wide as their neighbours**, on every system (owner's
+  request, because they are typed most). This replaces the narrow digits of D-057.
 - **On its side, a phone shows the keypad next to the canvas.** Folding it gives the
   canvas the whole width.
 - **Screens under 700 px of height leave out the number format row**, which SETUP has
@@ -952,3 +954,14 @@ Owner's instruction: no F-Droid work that stands in the way of a release.
   the GPL either (D-055).
 - The descriptions and images F-Droid reads are in `fastlane/metadata`; there is no
   build recipe.
+
+## D-065 — Symbols instead of words on the keypad (accepted, 2026-12-24)
+
+Owner's request, for every system.
+
+- Keys, tabs and the panels' close button show a symbol where one is known or can be
+  drawn. What has none stays short: `sin`, `nCr`, `ans`, `AC`, `NPV`.
+- **The word stays the key's name.** Screen readers read it, tests press keys by it, and
+  a tooltip shows it on the desktop, so the symbols need not be guessed there.
+- `symbol` in `keypad.rs` is the only table for the keys. Symbols that Android's fonts
+  lack are drawn as paths (`symbols.slint`) instead of adding a font to the app.

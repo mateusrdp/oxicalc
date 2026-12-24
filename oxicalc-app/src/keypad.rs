@@ -49,6 +49,7 @@ const fn tool(label: &'static str, command: Command) -> Key {
 fn named(label: &'static str, name: NamedKey, role: KeyRole, span: f32) -> KeySpec {
     KeySpec {
         label: label.into(),
+        symbol: symbol(label).into(),
         text: name.into(),
         command: Command::Type,
         role,
@@ -138,8 +139,50 @@ const EXTRA_SCIENTIFIC: &[Key] = &[
     typed("round", "round("),
 ];
 
-/// Digit keys are narrower than the others, which have longer labels.
-const DIGIT_WIDTH: f32 = 0.8;
+/// What a key shows. Its label is its name, which is a word where the symbol does
+/// not read well aloud.
+fn symbol(label: &'static str) -> &'static str {
+    match label {
+        "ENTER" => "=",
+        "SOLVE" | "SAVE" | "DONE" | "FIT" | "CALCULATE" | "INSERT" => "✓",
+        "CANCEL" => "✕",
+        "space" => "␣",
+        "STO" => "▶x",
+        "RCL" => "x▶",
+        "SOLVER" => "x=?",
+        "POLY" => "xⁿ",
+        "abs" => "|x|",
+        "round" => "≈",
+        "exp" => "eˣ",
+        "10^" => "10ˣ",
+        "EE" => "E",
+        "LIST" => "{ }",
+        "1-VAR" => "Σ",
+        "REG" => "⟋",
+        "DIST" => "⌒",
+        "EDIT" => "[ ]",
+        "MATH" => "A×B",
+        "TVM" => "◷",
+        "AMORT" => "▙",
+        "INTEREST" => "i%",
+        "NPV IRR" => "NPV",
+        "DEPREC" => "$▼",
+        "PRICING" => "$+%",
+        "WINDOW" => "⛶",
+        "TBLSET" => "Δx",
+        "TABLE" => "▦",
+        "PLOT" => "∿",
+        "TRACE" => "⌖",
+        "ZOOM +" => "+",
+        "ZOOM −" => "−",
+        "RESET" => "1:1",
+        "STD" => "±10",
+        _ => label,
+    }
+}
+
+/// Digits are typed most, so their keys are the largest around them.
+const DIGIT_WIDTH: f32 = 1.3;
 
 /// Keys and the number of rows they fill.
 pub struct Keypad {
@@ -228,6 +271,7 @@ impl Keypad {
         let mut rows: Vec<_> = GRAPH.iter().map(|row| specs(row)).collect();
         if table_open {
             rows[0][3].label = "PLOT".into();
+            rows[0][3].symbol = symbol("PLOT").into();
         }
         rows.push(vec![
             arrow("◀", NamedKey::LeftArrow),
@@ -319,6 +363,7 @@ impl Keypad {
                 let (command, role) = kind(&label);
                 KeySpec {
                     label: label.as_str().into(),
+                    symbol: label.as_str().into(),
                     text: label.into(),
                     command,
                     role,
@@ -463,6 +508,7 @@ fn spec(key: &Key) -> KeySpec {
 fn wide(key: &Key, span: f32) -> KeySpec {
     KeySpec {
         label: key.label.into(),
+        symbol: symbol(key.label).into(),
         text: key.text.into(),
         command: key.command,
         role: key.role,

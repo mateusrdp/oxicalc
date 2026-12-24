@@ -1358,6 +1358,17 @@ fn buttons(ui: &AppWindow) -> Vec<ElementHandle> {
 }
 
 #[test]
+fn digits_have_the_largest_keys() {
+    for mode in [Mode::Basic, Mode::Scientific, Mode::Finance] {
+        let calc = Calculator::in_mode(mode);
+        let width = |label: &str| calc.place(label, 1.0, 0.0).x - calc.place(label, 0.0, 0.0).x;
+        for other in ["÷", "×", "−", "+", "AC", "√"] {
+            assert!(width("5") > 1.25 * width(other), "{other} in {mode:?}");
+        }
+    }
+}
+
+#[test]
 fn the_keypad_moves_beside_the_canvas_when_the_phone_is_turned() {
     let calc = Calculator::on_phone(topic_config(Topic::Graph), 412.0, 868.0);
     let below =
