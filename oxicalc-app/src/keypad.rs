@@ -72,6 +72,20 @@ const MATRIX: &[Key] = &[
     action("EDIT", Command::MatrixEdit),
     action("MATH", Command::MatrixMath),
 ];
+const GRAPH: &[&[Key]] = &[
+    &[
+        action("Y=", Command::GraphFunctions),
+        action("WINDOW", Command::GraphWindow),
+        action("TBLSET", Command::TableSetup),
+        action("TABLE", Command::Table),
+    ],
+    &[
+        action("TRACE", Command::Trace),
+        action("ZOOM +", Command::ZoomIn),
+        action("ZOOM −", Command::ZoomOut),
+        action("RESET", Command::ZoomReset),
+    ],
+];
 const GENERAL: &[Key] = &[
     typed("ans", "ans"),
     typed("π", "π"),
@@ -154,7 +168,7 @@ impl Keypad {
             Mode::Stat => rows.push(specs(STAT)),
             Mode::Finance => rows.push(specs(FINANCE)),
             Mode::Matrix => rows.push(specs(MATRIX)),
-            Mode::Basic | Mode::Scientific => {}
+            Mode::Basic | Mode::Scientific | Mode::Graph => {}
         }
         match (layout, mode) {
             (KeypadLayout::Full, _) => rows.extend(FULL.iter().map(|row| specs(row))),
@@ -165,6 +179,23 @@ impl Keypad {
         }
         rows.push(specs(GENERAL));
         rows.extend(core("ENTER"));
+        Self::new(rows)
+    }
+
+    /// The keys of graph mode. Nothing is typed there, so there are no digits
+    /// and the plot gets their room.
+    pub fn graph(table_open: bool) -> Self {
+        let mut rows: Vec<_> = GRAPH.iter().map(|row| specs(row)).collect();
+        if table_open {
+            rows[0][3].label = "PLOT".into();
+        }
+        rows.push(vec![
+            named("◀", NamedKey::LeftArrow, KeyRole::Function, 1.0),
+            named("▲", NamedKey::UpArrow, KeyRole::Function, 1.0),
+            named("▼", NamedKey::DownArrow, KeyRole::Function, 1.0),
+            named("▶", NamedKey::RightArrow, KeyRole::Function, 1.0),
+            spec(&action("STD", Command::ZoomStandard)),
+        ]);
         Self::new(rows)
     }
 
@@ -182,6 +213,32 @@ impl Keypad {
             ],
         ];
         rows.extend(core(action));
+        Self::new(rows)
+    }
+
+    /// The keypad for a panel whose rows are functions of x.
+    pub fn functions(action: &'static str, layout: KeypadLayout) -> Self {
+        let mut general = specs(GENERAL);
+        general.push(spec(&typed("x", "x")));
+        let mut rows: Vec<_> = match layout {
+            KeypadLayout::Full => {
+                general.push(spec(&typed(",", ",")));
+                FULL.iter().map(|row| specs(row)).collect()
+            }
+            KeypadLayout::Compact => vec![specs(SCIENTIFIC), specs(EXTRA_SCIENTIFIC)],
+        };
+        rows.push(general);
+        rows.extend(core(action));
+        // They join the last row: small windows have no room for another one.
+        let last = rows.len() - 1;
+        rows[last].splice(
+            0..0,
+            [
+                named("▲", NamedKey::UpArrow, KeyRole::Function, 1.0),
+                named("▼", NamedKey::DownArrow, KeyRole::Function, 1.0),
+                spec(&self::action("RCL", Command::Recall)),
+            ],
+        );
         Self::new(rows)
     }
 
@@ -260,6 +317,24 @@ fn core(enter: &'static str) -> Vec<Vec<KeySpec>> {
     rows
 }
 
+/// What a key of the keyboard does in graph mode. Escape, Enter and the
+/// vertical arrows are commands of their own everywhere.
+pub fn graph_key(text: &str) -> Option<Command> {
+    let is = |name: NamedKey| text == slint::SharedString::from(name).as_str();
+    Some(match text.to_ascii_lowercase().as_str() {
+        "+" | "=" => Command::ZoomIn,
+        "-" => Command::ZoomOut,
+        "0" => Command::ZoomReset,
+        "s" => Command::ZoomStandard,
+        "t" => Command::Trace,
+        _ if is(NamedKey::LeftArrow) => Command::Left,
+        _ if is(NamedKey::RightArrow) => Command::Right,
+        _ if is(NamedKey::PageUp) => Command::PageUp,
+        _ if is(NamedKey::PageDown) => Command::PageDown,
+        _ => return None,
+    })
+}
+
 fn specs(keys: &[Key]) -> Vec<KeySpec> {
     keys.iter().map(spec).collect()
 }
@@ -283,6 +358,9 @@ mod tests {
     fn every_keypad() -> Vec<Keypad> {
         let mut keypads = vec![
             Keypad::panel("SOLVE"),
+            Keypad::functions("PLOT", KeypadLayout::Compact),
+            Keypad::functions("PLOT", KeypadLayout::Full),
+            Keypad::graph(false),
             Keypad::letters(None),
             Keypad::letters(Some(&Variables::default())),
         ];

@@ -1,8 +1,9 @@
 import { Theme, ThemeChoice } from "theme.slint";
 import { Command, Keypad, KeyRole, KeySpec, Tile } from "keypad.slint";
 import { FormRow, PanelView } from "panel.slint";
+import { GraphScene, GraphView, PlotLine, TableColumn, Tick } from "graph.slint";
 
-export { Command, FormRow, KeyRole, KeySpec, Theme, ThemeChoice }
+export { Command, FormRow, GraphScene, PlotLine, TableColumn, Tick, KeyRole, KeySpec, Theme, ThemeChoice }
 
 export struct HistoryItem {
     expression: string,
@@ -135,6 +136,16 @@ export component AppWindow inherits Window {
     in property <string> panel-hint;
     in property <string> panel-error;
 
+    // Graph mode: two lines of text, the function they are about (or -1), and a
+    // number that changes whenever the plot or the table must be drawn again.
+    in property <string> graph-title;
+    in property <string> graph-detail;
+    in property <int> graph-slot;
+    in property <bool> graph-is-error;
+    in property <bool> table-open;
+    in property <int> graph-revision;
+    property <bool> graphing: root.mode == 5;
+
     out property <string> input <=> line.text;
 
     callback set-mode(int);
@@ -152,6 +163,17 @@ export component AppWindow inherits Window {
     callback panel-select(int);
     callback panel-cycle(int, int);
     callback input-changed;
+    callback graph-key(string);
+    // Gestures on the plot, in fractions of its size.
+    callback graph-drag(float, float);
+    callback graph-zoom(float, float, float);
+    callback graph-tap(float, float);
+    // By whole rows and columns.
+    callback table-scroll(int, int);
+    // What to draw, asked for when it is drawn. The first argument is the
+    // revision, which makes the result out of date when it changes.
+    pure callback graph-scene(int, float, float) -> GraphScene;
+    pure callback graph-table(int, int) -> [TableColumn];
 
     public function set-input(text: string, caret: int) {
         line.text = text;
@@ -202,6 +224,10 @@ export component AppWindow inherits Window {
                 }
                 return accept;
             }
+            if (root.graphing) {
+                root.graph-key(event.text);
+                return accept;
+            }
             // An operator on an empty line continues from the last result.
             // Minus is left alone: it starts a negative number.
             if (root.has-ans && line.text == "" && (event.text == "+" || event.text == "*" || event.text == "/"
@@ -219,11 +245,11 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: Theme.gap;
 
-                for label[i] in ["BASIC", "SCI", "STAT", "FIN", "MAT"]: Tile {
+                for label[i] in ["BASIC", "SCI", "STAT", "FIN", "MAT", "GRAPH"]: Tile {
                     height: 32px;
                     horizontal-stretch: 1;
                     label: label;
-                    font-size: 13px;
+                    font-size: 12px;
                     base: i == root.mode ? Theme.accent : Theme.surface;
                     label-color: i == root.mode ? Theme.on-accent : Theme.muted;
                     clicked => { root.set-mode(i); }
@@ -273,7 +299,7 @@ export component AppWindow inherits Window {
             Rectangle {
                 vertical-stretch: 1;
                 // A panel gets more room; the keypad's keys shrink first.
-                min-height: root.panel-open ? 260px : 150px;
+                min-height: root.panel-open ? 216px : 150px;
 
                 VerticalLayout {
                     spacing: 8px;
@@ -352,8 +378,25 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // Covers the calculator instead of replacing it, so the input
+                // These cover the calculator instead of replacing it, so the input
                 // line keeps its text and the keyboard focus.
+                if root.graphing: GraphView {
+                    width: 100%;
+                    height: 100%;
+                    title: root.graph-title;
+                    detail: root.graph-detail;
+                    slot: root.graph-slot;
+                    is-error: root.graph-is-error;
+                    table-open: root.table-open;
+                    revision: root.graph-revision;
+                    scene(revision, width, height) => { return root.graph-scene(revision, width, height); }
+                    table(revision, rows) => { return root.graph-table(revision, rows); }
+                    drag(right, down) => { root.graph-drag(right, down); }
+                    zoom(right, down, factor) => { root.graph-zoom(right, down, factor); }
+                    tap(right, down) => { root.graph-tap(right, down); }
+                    scroll(rows, columns) => { root.table-scroll(rows, columns); }
+                }
+
                 if root.panel-open: PanelView {
                     width: 100%;
                     height: 100%;

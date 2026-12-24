@@ -1,0 +1,294 @@
+import { Theme } from "theme.slint";
+
+// The lines of one function, as SVG path commands in logical pixels.
+export struct PlotLine {
+    slot: int,
+    commands: string,
+}
+
+// A grid line, at a fraction of the plot's size.
+export struct Tick {
+    position: float,
+    label: string,
+}
+
+// Everything on the plot. Places are fractions of its size.
+export struct GraphScene {
+    lines: [PlotLine],
+    columns: [Tick],
+    rows: [Tick],
+    axis-x: float,
+    axis-y: float,
+    // The trace cursor; negative when there is none.
+    cursor-x: float,
+    cursor-y: float,
+}
+
+// One column of the table, a value per line. The slot is -1 for x.
+export struct TableColumn {
+    slot: int,
+    name: string,
+    cells: string,
+}
+
+component Label inherits Text {
+    color: Theme.muted;
+    font-family: Theme.font;
+    font-size: 11px;
+}
+
+component PlotView inherits Rectangle {
+    in property <GraphScene> scene;
+    // Fractions of the plot's size.
+    callback drag(float, float);
+    callback zoom(float, float, float);
+    callback tap(float, float);
+
+    accessible-role: image;
+    accessible-label: "Plot";
+    background: Theme.surface.with-alpha(35%);
+    border-radius: Theme.radius;
+    clip: true;
+
+    for tick in root.scene.columns: Rectangle {
+        x: tick.position * root.width - 0.5px;
+        width: 1px;
+        background: Theme.hover.with-alpha(60%);
+    }
+
+    for tick in root.scene.rows: Rectangle {
+        y: tick.position * root.height - 0.5px;
+        height: 1px;
+        background: Theme.hover.with-alpha(60%);
+    }
+
+    // An axis at the very edge stands for one that is out of view.
+    if root.scene.axis-x > 0 && root.scene.axis-x < 1: Rectangle {
+        x: root.scene.axis-x * root.width - 0.5px;
+        width: 1px;
+        background: Theme.muted;
+    }
+
+    if root.scene.axis-y > 0 && root.scene.axis-y < 1: Rectangle {
+        y: root.scene.axis-y * root.height - 0.5px;
+        height: 1px;
+        background: Theme.muted;
+    }
+
+    for line in root.scene.lines: Path {
+        width: 100%;
+        height: 100%;
+        // Without a view box the lines would be stretched to fill the plot.
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: line.commands;
+        stroke: Theme.curve(line.slot);
+        stroke-width: 2px;
+    }
+
+    for tick in root.scene.columns: Label {
+        x: tick.position * root.width - self.width / 2;
+        y: min(root.scene.axis-y * root.height + 2px, root.height - self.height - 2px);
+        // The origin is labelled once, by the rows.
+        text: tick.label == "0" ? "" : tick.label;
+    }
+
+    for tick in root.scene.rows: Label {
+        x: max(root.scene.axis-x * root.width - self.width - 4px, 4px);
+        y: tick.position * root.height + (tick.label == "0" ? 2px : -self.height / 2);
+        text: tick.label;
+    }
+
+    if root.scene.cursor-x >= 0: Rectangle {
+        x: root.scene.cursor-x * root.width - self.width / 2;
+        y: root.scene.cursor-y * root.height - self.height / 2;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        border-width: 2px;
+        border-color: Theme.text;
+        background: Theme.background;
+    }
+
+    touch := TouchArea {
+        property <length> last-x;
+        property <length> last-y;
+        property <bool> dragging;
+
+        pointer-event(event) => {
+            if (event.button != PointerEventButton.left) {
+                return;
+            }
+            if (event.kind == PointerEventKind.down) {
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+                self.dragging = false;
+            } else if (event.kind == PointerEventKind.up && !self.dragging) {
+                root.tap(self.mouse-x / root.width, self.mouse-y / root.height);
+            }
+        }
+        moved => {
+            // A finger never holds quite still: a tap may move a little.
+            if (abs(self.mouse-x - self.last-x) >= 5px || abs(self.mouse-y - self.last-y) >= 5px) {
+                self.dragging = true;
+            }
+            if (self.dragging) {
+                root.drag((self.mouse-x - self.last-x) / root.width, (self.mouse-y - self.last-y) / root.height);
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+            }
+        }
+        scroll-event(event) => {
+            // A mouse wheel's notch is 60px or more, a touchpad sends less.
+            root.zoom(self.mouse-x / root.width, self.mouse-y / root.height, pow(1.2, -event.delta-y / 60px));
+            return accept;
+        }
+    }
+}
+
+component TableView inherits Rectangle {
+    in property <int> revision;
+    pure callback columns(int, int) -> [TableColumn];
+    // By whole rows and columns.
+    callback scroll(int, int);
+
+    property <int> visible-rows: max(1, floor((root.height - heading.preferred-height) / heading.preferred-height));
+
+    accessible-role: table;
+    accessible-label: "Table";
+    clip: true;
+
+    // Only measured: the height of a line of text.
+    heading := Text {
+        visible: false;
+        text: "x";
+        font-family: Theme.font;
+        font-size: 15px;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 16px;
+
+        for column in root.columns(root.revision, root.visible-rows): VerticalLayout {
+            alignment: start;
+
+            Text {
+                text: column.name;
+                color: column.slot < 0 ? Theme.muted : Theme.curve(column.slot);
+                font-family: Theme.font;
+                font-size: 15px;
+                font-weight: 700;
+                horizontal-alignment: right;
+            }
+
+            Text {
+                text: column.cells;
+                color: column.slot < 0 ? Theme.muted : Theme.text;
+                font-family: Theme.font;
+                font-size: 15px;
+                horizontal-alignment: right;
+            }
+        }
+    }
+
+    TouchArea {
+        property <length> column-width: 90px;
+        // Movement that has not added up to a row or a column yet.
+        property <length> rest-x;
+        property <length> rest-y;
+        property <length> last-x;
+        property <length> last-y;
+
+        pure function whole(steps: float) -> int {
+            return steps < 0 ? ceil(steps) : floor(steps);
+        }
+
+        // The content follows, so moving down shows earlier rows.
+        function move(right: length, down: length) {
+            self.rest-x += right;
+            self.rest-y += down;
+            root.scroll(-whole(self.rest-y / heading.preferred-height), -whole(self.rest-x / self.column-width));
+            self.rest-x -= whole(self.rest-x / self.column-width) * self.column-width;
+            self.rest-y -= whole(self.rest-y / heading.preferred-height) * heading.preferred-height;
+        }
+
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+                self.rest-x = 0px;
+                self.rest-y = 0px;
+            }
+        }
+        moved => {
+            self.move(self.mouse-x - self.last-x, self.mouse-y - self.last-y);
+            self.last-x = self.mouse-x;
+            self.last-y = self.mouse-y;
+        }
+        scroll-event(event) => {
+            self.move(event.delta-x, event.delta-y);
+            return accept;
+        }
+    }
+}
+
+// Graph mode's display: two lines of text over the plot or the table.
+export component GraphView inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    // The function the title is about, or -1.
+    in property <int> slot: -1;
+    in property <bool> is-error;
+    in property <bool> table-open;
+    in property <int> revision;
+    pure callback scene(int, float, float) -> GraphScene;
+    pure callback table(int, int) -> [TableColumn];
+    callback drag(float, float);
+    callback zoom(float, float, float);
+    callback tap(float, float);
+    callback scroll(int, int);
+
+    background: Theme.background;
+
+    VerticalLayout {
+        spacing: 4px;
+
+        Text {
+            text: root.title;
+            color: root.slot < 0 ? Theme.text : Theme.curve(root.slot);
+            font-family: Theme.font;
+            font-size: 15px;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.detail;
+            color: root.is-error ? Theme.error : Theme.text;
+            font-family: Theme.font;
+            font-size: 15px;
+            overflow: elide;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+
+            if !root.table-open: PlotView {
+                width: 100%;
+                height: 100%;
+                scene: root.scene(root.revision, self.width / 1px, self.height / 1px);
+                drag(right, down) => { root.drag(right, down); }
+                zoom(right, down, factor) => { root.zoom(right, down, factor); }
+                tap(right, down) => { root.tap(right, down); }
+            }
+
+            if root.table-open: TableView {
+                width: 100%;
+                height: 100%;
+                revision: root.revision;
+                columns(revision, rows) => { return root.table(revision, rows); }
+                scroll(rows, columns) => { root.scroll(rows, columns); }
+            }
+        }
+    }
+}

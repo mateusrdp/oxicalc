@@ -7,6 +7,9 @@ export struct FormRow {
     label: string,
     value: string,
     choice: bool,
+    // A text row can have an on/off switch.
+    switchable: bool,
+    on: bool,
 }
 
 component Row inherits Rectangle {
@@ -22,7 +25,7 @@ component Row inherits Rectangle {
     }
 
     accessible-role: list-item;
-    accessible-label: data.label + ": " + data.value;
+    accessible-label: data.label + ": " + data.value + (data.switchable && !data.on ? " (off)" : "");
     accessible-item-selected: selected;
     accessible-action-default => { touch.clicked(); }
 
@@ -58,6 +61,24 @@ component Row inherits Rectangle {
             min-width: 0;
             wrap: root.selected ? char-wrap : no-wrap;
             overflow: elide;
+        }
+
+        if root.data.switchable: HorizontalLayout {
+            padding-top: 4px;
+            padding-bottom: 4px;
+
+            Tile {
+                // An empty row has nothing to switch on yet.
+                property <bool> active: root.data.on && root.data.value != "";
+
+                width: 40px;
+                font-size: 12px;
+                label: root.data.on ? "ON" : "OFF";
+                accessible-label: root.data.label + " " + self.label;
+                base: self.active ? Theme.accent : Theme.hover;
+                label-color: self.active ? Theme.on-accent : Theme.muted;
+                clicked => { root.cycle(1); }
+            }
         }
 
         if root.data.choice: HorizontalLayout {

@@ -36,8 +36,10 @@ job is a required status check under branch protection on `main`.
 ## Files
 
 In `<config dir>/oxicalc/` (`~/.config` on Linux): `config.toml`,
-`variables.toml`, `lists.toml` and `matrices.toml` (rows of numbers under `a`–`j`
-and `ans`, up to 10×10). A damaged file is reported on stderr and
+`variables.toml`, `lists.toml`, `matrices.toml` (rows of numbers under `a`–`j`
+and `ans`, up to 10×10) and `graph.toml` (up to ten `[[functions]]` with
+`expression` and `enabled`, the `[window]` as `x` and `y` ranges, and the
+`[table]` with `start` and `step`). A damaged file is reported on stderr and
 replaced by defaults the next time that state changes, so copy it first if it
 matters. Deleting a file resets it.
 
@@ -46,6 +48,8 @@ matters. Deleting a file resets it.
 
 ## Troubleshooting
 
+- **Plots feel slow:** `SLINT_BACKEND=winit-software` or `winit-femtovg` picks the
+  renderer. Without a GPU the software one can be the faster of the two.
 - **Window does not open on a minimal Linux install:** install the
   distribution's Wayland/X11 client libraries and `libxkbcommon`.
 - **Slint build errors after a version bump:** keep `slint` and `slint-build`

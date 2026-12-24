@@ -8,10 +8,12 @@ use slint::{ComponentHandle, LogicalPosition, Model as _, SharedString};
 
 use crate::app::App;
 use crate::config::{AngleUnit, Config, KeypadLayout, Mode, NumberFormat};
+use crate::graph::Graph;
 use crate::history::History;
 use crate::lists::Lists;
 use crate::matrices::Matrices;
 use crate::model::Model;
+use crate::plot::Plot;
 use crate::storage::Stored;
 use crate::variables::Variables;
 use crate::{AppWindow, FormRow};
@@ -46,6 +48,8 @@ impl Calculator {
                 variables: Stored::in_memory(Variables::default()),
                 lists: Stored::in_memory(lists),
                 matrices: Stored::in_memory(Matrices::default()),
+                graph: Stored::in_memory(Graph::default()),
+                plot: Plot::default(),
                 history: History::default(),
                 ans: None,
             },
@@ -543,12 +547,12 @@ impl Calculator {
         self.press(Key::Return);
     }
 
-    /// Click the form row with this label and value.
+    /// Click the element with this label, which may contain spaces.
     #[track_caller]
-    fn click_row(&self, row: &str) {
-        let element = ElementHandle::find_by_accessible_label(&self.ui, row).next();
+    fn click_labelled(&self, label: &str) {
+        let element = ElementHandle::find_by_accessible_label(&self.ui, label).next();
         element
-            .unwrap_or_else(|| panic!("no row {row:?}"))
+            .unwrap_or_else(|| panic!("nothing labelled {label:?}"))
             .mock_single_click(PointerEventButton::Left);
     }
 }
@@ -557,8 +561,8 @@ impl Calculator {
 fn matrices_typed_in_the_editor_are_multiplied() {
     let calc = with_matrices(&["1, 2", "3, 4"], &["5, 6", "7, 8"]);
     calc.click("MATH");
-    calc.click_row("Operation: L + R");
-    calc.click_row("Operation: L − R");
+    calc.click_labelled("Operation: L + R");
+    calc.click_labelled("Operation: L − R");
     calc.click("CALCULATE");
     assert_eq!(calc.card(), "[A] × [B] → [Ans]  (2×2)");
     assert_eq!(calc.table(), "19 22\n43 50");
@@ -576,17 +580,17 @@ fn matrices_are_entered_with_the_mouse_alone() {
     calc.click("EDIT");
     // A click on a choice moves it on: 2 rows → 3 → … → 10 → 1.
     for rows in 2..=10 {
-        calc.click_row(&format!("Rows: {rows}"));
+        calc.click_labelled(&format!("Rows: {rows}"));
     }
-    calc.click_row("Columns: 2");
+    calc.click_labelled("Columns: 2");
     for columns in 3..=10 {
-        calc.click_row(&format!("Columns: {columns}"));
+        calc.click_labelled(&format!("Columns: {columns}"));
     }
-    calc.click_row("Row 1: ");
+    calc.click_labelled("Row 1: ");
     calc.click("(−) 7 SAVE");
     calc.click("MATH");
     for operation in ["L + R", "L − R", "L × R", "L ÷ R", "Transpose"] {
-        calc.click_row(&format!("Operation: {operation}"));
+        calc.click_labelled(&format!("Operation: {operation}"));
     }
     calc.click("CALCULATE");
     assert_eq!(calc.result(), "", "a determinant goes to the card");
@@ -699,4 +703,274 @@ fn identity_and_rref() {
         (calc.card(), calc.table()),
         ("x₁ = 2".into(), String::new())
     );
+}
+
+/// A graph mode calculator with these typed into the Y= editor.
+fn with_functions(functions: &[&str]) -> Calculator {
+    let calc = Calculator::in_mode(Mode::Graph);
+    calc.control("y");
+    for (index, function) in functions.iter().enumerate() {
+        if index > 0 {
+            calc.press(Key::DownArrow);
+        }
+        calc.keys(function);
+    }
+    calc.press(Key::Return);
+    assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+    calc
+}
+
+impl Calculator {
+    /// Title and detail above the plot.
+    fn readout(&self) -> (String, String) {
+        (
+            self.ui.get_graph_title().into(),
+            self.ui.get_graph_detail().into(),
+        )
+    }
+
+    /// The place at these fractions of the element labelled `label`.
+    fn place(&self, label: &str, right: f32, down: f32) -> LogicalPosition {
+        let element = ElementHandle::find_by_accessible_label(&self.ui, label).next();
+        let element = element.unwrap_or_else(|| panic!("nothing labelled {label:?}"));
+        let (corner, size) = (element.absolute_position(), element.size());
+        LogicalPosition::new(corner.x + size.width * right, corner.y + size.height * down)
+    }
+
+    /// Press the left button at `from`, move to `to` in steps, and release it.
+    fn drag(&self, from: LogicalPosition, to: LogicalPosition) {
+        let button = PointerEventButton::Left;
+        let window = self.ui.window();
+        window.dispatch_event(WindowEvent::PointerMoved { position: from });
+        window.dispatch_event(WindowEvent::PointerPressed {
+            position: from,
+            button,
+        });
+        for step in 1..=10 {
+            let part = step as f32 / 10.0;
+            let position = LogicalPosition::new(
+                from.x + (to.x - from.x) * part,
+                from.y + (to.y - from.y) * part,
+            );
+            window.dispatch_event(WindowEvent::PointerMoved { position });
+        }
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position: to,
+            button,
+        });
+    }
+
+    fn scroll(&self, position: LogicalPosition, delta_y: f32) {
+        self.ui
+            .window()
+            .dispatch_event(WindowEvent::PointerScrolled {
+                position,
+                delta_x: 0.0,
+                delta_y,
+            });
+    }
+
+    /// The table on screen, row by row, with cells separated by spaces.
+    fn graph_table(&self, rows: i32) -> Vec<String> {
+        let columns: Vec<_> = self.ui.invoke_graph_table(0, rows).iter().collect();
+        (0..rows as usize)
+            .map(|row| {
+                let cells = columns.iter().map(|c| c.cells.lines().nth(row).unwrap());
+                cells.collect::<Vec<_>>().join(" ")
+            })
+            .collect()
+    }
+
+    /// The functions drawn on the plot, by index.
+    fn drawn(&self) -> Vec<i32> {
+        let scene = self.ui.invoke_graph_scene(0, 400.0, 400.0);
+        scene.lines.iter().map(|line| line.slot).collect()
+    }
+}
+
+#[test]
+fn functions_are_typed_and_traced_with_the_mouse_alone() {
+    let calc = Calculator::new(Config::default());
+    calc.click("GRAPH Y= x ^ 2 ▼ sin x ) PLOT");
+    assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+    assert_eq!(calc.drawn(), [0, 1]);
+    calc.click("TRACE ▶ ▶ ▶");
+    assert_eq!(
+        calc.readout(),
+        ("Y1 = x^2".into(), "x = 0.3   y = 0.09".into())
+    );
+    calc.click("▼");
+    // The angle unit is degrees: sin(0.3°), from mpmath.
+    assert_eq!(calc.readout().1, "x = 0.3   y = 0.005235963831");
+    calc.click("TRACE");
+    assert_eq!(calc.readout().0, "x: -10 … 10");
+    for (label, range) in [("ZOOM +", "x: -5 … 5"), ("ZOOM −", "x: -10 … 10")] {
+        calc.click_labelled(label);
+        assert_eq!(calc.readout().0, range);
+    }
+}
+
+#[test]
+fn functions_are_switched_on_and_off() {
+    let calc = with_functions(&["x", "2x", "3x"]);
+    calc.control("y");
+    calc.press(Key::DownArrow);
+    calc.press(Key::RightArrow);
+    calc.click_labelled("Y3 ON");
+    calc.press(Key::Return);
+    assert_eq!(calc.drawn(), [0]);
+    // The text is kept.
+    calc.control("y");
+    assert_eq!(calc.row_value("Y2"), "2x");
+    calc.press(Key::DownArrow);
+    calc.press(Key::LeftArrow);
+    calc.press(Key::Return);
+    assert_eq!(calc.drawn(), [0, 1]);
+}
+
+#[test]
+fn mistakes_in_functions_are_named_in_the_editor() {
+    let calc = Calculator::in_mode(Mode::Graph);
+    assert_eq!(calc.readout().0, "No function is switched on");
+    calc.control("y");
+    calc.keys("x");
+    calc.press(Key::DownArrow);
+    calc.enter("2+*x");
+    assert_eq!(calc.ui.get_panel_error(), "Y2: ERR: SYNTAX");
+    calc.click("AC");
+    calc.enter("b*x");
+    assert_eq!(calc.ui.get_panel_error(), "Y2: ERR: UNDEFINED");
+}
+
+#[test]
+fn functions_follow_variables_and_the_angle_unit() {
+    let calc = Calculator::new(Config::default());
+    calc.enter("2");
+    calc.click("STO a GRAPH Y=");
+    // RCL asks for a letter while the panel stays open.
+    calc.click("RCL a × sin x )");
+    assert_eq!(calc.row_value("Y1"), "a*sin(x)");
+    calc.press(Key::Return);
+    calc.keys("t");
+    calc.press(Key::RightArrow);
+    // 2·sin(0.1°) and 2·sin(0.1), from mpmath.
+    assert_eq!(calc.readout().1, "x = 0.1   y = 0.003490656732");
+    calc.click("DEG");
+    assert_eq!(calc.readout().1, "x = 0.1   y = 0.1996668333");
+    calc.click("BASIC");
+    calc.enter("3");
+    calc.click("STO a GRAPH");
+    assert_eq!(calc.readout().1, "x = 0.1   y = 0.2995002499");
+}
+
+#[test]
+fn the_plot_is_dragged_zoomed_and_reset() {
+    let calc = with_functions(&["x"]);
+    calc.drag(calc.place("Plot", 0.5, 0.5), calc.place("Plot", 0.75, 0.4));
+    let (x, y) = calc.readout();
+    assert_eq!((x.as_str(), y.as_str()), ("x: -15 … 5", "y: -12 … 8"));
+    calc.click("RESET");
+    assert_eq!(calc.readout().0, "x: -10 … 10");
+    // A wheel notch upwards zooms in around the pointer.
+    calc.scroll(calc.place("Plot", 0.0, 0.0), 60.0);
+    assert_eq!(calc.readout().0, "x: -10 … 6.67");
+    calc.keys("0");
+    for (key, range) in [("+", "x: -5 … 5"), ("-", "x: -10 … 10")] {
+        calc.keys(key);
+        assert_eq!(calc.readout().0, range);
+    }
+}
+
+#[test]
+fn the_window_is_typed_and_reset_returns_to_it() {
+    let calc = with_functions(&["x"]);
+    calc.click("WINDOW");
+    for value in ["0", "2*5", "-1", "1"] {
+        calc.keys(value);
+        calc.press(Key::DownArrow);
+    }
+    calc.press(Key::Return);
+    let set = ("x: 0 … 10".to_string(), "y: -1 … 1".to_string());
+    assert_eq!(calc.readout(), set);
+    calc.press(Key::RightArrow);
+    calc.press(Key::UpArrow);
+    assert_eq!(calc.readout(), ("x: 1 … 11".into(), "y: -0.8 … 1.2".into()));
+    // The panel starts from what is on screen.
+    calc.control("w");
+    assert_eq!(calc.row_value("Xmin"), "1");
+    calc.keys("20");
+    calc.press(Key::Return);
+    assert_eq!(calc.ui.get_panel_error(), "X: ERR: WINDOW RANGE");
+    calc.press(Key::Escape);
+    calc.click("RESET");
+    assert_eq!(calc.readout(), set);
+    calc.click("STD");
+    assert_eq!(calc.readout().0, "x: -10 … 10");
+}
+
+#[test]
+fn a_tap_traces_and_escape_stops() {
+    let calc = with_functions(&["x", "-x"]);
+    let place = calc.place("Plot", 0.75, 0.75);
+    calc.drag(place, place);
+    assert_eq!(calc.readout(), ("Y2 = -x".into(), "x = 5   y = -5".into()));
+    calc.press(Key::Escape);
+    assert_eq!(calc.readout().0, "x: -10 … 10");
+}
+
+#[test]
+fn the_table_is_set_up_and_scrolled() {
+    let calc = with_functions(&["x^2", "1/x"]);
+    calc.click("TBLSET");
+    calc.keys("-1");
+    calc.press(Key::DownArrow);
+    calc.enter("0.5");
+    assert!(calc.ui.get_table_open());
+    assert_eq!(
+        calc.graph_table(3),
+        ["-1 1 -1", "-0.5 0.25 -2", "0 0 undefined"]
+    );
+    calc.press(Key::DownArrow);
+    assert_eq!(calc.graph_table(1), ["-0.5 0.25 -2"]);
+    calc.press(Key::PageDown);
+    assert_eq!(calc.graph_table(1), ["4.5 20.25 0.2222222222"]);
+    // Dragging down by a third of the table brings earlier rows back.
+    calc.drag(calc.place("Table", 0.5, 0.5), calc.place("Table", 0.5, 0.8));
+    let first: f64 = calc.graph_table(1)[0]
+        .split(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(first < 4.0, "{first}");
+    calc.press(Key::RightArrow);
+    assert_eq!(
+        calc.ui.invoke_graph_table(0, 1).row_count(),
+        2,
+        "Y1 is scrolled off"
+    );
+    calc.press(Key::Escape);
+    assert!(!calc.ui.get_table_open());
+    calc.control("t");
+    assert!(calc.ui.get_table_open());
+    calc.control("b");
+    calc.press(Key::DownArrow);
+    calc.enter("0");
+    assert_eq!(calc.ui.get_panel_error(), "ΔTbl: ERR: MUST NOT BE 0");
+}
+
+#[test]
+fn graph_mode_leaves_the_calculator_alone() {
+    let calc = Calculator::new(Config::default());
+    calc.enter("6*7");
+    calc.keys("1+1");
+    calc.click("GRAPH");
+    let revision = calc.ui.get_graph_revision();
+    calc.enter("5");
+    calc.control("e");
+    calc.control("s");
+    assert!(!calc.ui.get_panel_open() && calc.ui.get_prompt().is_empty());
+    assert_eq!(calc.ui.get_graph_revision(), revision, "nothing is redrawn");
+    calc.click("BASIC");
+    assert_eq!((calc.input(), calc.result()), ("1+1".into(), "42".into()));
 }
