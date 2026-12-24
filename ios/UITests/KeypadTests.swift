@@ -39,7 +39,8 @@ final class KeypadTests: XCTestCase {
     func testExactResults() {
         XCTAssert(app.buttons["SCIENTIFIC"].firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         tap("SCIENTIFIC", "EXACT", "π", "÷", "6", "ENTER")
-        XCTAssert(app.buttons["π/6 = π/6"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        // The result line: small screens have no room for the history here.
+        XCTAssert(app.staticTexts["π/6"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         // x³ - 2, whose root is written with a cube root.
         tap("POLY", "1", ",", "0", ",", "0", ",", "(−)", "2", "SOLVE")
         XCTAssert(app.buttons["POLY"].firstMatch.waitForExistence(timeout: 5), "the panel stays open")
