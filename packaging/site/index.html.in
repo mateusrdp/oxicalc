@@ -10,7 +10,7 @@
   pre { padding: .75rem 1rem; overflow-x: auto; border: 1px solid #8886; border-radius: 6px; }
   code { overflow-wrap: anywhere; }
   .logo { width: 6rem; }
-  .badge { height: 6rem; }
+  .badge { height: 6rem; border-radius: 3rem; }
 </style>
 
 <img class="logo" src="icon.svg" alt="">
