@@ -1,0 +1,16 @@
+Package: oxicalc
+Version: @VERSION@
+Architecture: amd64
+Section: math
+Priority: optional
+Maintainer: Mat <mateusrdp@users.noreply.github.com>
+Homepage: https://github.com/mateusrdp/oxicalc
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.35), libfontconfig1, libgcc-s1,
+ libegl1, libgl1, libwayland-client0, libwayland-egl1,
+ libx11-6, libx11-xcb1, libxcursor1, libxi6, libxrender1,
+ libxkbcommon0, libxkbcommon-x11-0
+Description: scientific and graphing calculator
+ OxiCalc is a native calculator inspired by the TI-84 series, with scientific,
+ statistics, finance, matrix and graph modes, an equation solver and polynomial
+ roots. Everything works from the keyboard and from the on-screen keypad.

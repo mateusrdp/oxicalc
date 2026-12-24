@@ -27,11 +27,17 @@
 pushes to `develop`/`main` and on PRs targeting `develop`/`main`. The `check`
 job is a required status check under branch protection on `main`.
 
+`.github/workflows/packages.yml` builds all packages and installs, starts and
+removes them in clean containers. It runs on PRs that touch `packaging/`, its
+workflows or the Cargo manifests, and takes about 15 minutes.
+
 ## Release (milestone)
 
-1. All gates green on `develop`.
+1. All gates green on `develop`, with the new version in `Cargo.toml`.
 2. PR `develop` → `main`; merge after CI is green.
-3. Tag and push: `git tag -a vX.Y.Z -m "vX.Y.Z"` && `git push origin vX.Y.Z`.
+3. Run the "Release" workflow on `main`. It creates the tag; do not push one.
+
+Setup, signing key and what to do when it fails: [PACKAGING.md](PACKAGING.md).
 
 ## Files
 
@@ -50,7 +56,10 @@ matters. Deleting a file resets it.
 
 - **Plots feel slow:** `SLINT_BACKEND=winit-software` or `winit-femtovg` picks the
   renderer. Without a GPU the software one can be the faster of the two.
-- **Window does not open on a minimal Linux install:** install the
-  distribution's Wayland/X11 client libraries and `libxkbcommon`.
+- **Window does not open on a minimal Linux install:** the `.deb`, `.rpm` and
+  Flatpak bring what they need. For the AppImage and own builds, install the
+  distribution's Wayland/X11 client libraries, `libxkbcommon` and OpenGL.
+- **Wrong or missing icon in the task bar:** the desktop file, the icon and
+  `APP_ID` in `main.rs` must have the same name.
 - **Slint build errors after a version bump:** keep `slint` and `slint-build`
   on the same minor version; they must match.

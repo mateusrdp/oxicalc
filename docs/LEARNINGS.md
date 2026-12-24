@@ -287,3 +287,31 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
 - `cargo test` does not rebuild the application: run `cargo build` before looking
   at it on Xvfb.
 - Mouse wheel on Xvfb: XTEST buttons 4 and 5.
+
+## 2026-12-24 — packaging (binary, Slint, repositories, CI)
+
+- `slint::set_xdg_app_id` must be called after the window is created and before it
+  is shown. It sets the Wayland app ID and the X11 window class.
+- Slint loads X11, Wayland, EGL and xkbcommon with `dlopen`. No packaging tool finds
+  them. List them with `strings <binary> | grep -oE 'lib[^ ]+\.so[.0-9]*'`.
+- `objdump -T <binary> | grep GLIBC` shows the oldest glibc a binary runs on. Weak
+  symbols (`w`) do not count, but rpm turns them into requirements all the same:
+  build on an old system instead of filtering them.
+- `rpmbuild` strips binaries again. Define `__os_install_post` as empty to keep the
+  file identical to the one in the other packages.
+- An apt `.sources` file can hold the key itself under `Signed-By`: indent every
+  line by one space and write an empty line as ` .`.
+- `apt-ftparchive release` lists a `Release` file it finds in the directory, so do
+  not redirect its output straight into it.
+- `flatpak build-export` and `appstreamcli compose` reject an SVG icon unless
+  `librsvg2-common` is installed ("Format not recognized").
+- `flatpak build-import-bundle --gpg-sign` prints three GLib CRITICAL lines with
+  flatpak 1.14. The commit is signed all the same.
+- Fedora's dnf5 skips a repository whose signature is bad and still exits with 0
+  (dnf4 fails). To test signatures, try to install from it.
+- Run Xvfb outside the container and mount `/tmp/.X11-unix`. With Xvfb inside, its
+  own dependencies hide what the package forgot to ask for.
+- `Xvfb -displayfd` and `xev -root -event substructure` announce the server and the
+  window, so a start test needs no `sleep`.
+- GitHub can queue every job for minutes. Several short jobs then take longer than
+  one job that does them in a row.

@@ -1,0 +1,8 @@
+[Flatpak Ref]
+Title=OxiCalc
+Name=io.github.mateusrdp.oxicalc
+Branch=stable
+IsRuntime=false
+Url=@URL@/flatpak
+SuggestRemoteName=oxicalc
+RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo

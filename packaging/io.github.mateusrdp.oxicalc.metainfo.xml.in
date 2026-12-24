@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.mateusrdp.oxicalc</id>
+  <name>OxiCalc</name>
+  <summary>Scientific and graphing calculator</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.mateusrdp">
+    <name>Mat</name>
+  </developer>
+  <description>
+    <p>
+      OxiCalc is a native calculator inspired by the TI-84 series. Everything
+      works from the keyboard and from the on-screen keypad.
+    </p>
+    <ul>
+      <li>Basic and scientific calculation, with variables and fractions</li>
+      <li>Function graphs with trace, zoom and a table of values</li>
+      <li>Matrices up to 10 by 10</li>
+      <li>Statistics, regressions and distributions</li>
+      <li>Loans, savings and interest</li>
+      <li>Equation solver and polynomial roots</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.mateusrdp.oxicalc.desktop</launchable>
+  <provides>
+    <binary>oxicalc</binary>
+  </provides>
+  <url type="homepage">https://github.com/mateusrdp/oxicalc</url>
+  <url type="bugtracker">https://github.com/mateusrdp/oxicalc/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@">
+      <url>https://github.com/mateusrdp/oxicalc/releases/tag/v@VERSION@</url>
+    </release>
+  </releases>
+</component>

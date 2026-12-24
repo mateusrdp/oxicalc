@@ -4,9 +4,17 @@ A native calculator app driven by keyboard and mouse/touch alike, with
 the TI-84 series as feature inspiration, written in Rust with
 [Slint](https://slint.rs).
 
-**Status:** pre-alpha. v0.1–v0.6 are done: basic, scientific, statistics,
-finance, matrix and graph modes, an equation solver and polynomial roots.
-Packaging (v0.7) is next. See [ROADMAP.md](ROADMAP.md).
+**Status:** pre-alpha. v0.1–v0.7 are done: basic, scientific, statistics,
+finance, matrix and graph modes, an equation solver, polynomial roots, and
+packages for Linux. Mobile (v0.8) is next. See [ROADMAP.md](ROADMAP.md).
+
+## Installing
+
+For Linux on x86-64, from <https://mateusrdp.github.io/oxicalc>: an apt repository
+(Debian 12, Ubuntu 22.04 and newer), a dnf repository (Fedora) and a Flatpak.
+An AppImage is attached to each
+[release](https://github.com/mateusrdp/oxicalc/releases). The commands are on that
+page and in [docs/PACKAGING.md](docs/PACKAGING.md#installing).
 
 ## Using it
 
@@ -53,6 +61,8 @@ Everything works from the keyboard and from the on-screen keypad.
   whose contents are in `config.rs`, `variables.rs`, `lists.rs`, `matrices.rs`
   and `graph.rs`.
 - `oxicalc-app/ui`: the Slint view.
+- `packaging`: desktop metadata, one script per package format, the script that
+  signs and lays out the repositories, and the tests that install them.
 
 ## Building
 
@@ -74,9 +84,13 @@ See [docs/RUNBOOK.md](docs/RUNBOOK.md) for full operations.
 - [AGENTS.md](AGENTS.md) — contribution and coding-agent conventions
 - [docs/DECISIONS.md](docs/DECISIONS.md) — decision registry
 - [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) — dependency policy and inventory
+- [docs/PACKAGING.md](docs/PACKAGING.md) — packages, repositories, signing key, releases
 - [docs/RUNBOOK.md](docs/RUNBOOK.md) — build, test, and release operations
 - [docs/journal/](docs/journal/) — session journal (read latest at session start)
 
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
+

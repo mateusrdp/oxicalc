@@ -22,8 +22,13 @@ mod variables;
 
 slint::include_modules!();
 
+/// Names the installed desktop file, through which desktops find the window's
+/// icon. The files in `packaging` carry the same name.
+const APP_ID: &str = "io.github.mateusrdp.oxicalc";
+
 fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
+    slint::set_xdg_app_id(APP_ID)?;
     let _app = app::App::attach(&ui, model::Model::load());
     ui.run()
 }

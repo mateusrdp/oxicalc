@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OxiCalc
+GenericName=Calculator
+Comment=Scientific, statistics, finance, matrix and graphing calculator
+Exec=oxicalc
+Icon=io.github.mateusrdp.oxicalc
+Terminal=false
+Categories=Utility;Calculator;
+Keywords=calculator;math;graph;matrix;statistics;finance;solver;
+StartupWMClass=io.github.mateusrdp.oxicalc
