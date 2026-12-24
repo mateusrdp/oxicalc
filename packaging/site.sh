@@ -74,5 +74,6 @@ flatpak build-bundle --repo-url="$url/flatpak" --gpg-keys="$site/oxicalc.asc" \
     --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
     "$site/flatpak" "$bundle" "$app_id" stable
 
-(cd "$packages" && sha256sum -- *.deb *.rpm *.flatpak *.AppImage > SHA256SUMS)
+# The Android package is only there in a release.
+(cd "$packages" && shopt -s nullglob && sha256sum -- *.deb *.rpm *.flatpak *.AppImage *.apk > SHA256SUMS)
 sign --armor --detach-sign "$packages/SHA256SUMS"

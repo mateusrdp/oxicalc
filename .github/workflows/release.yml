@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: read
       pages: read
-    # Holds the signing key, which only main may use.
+    # Holds the signing keys, which only main may use.
     environment: github-pages
     steps:
       - name: Require main
@@ -33,6 +33,10 @@ jobs:
         run: packaging/import-key.sh
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      - name: Check the Android key
+        run: packaging/sign-apk.sh
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
       - name: Check GitHub Pages
         run: |
           if [[ $(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type) != workflow ]]; then
@@ -55,9 +59,13 @@ jobs:
     needs: check
     uses: ./.github/workflows/packages.yml
 
+  mobile:
+    needs: check
+    uses: ./.github/workflows/mobile.yml
+
   publish:
     name: publish
-    needs: packages
+    needs: [packages, mobile]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -79,6 +87,10 @@ jobs:
         run: packaging/import-key.sh
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      - name: Sign the Android package
+        run: packaging/sign-apk.sh target/packages/*.apk
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
       - name: Sign and lay out the site
         run: packaging/site.sh
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
