@@ -1,22 +1,13 @@
-//! Display-layer rational approximation (design call: approximate at
-//! display; exact arithmetic lands in v0.8).
-//!
-//! Continued-fraction convergents give the best rational approximation of an
-//! f64 within a denominator cap. The caller accepts a fraction only when it
-//! round-trips to the original value within [`ROUND_TRIP_TOL`], so values
-//! whose best in-cap fraction is too far off (e.g. √2) stay decimal.
-//! Tolerance 1e-12 is the user's session-close decision (2026-12-19, D-016):
-//! the TI-84 is inspiration only — prefer the most precise form, so π and e
-//! display as their best in-cap fractions while simple rationals convert too.
+//! Fractions for display: the best rational approximation of a value, used only
+//! when it is indistinguishable from the value at the accepted tolerance.
 
-/// Denominator cap for fraction display (research §8 deviates from the TI's
-/// 9999 cap per the approved approximate-at-display design call).
-pub const MAX_DENOM: u64 = 1_000_000;
+/// Largest denominator shown.
+const MAX_DENOM: u64 = 1_000_000;
 
 /// Relative round-trip tolerance: a fraction (a, b) is only shown when
 /// `a as f64 / b as f64` is within this relative error of the value.
-/// 1e-12 per the user's session-close decision (D-016).
-pub const ROUND_TRIP_TOL: f64 = 1e-12;
+/// Chosen so that π and e show as fractions but √2 does not (D-016).
+const ROUND_TRIP_TOL: f64 = 1e-12;
 
 /// Best rational approximation of `v` with denominator ≤ `max_denom`, via
 /// continued-fraction convergents.
@@ -25,7 +16,7 @@ pub const ROUND_TRIP_TOL: f64 = 1e-12;
 /// or a convergent numerator would overflow `i64`. The result is the last
 /// convergent within the cap; faithfulness is the caller's decision (see
 /// [`faithful_fraction`]).
-pub fn rational_approx(v: f64, max_denom: u64) -> Option<(i64, u64)> {
+fn rational_approx(v: f64, max_denom: u64) -> Option<(i64, u64)> {
     if !v.is_finite() || v == 0.0 {
         return None;
     }

@@ -1,439 +1,219 @@
-//! Config persistence: TOML file in the platform config directory.
-//! v0.1 stores mode ("basic"), angle unit and the input/depth limits
-//! (D-013). v0.2 adds `Mode::Scientific`, `notation` (NORMAL/SCI/ENG) and
-//! `number_format` (float/fraction); v0.3 adds `Mode::Stat`/`Mode::Finance`;
-//! v0.4 adds `keypad_layout` (D-036). Struct-level `#[serde(default)]`
-//! keeps older config files loadable.
+//! User preferences, stored in `config.toml`.
 
-use std::path::{Path, PathBuf};
+use serde::{Deserialize, Serialize};
 
-/// Calculator mode. v0.2 adds Scientific; v0.3 adds Stat and Finance; Basic
-/// stays the default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Mode {
-    #[default]
-    Basic,
-    #[serde(rename = "scientific")]
-    Scientific,
-    /// Statistics mode (v0.3): list/statistics workflow (Task 6b UI).
-    Stat,
-    /// Finance mode (v0.3): TVM workflow (Task 8 UI).
-    Finance,
+/// An option set the user cycles through.
+pub trait Cycle: Copy + PartialEq + 'static {
+    const ALL: &'static [Self];
+
+    fn label(self) -> &'static str;
+
+    fn index(self) -> usize {
+        Self::ALL.iter().position(|&v| v == self).unwrap_or(0)
+    }
+
+    fn next(self) -> Self {
+        Self::ALL[(self.index() + 1) % Self::ALL.len()]
+    }
 }
 
-/// Result notation (TI-84 MODE: NORMAL / SCI / ENG).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Notation {
-    /// TI-84 FLOAT: fixed decimal within the display range, scientific
-    /// outside it (research item 1).
-    #[default]
-    Normal,
-    /// Scientific: `d.dddddddddE<exp>` (research item 1).
-    Sci,
-    /// Engineering: mantissa × 10^(3k) (research item 1).
-    Eng,
+/// Define an option set stored under each variant's serde name.
+macro_rules! options {
+    ($(#[$doc:meta])* $name:ident { $($(#[$attr:meta])* $variant:ident = $label:literal),+ $(,)? }) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+        #[serde(rename_all = "lowercase")]
+        pub enum $name { $($(#[$attr])* $variant),+ }
+
+        impl Cycle for $name {
+            const ALL: &'static [Self] = &[$(Self::$variant),+];
+
+            fn label(self) -> &'static str {
+                match self { $(Self::$variant => $label),+ }
+            }
+        }
+    };
 }
 
-/// Number display format. `Frac` shows a display-layer rational
-/// approximation when one round-trips (design call: approximate at display);
-/// v0.8 may replace this with exact arithmetic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum NumberFormat {
-    /// Decimal floating-point rendering.
-    #[default]
-    Float,
-    /// Fraction rendering when the value round-trips, else float.
-    Frac,
+options! {
+    Mode {
+        #[default]
+        Basic = "BASIC",
+        Scientific = "SCIENTIFIC",
+        Stat = "STAT",
+        Finance = "FINANCE",
+    }
 }
 
-/// Angle unit for trigonometry. Persisted since v0.1; drives trig in v0.2.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum AngleUnit {
-    #[default]
-    Deg,
-    Rad,
+options! {
+    Notation {
+        /// Ten significant digits, switching to scientific outside [0.001, 1E10).
+        #[default]
+        Normal = "NORMAL",
+        Sci = "SCI",
+        Eng = "ENG",
+    }
 }
 
-/// Bridge to the core's angle unit, which drives trig evaluation (Task 9).
-/// The core type has no serde derives (D-007), so the app keeps its own
-/// persisted enum and converts at the boundary.
+options! {
+    NumberFormat {
+        #[default]
+        Float = "DECIMAL",
+        /// A fraction when one matches the value, else decimal.
+        Frac = "FRACTION",
+    }
+}
+
+options! {
+    AngleUnit {
+        #[default]
+        Deg = "DEG",
+        Rad = "RAD",
+    }
+}
+
+options! {
+    KeypadLayout {
+        #[default]
+        #[serde(rename = "Compact")]
+        Compact = "COMPACT",
+        #[serde(rename = "Full")]
+        Full = "FULL",
+    }
+}
+
+options! {
+    ColorTheme {
+        /// Follow the desktop's light or dark setting.
+        #[default]
+        System = "SYSTEM",
+        Dark = "DARK",
+        Light = "LIGHT",
+    }
+}
+
 impl From<AngleUnit> for oxicalc_core::AngleUnit {
     fn from(unit: AngleUnit) -> Self {
         match unit {
-            AngleUnit::Deg => oxicalc_core::AngleUnit::Deg,
-            AngleUnit::Rad => oxicalc_core::AngleUnit::Rad,
+            AngleUnit::Deg => Self::Deg,
+            AngleUnit::Rad => Self::Rad,
         }
     }
 }
 
-/// On-screen keypad layout (v0.4, D-036). `Compact` (default) is the
-/// mode-relevant 5×5 core grid; `Full` is the TI-84-style full grid.
-/// Persisted as PascalCase ("Compact"/"Full"); the struct-level serde
-/// default on [`Config`] keeps pre-v0.4 config files loadable.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "PascalCase")]
-pub enum KeypadLayout {
-    #[default]
-    Compact,
-    Full,
-}
+/// Largest accepted input length. A flat sum evaluates one stack frame per
+/// term, so this also bounds the recursion.
+pub const INPUT_LENGTH_LIMIT: usize = 1024;
 
-/// Default cap on the input line length, in characters.
-pub const DEFAULT_MAX_INPUT_LENGTH: usize = 256;
-
-/// Persisted application configuration.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub mode: Mode,
     pub angle_unit: AngleUnit,
-    /// Result notation (v0.2).
     pub notation: Notation,
-    /// Number display format (v0.2).
     pub number_format: NumberFormat,
-    /// Cap on the input line length, in characters (enforced while typing
-    /// and re-checked at submit; D-013).
-    pub max_input_length: usize,
-    /// Cap on expression nesting depth, passed to the core parser (D-013).
-    pub max_expression_depth: usize,
-    /// On-screen keypad layout (v0.4, D-036).
-    #[serde(default)]
     pub keypad_layout: KeypadLayout,
+    pub theme: ColorTheme,
+    max_input_length: usize,
+    max_expression_depth: usize,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
-            mode: Mode::Basic,
-            angle_unit: AngleUnit::Deg,
-            notation: Notation::Normal,
-            number_format: NumberFormat::Float,
-            max_input_length: DEFAULT_MAX_INPUT_LENGTH,
+            mode: Mode::default(),
+            angle_unit: AngleUnit::default(),
+            notation: Notation::default(),
+            number_format: NumberFormat::default(),
+            keypad_layout: KeypadLayout::default(),
+            theme: ColorTheme::default(),
+            max_input_length: 256,
             max_expression_depth: oxicalc_core::DEFAULT_MAX_DEPTH,
-            keypad_layout: KeypadLayout::Compact,
         }
     }
 }
 
-/// Why loading or saving the config failed.
-#[derive(Debug)]
-pub enum ConfigError {
-    Io(std::io::Error),
-    Parse(toml::de::Error),
-    Ser(toml::ser::Error),
-}
+impl Config {
+    // The limits are clamped on use because the file can hold any number.
 
-impl std::fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Io(e) => write!(f, "config I/O error: {e}"),
-            Self::Parse(e) => write!(f, "config parse error: {e}"),
-            Self::Ser(e) => write!(f, "config serialization error: {e}"),
+    /// Longest accepted input line, in characters.
+    pub fn max_input_length(&self) -> usize {
+        self.max_input_length.clamp(1, INPUT_LENGTH_LIMIT)
+    }
+
+    /// Deepest accepted expression nesting.
+    pub fn max_expression_depth(&self) -> usize {
+        self.max_expression_depth
+            .clamp(1, oxicalc_core::MAX_DEPTH_LIMIT)
+    }
+
+    pub fn set_limits(&mut self, input_length: usize, expression_depth: usize) {
+        self.max_input_length = input_length;
+        self.max_expression_depth = expression_depth;
+    }
+
+    pub fn evaluation(&self) -> oxicalc_core::Settings {
+        oxicalc_core::Settings {
+            angle: self.angle_unit.into(),
+            max_depth: self.max_expression_depth(),
         }
     }
-}
-
-impl std::error::Error for ConfigError {}
-
-/// Platform config directory for OxiCalc, or `None` when no home/env can be
-/// resolved. Linux/BSD: `$XDG_CONFIG_HOME` (else `~/.config`) + `/oxicalc`;
-/// macOS: `~/Library/Application Support/oxicalc`; Windows: `%APPDATA%\oxicalc`.
-pub fn config_dir() -> Option<PathBuf> {
-    if cfg!(windows) {
-        std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .map(|p| p.join("oxicalc"))
-    } else if cfg!(target_os = "macos") {
-        home_dir().map(|h| {
-            h.join("Library")
-                .join("Application Support")
-                .join("oxicalc")
-        })
-    } else {
-        // XDG spec says ignore a non-absolute $XDG_CONFIG_HOME; v0.1 keeps
-        // this simple (set and non-empty wins).
-        let base = std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| home_dir().map(|h| h.join(".config")))?;
-        Some(base.join("oxicalc"))
-    }
-}
-
-/// Path of the config file: `config_dir()/config.toml`.
-pub fn config_path() -> Option<PathBuf> {
-    config_dir().map(|dir| dir.join("config.toml"))
-}
-
-/// Load the config at `path`. A missing file yields [`Config::default`];
-/// unreadable or corrupt content is an error.
-pub fn load(path: &Path) -> Result<Config, ConfigError> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => toml::from_str(&text).map_err(ConfigError::Parse),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-        Err(e) => Err(ConfigError::Io(e)),
-    }
-}
-
-/// Write `config` to `path` as TOML, creating parent directories as needed.
-pub fn save(config: &Config, path: &Path) -> Result<(), ConfigError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(ConfigError::Io)?;
-    }
-    let text = toml::to_string_pretty(config).map_err(ConfigError::Ser)?;
-    std::fs::write(path, text).map_err(ConfigError::Io)
-}
-
-// `std::env::home_dir` is deprecated; resolve the home directory from env.
-fn home_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
-    let var = "USERPROFILE";
-    #[cfg(not(windows))]
-    let var = "HOME";
-    std::env::var_os(var).map(PathBuf::from)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn temp_path(name: &str) -> PathBuf {
-        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        std::env::temp_dir().join(format!(
-            "oxicalc-config-test-{}-{name}-{n}.toml",
-            std::process::id()
-        ))
-    }
-
     #[test]
-    fn default_serializes_to_expected_toml() {
-        let text = toml::to_string(&Config::default()).unwrap();
-        assert!(text.contains("mode = \"basic\""), "{text}");
-        assert!(text.contains("angle_unit = \"deg\""), "{text}");
-        let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(back, Config::default());
-    }
-
-    #[test]
-    fn rad_angle_unit_round_trips() {
-        let cfg = Config {
-            mode: Mode::Basic,
+    fn round_trips_through_toml() {
+        let config = Config {
+            mode: Mode::Finance,
             angle_unit: AngleUnit::Rad,
-            ..Config::default()
+            notation: Notation::Eng,
+            number_format: NumberFormat::Frac,
+            keypad_layout: KeypadLayout::Full,
+            theme: ColorTheme::Light,
+            max_input_length: 512,
+            max_expression_depth: 64,
         };
-        let text = toml::to_string(&cfg).unwrap();
-        let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(back, cfg);
+        let text = toml::to_string_pretty(&config).unwrap();
+        assert_eq!(toml::from_str::<Config>(&text).unwrap(), config);
     }
 
     #[test]
-    fn missing_fields_fall_back_to_defaults() {
-        let cfg: Config = toml::from_str("angle_unit = \"rad\"\n").unwrap();
+    fn files_from_earlier_versions_load() {
+        let v0_1 = "mode = \"basic\"\nangle_unit = \"rad\"\n";
         assert_eq!(
-            cfg,
+            toml::from_str::<Config>(v0_1).unwrap(),
             Config {
-                mode: Mode::Basic,
                 angle_unit: AngleUnit::Rad,
                 ..Config::default()
             }
         );
+        let v0_4 = "mode = \"scientific\"\nmax_input_length = 100\nkeypad_layout = \"Full\"\n";
+        let config = toml::from_str::<Config>(v0_4).unwrap();
+        assert_eq!(config.keypad_layout, KeypadLayout::Full);
+        assert_eq!(config.mode, Mode::Scientific);
+        assert_eq!(config.max_input_length(), 100);
     }
 
     #[test]
-    fn save_and_load_round_trip() {
-        let path = temp_path("roundtrip");
-        let _ = std::fs::remove_file(&path);
-        let cfg = Config {
-            mode: Mode::Basic,
-            angle_unit: AngleUnit::Rad,
-            ..Config::default()
-        };
-        save(&cfg, &path).unwrap();
-        assert_eq!(load(&path).unwrap(), cfg);
-        std::fs::remove_file(&path).unwrap();
+    fn limits_are_clamped_on_use() {
+        let mut config = Config::default();
+        config.set_limits(0, 0);
+        assert_eq!(
+            (config.max_input_length(), config.max_expression_depth()),
+            (1, 1)
+        );
+        config.set_limits(usize::MAX, usize::MAX);
+        assert_eq!(config.max_input_length(), INPUT_LENGTH_LIMIT);
+        assert_eq!(config.max_expression_depth(), oxicalc_core::MAX_DEPTH_LIMIT);
     }
 
     #[test]
-    fn limit_fields_serialize_with_defaults() {
-        let text = toml::to_string(&Config::default()).unwrap();
-        assert!(text.contains("max_input_length = 256"), "{text}");
-        assert!(text.contains("max_expression_depth = 256"), "{text}");
-        let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(back, Config::default());
-    }
-
-    #[test]
-    fn custom_limits_round_trip() {
-        let cfg = Config {
-            max_input_length: 64,
-            max_expression_depth: 32,
-            ..Config::default()
-        };
-        let text = toml::to_string(&cfg).unwrap();
-        let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(back, cfg);
-    }
-
-    #[test]
-    fn config_without_limit_fields_uses_defaults() {
-        // A config file predating the limit fields still loads.
-        let cfg: Config = toml::from_str("mode = \"basic\"\nangle_unit = \"deg\"\n").unwrap();
-        let defaults = Config::default();
-        assert_eq!(cfg.max_input_length, defaults.max_input_length);
-        assert_eq!(cfg.max_expression_depth, defaults.max_expression_depth);
-    }
-
-    #[test]
-    fn save_creates_missing_parent_dirs() {
-        let dir = std::env::temp_dir().join(format!(
-            "oxicalc-config-test-{}-dirs-{}",
-            std::process::id(),
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        let path = dir.join("nested").join("config.toml");
-        save(&Config::default(), &path).unwrap();
-        assert_eq!(load(&path).unwrap(), Config::default());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn load_missing_file_returns_default() {
-        let path = temp_path("missing");
-        let _ = std::fs::remove_file(&path);
-        assert_eq!(load(&path).unwrap(), Config::default());
-    }
-
-    #[test]
-    fn load_corrupt_file_errors() {
-        let path = temp_path("corrupt");
-        std::fs::write(&path, "not toml {{{").unwrap();
-        assert!(matches!(load(&path), Err(ConfigError::Parse(_))));
-        std::fs::remove_file(&path).unwrap();
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn config_dir_resolves_on_unix() {
-        assert!(config_dir().is_some());
-        assert!(config_path().is_some());
-    }
-
-    // --- v0.2 Task 6: scientific mode, notation, number format ---
-
-    #[test]
-    fn scientific_mode_round_trip() {
-        let cfg = Config {
-            mode: Mode::Scientific,
-            ..Config::default()
-        };
-        let text = toml::to_string(&cfg).unwrap();
-        assert!(text.contains("mode = \"scientific\""), "{text}");
-        let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(back, cfg);
-    }
-
-    #[test]
-    fn notation_and_format_defaults() {
-        let defaults = Config::default();
-        assert_eq!(defaults.notation, Notation::Normal);
-        assert_eq!(defaults.number_format, NumberFormat::Float);
-        // Non-default values round-trip through TOML.
-        let cfg = Config {
-            notation: Notation::Sci,
-            number_format: NumberFormat::Frac,
-            ..Config::default()
-        };
-        let text = toml::to_string(&cfg).unwrap();
-        assert!(text.contains("notation = \"sci\""), "{text}");
-        assert!(text.contains("number_format = \"frac\""), "{text}");
-        let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(back, cfg);
-    }
-
-    #[test]
-    fn v0_1_config_file_still_loads() {
-        // A config file predating the v0.2 fields still loads, with the new
-        // fields falling back to their defaults (struct-level serde default).
-        let text = "mode = \"basic\"\nangle_unit = \"deg\"\n\
-                    max_input_length = 256\nmax_expression_depth = 256\n";
-        let cfg: Config = toml::from_str(text).unwrap();
-        assert_eq!(cfg.mode, Mode::Basic);
-        assert_eq!(cfg.notation, Notation::Normal);
-        assert_eq!(cfg.number_format, NumberFormat::Float);
-    }
-
-    // --- v0.3 Task 6a: Stat and Finance modes ---
-
-    #[test]
-    fn stat_finance_mode_round_trip() {
-        for (mode, expected) in [
-            (Mode::Stat, "mode = \"stat\""),
-            (Mode::Finance, "mode = \"finance\""),
-        ] {
-            let cfg = Config {
-                mode,
-                ..Config::default()
-            };
-            let text = toml::to_string(&cfg).unwrap();
-            assert!(text.contains(expected), "{text}");
-            let back: Config = toml::from_str(&text).unwrap();
-            assert_eq!(back, cfg);
-            assert_eq!(back.mode, mode);
-        }
-    }
-
-    #[test]
-    fn v0_2_config_file_still_loads() {
-        // A v0.2 config file (mode = "scientific" plus the v0.2 fields)
-        // still loads after Mode grew Stat/Finance.
-        let text = "mode = \"scientific\"\nangle_unit = \"rad\"\nnotation = \"sci\"\n\
-                    number_format = \"frac\"\nmax_input_length = 256\n\
-                    max_expression_depth = 256\n";
-        let cfg: Config = toml::from_str(text).unwrap();
-        assert_eq!(cfg.mode, Mode::Scientific);
-        assert_eq!(cfg.angle_unit, AngleUnit::Rad);
-        assert_eq!(cfg.notation, Notation::Sci);
-        assert_eq!(cfg.number_format, NumberFormat::Frac);
-    }
-
-    #[test]
-    fn angle_unit_mapping() {
-        // config::AngleUnit → core::AngleUnit drives trig evaluation (task 9).
-        use oxicalc_core::AngleUnit as CoreAngle;
-        assert_eq!(CoreAngle::from(AngleUnit::Deg), CoreAngle::Deg);
-        assert_eq!(CoreAngle::from(AngleUnit::Rad), CoreAngle::Rad);
-    }
-
-    // --- v0.4 Task 1: keypad layout (D-036) ---
-
-    #[test]
-    fn keypad_layout_defaults_to_compact() {
-        assert_eq!(Config::default().keypad_layout, KeypadLayout::Compact);
-        // A config file predating the keypad-layout field (v0.3 shape)
-        // still loads, with the field falling back to its default.
-        let text = "mode = \"basic\"\nangle_unit = \"deg\"\nnotation = \"normal\"\n\
-                    number_format = \"float\"\nmax_input_length = 256\n\
-                    max_expression_depth = 256\n";
-        let cfg: Config = toml::from_str(text).unwrap();
-        assert_eq!(cfg.keypad_layout, KeypadLayout::Compact);
-    }
-
-    #[test]
-    fn keypad_layout_round_trip() {
-        let cfg = Config {
-            keypad_layout: KeypadLayout::Full,
-            ..Config::default()
-        };
-        let text = toml::to_string(&cfg).unwrap();
-        assert!(text.contains("keypad_layout = \"Full\""), "{text}");
-        let back: Config = toml::from_str(&text).unwrap();
-        assert_eq!(back, cfg);
-        assert_eq!(back.keypad_layout, KeypadLayout::Full);
+    fn cycling_wraps() {
+        assert_eq!(Mode::Finance.next(), Mode::Basic);
+        assert_eq!(Notation::Normal.next(), Notation::Sci);
+        assert_eq!(Mode::Stat.index(), 2);
     }
 }
