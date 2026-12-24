@@ -36,7 +36,8 @@ job is a required status check under branch protection on `main`.
 ## Files
 
 In `<config dir>/oxicalc/` (`~/.config` on Linux): `config.toml`,
-`variables.toml` and `lists.toml`. A damaged file is reported on stderr and
+`variables.toml`, `lists.toml` and `matrices.toml` (rows of numbers under `a`–`j`
+and `ans`, up to 10×10). A damaged file is reported on stderr and
 replaced by defaults the next time that state changes, so copy it first if it
 matters. Deleting a file resets it.
 

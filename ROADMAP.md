@@ -165,27 +165,27 @@ Deferred from v0.4 (recorded, user-approved 2026-12-22): REG X/Y stage
 display, post-poly-SOLVE keypad clip, Stat OK overlay behavior — all moved
 to the v0.5 polish carry-overs list below.
 
-## v0.5 — Matrix mode  (moderate)
+## v0.5 — Matrix mode  (moderate) — done (D-047 to D-049, journal 007)
 
 Moved behind the GUI input layer by D-036 (2026-12-21).
 
-- [ ] Matrix editor (dimensioned entry), `+ - * /`, transpose, determinant,
+- [x] Matrix editor (dimensioned entry), `+ - * /`, transpose, determinant,
       inverse, RREF, identity — dual-input UI per D-036
-- [ ] `nalgebra` for matrix arithmetic (D-037): app-level dependency
+- [x] `nalgebra` for matrix arithmetic (D-037): app-level dependency
       following the `statrs` precedent; `oxicalc-core` stays
       dependency-free. Justify in `docs/DEPENDENCIES.md` +
       `docs/DECISIONS.md` before touching manifests
-- [ ] Complex numbers only if already free from earlier milestones;
-      otherwise skip
+- [x] Complex numbers only if already free from earlier milestones;
+      otherwise skip (skipped: they were not)
 
 How it fits the code (since the v0.4 review, D-045):
 
 - Each matrix feature is a `Panel` in `oxicalc-app/src/panels`, with its
   arithmetic in `src/math/matrix.rs`. Storage is a `Stored<Matrices>`.
-- The form has one column. The editor needs a grid row type, or one text row
-  per matrix row (`1, 2, 3`) reusing `number_list`; the second needs no new UI.
-- Evaluate `solve`, inverse and determinant through one LU factorization, and
-  report a singular matrix as `ERR: SINGULAR`.
+- The editor has one text row per matrix row (`1, 2, 3`), read by
+  `number_list`.
+- Determinant, inverse and division share one LU factorization; a singular
+  matrix is reported as `ERR: SINGULAR`.
 
 The polish carry-overs from v0.2–v0.4 are done (review, journal 006):
 keypad clipping at 620px and after a polynomial solve, history notation, the
