@@ -777,3 +777,56 @@ One sample per pixel column, plus bisection where neighbours need a closer look:
 - **Defined next to undefined**: the edge of the domain is located, so `sqrt(x)`
   reaches the axis and `ln(x)` runs off the bottom.
 - A spike thinner than a pixel with ends at equal height is not seen.
+
+## D-053 — One binary, native packaging tools (accepted, 2026-12-24)
+
+- **One release binary and one staged file tree** (`packaging/stage.sh`) go into
+  every package. It is built on Debian 12: the binary needs glibc 2.35, so it
+  runs on Ubuntu 22.04, Debian 12, Fedora 36, RHEL 10 and anything newer.
+- **Each format is packed with its own standard tool** (`dpkg-deb`, `rpmbuild`,
+  `flatpak`, `mksquashfs`), all from Ubuntu's archive. `cargo-deb`,
+  `cargo-generate-rpm` and `nfpm` were rejected: each is one more download to
+  trust and to pin, to save about 20 lines.
+- **Flatpak without `flatpak-builder`**: nothing is compiled, so the SDK
+  (over 600 MB) is not needed. The runtime is freedesktop 26.08, supported until
+  August 2028. It comes from Flathub, because hosting a copy of 240 MB on Pages
+  makes no sense; OxiCalc itself is not on Flathub.
+- **AppImage without `appimagetool`**: an AppImage is the project's runtime
+  followed by a SquashFS image. Only the runtime is downloaded, pinned by hash.
+  It uses the host's X11, Wayland and OpenGL libraries.
+- **Libraries loaded at run time** (X11, Wayland, EGL, xkbcommon) are invisible to
+  the packaging tools and listed by hand. The tests start the app in containers
+  that have nothing else, so a missing one is noticed.
+- **The app ID is `io.github.mateusrdp.oxicalc`**, a name we control. The desktop
+  file, icon, AppStream file and Flatpak share it, and the window carries it so
+  that desktops find the icon.
+- **Notices of all linked crates** are collected from their sources and installed,
+  as their licences require.
+- Only x86-64 is built.
+
+## D-054 — Static repositories on GitHub Pages, one key (accepted, 2026-12-24)
+
+- **The site is rebuilt on every release and holds the newest version only.** Old
+  versions stay on GitHub Releases. This needs no branch with binaries in it and
+  cannot grow towards the 1 GB limit of Pages.
+- **One RSA 4096 key signs everything**: RSA is what every supported apt, rpm and
+  flatpak version accepts. It has no passphrase, which would be stored right next
+  to it, and does not expire, because users would have to fetch it again.
+- **The key is a secret of the `github-pages` environment**, not of the
+  repository. GitHub gives that environment to the default branch only, so no
+  other branch or pull request can read it.
+- **The apt and Flatpak files embed the public key**, so adding a repository is one
+  step. Both package managers check it on every update; dnf checks the index and
+  the package.
+- **The Release workflow creates the tag** with the GitHub Release, after all tests
+  and the Pages deployment, so a tag always means a finished release.
+- **Pull requests that touch packaging run the same build and tests** with a
+  throwaway key. Other pull requests do not, because the optimized build takes
+  most of ten minutes.
+
+## D-055 — Slint attribution on the download page (accepted, 2026-12-24)
+
+D-003 takes Slint under its royalty-free licence. That asks for the `AboutSlint`
+widget in the app or the Slint badge on a public page near the downloads. The
+badge is on the Pages site and in the README, so the app needs no About screen.
+F-Droid needs the GPL option instead; see `docs/PACKAGING.md`.

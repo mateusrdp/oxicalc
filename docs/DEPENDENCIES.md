@@ -29,3 +29,23 @@ Dev-dependency only — it is not linked into the shipped binary.
 
 Transitive dependencies are accepted as-is from Slint and serde/toml; they
 are reviewed only when a dependency is added or updated.
+
+## Build and release tools (D-053, D-054)
+
+Not part of the program. Actions are pinned to a commit, the build container and
+the AppImage runtime to a hash.
+
+| Tool or action | Used for | Why this one |
+|---|---|---|
+| `actions/checkout`, `upload-artifact`, `download-artifact` | Moving files between jobs | GitHub's own; no alternative without a third party |
+| `actions/upload-pages-artifact`, `deploy-pages` | Publishing the site | GitHub's own; publishes without a branch of binaries |
+| `Swatinem/rust-cache` | Compiled dependencies | Already used by CI |
+| `dtolnay/rust-toolchain` | Rust for CI | Already used by CI |
+| `rust:1.100-bookworm` image | Building the release binary | Official; Debian 12 keeps the binary usable on older systems |
+| `dpkg-deb`, `apt-ftparchive` | `.deb`, apt index | Debian's own tools |
+| `rpmbuild`, `rpmsign`, `createrepo_c` | `.rpm`, dnf index | Fedora's own tools |
+| `flatpak`, `ostree`, `appstreamcli` | Flatpak bundle and repository | The format has no others |
+| AppImage `type2-runtime` 20251108 | First part of the AppImage | Official; needs no libfuse2 on the user's system |
+| `mksquashfs`, `rsvg-convert` | AppImage contents and its icon | In Ubuntu's archive |
+| `desktop-file-validate`, `shellcheck` | Checking metadata and scripts | In Ubuntu's archive or on the runner |
+| `Xvfb`, `xev`, `xwininfo` | Starting the packaged app in tests | `xev` reports the window as an event, so tests do not poll |
