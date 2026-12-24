@@ -1,6 +1,7 @@
 //! Numerical methods behind the calculator modes. Pure functions: no UI, no
 //! storage, no shared state.
 
+pub mod curve;
 pub mod distributions;
 pub mod finance;
 pub mod matrix;
@@ -9,6 +10,7 @@ pub mod regression;
 mod roots;
 pub mod solver;
 pub mod stats;
+pub mod window;
 
 use std::fmt;
 

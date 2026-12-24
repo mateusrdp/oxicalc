@@ -1,12 +1,14 @@
 //! Calculator state shared by the main view and the panels.
 
-use oxicalc_core::CalcError;
+use oxicalc_core::{CalcError, Expr, FloatDomain, parse};
 
 use crate::config::Config;
 use crate::format::{err_message, format_result};
+use crate::graph::Graph;
 use crate::history::History;
 use crate::lists::Lists;
 use crate::matrices::Matrices;
+use crate::plot::{Curve, Plot};
 use crate::storage::Stored;
 use crate::variables::Variables;
 
@@ -15,6 +17,8 @@ pub struct Model {
     pub variables: Stored<Variables>,
     pub lists: Stored<Lists>,
     pub matrices: Stored<Matrices>,
+    pub graph: Stored<Graph>,
+    pub plot: Plot,
     pub history: History,
     /// The last finite result, which expressions refer to as `ans`.
     pub ans: Option<f64>,
@@ -22,11 +26,14 @@ pub struct Model {
 
 impl Model {
     pub fn load() -> Self {
+        let graph = Stored::<Graph>::load("graph.toml");
         Self {
             config: Stored::load("config.toml"),
             variables: Stored::load("variables.toml"),
             lists: Stored::load("lists.toml"),
             matrices: Stored::load("matrices.toml"),
+            plot: Plot::new(graph.window),
+            graph,
             history: History::default(),
             ans: None,
         }
@@ -35,12 +42,50 @@ impl Model {
     /// Evaluate with the current settings, `ans` and the stored variables.
     pub fn evaluate(&self, expression: &str) -> Result<f64, CalcError> {
         oxicalc_core::evaluate(expression, self.config.evaluation(), &|name| {
-            if name == "ans" {
-                self.ans
-            } else {
-                self.variables.get(name)
-            }
+            self.value_of(name)
         })
+    }
+
+    /// Parse a function of x. Everything else it refers to is filled in now.
+    pub fn function(&self, expression: &str) -> Result<Expr<f64>, CalcError> {
+        let mut function = parse::<FloatDomain>(expression, self.config.max_expression_depth())?;
+        function.bind(&|name| (name != "x").then(|| self.value_of(name)).flatten());
+        function.check_variables(&|name| name == "x")?;
+        Ok(function)
+    }
+
+    /// Parse the functions again if anything they depend on has changed.
+    pub fn update_plot(&mut self) {
+        let settings = self.config.evaluation();
+        let functions = &self.graph.functions;
+        let sources = (
+            functions.clone(),
+            settings,
+            self.variables.clone(),
+            self.ans,
+        );
+        if self.plot.is_made_from(&sources) {
+            return;
+        }
+        let curves = functions
+            .iter()
+            .enumerate()
+            .filter(|(_, function)| function.enabled && !function.expression.trim().is_empty())
+            .map(|(slot, function)| {
+                let parsed = self.function(&function.expression);
+                let parsed = parsed.map_err(|error| err_message(&error).to_string());
+                Curve::new(slot, parsed, settings.angle)
+            })
+            .collect();
+        self.plot.set_curves(curves, sources);
+    }
+
+    fn value_of(&self, name: &str) -> Option<f64> {
+        if name == "ans" {
+            self.ans
+        } else {
+            self.variables.get(name)
+        }
     }
 
     /// Evaluate a form field, which must come out as a finite number.
@@ -71,6 +116,8 @@ mod tests {
             variables: Stored::in_memory(Variables::default()),
             lists: Stored::in_memory(Lists::default()),
             matrices: Stored::in_memory(Matrices::default()),
+            graph: Stored::in_memory(Graph::default()),
+            plot: Plot::default(),
             history: History::default(),
             ans: Some(2.0),
         }
@@ -85,6 +132,19 @@ mod tests {
         assert_eq!(model.evaluate("Ans*X"), Ok(10.0));
         assert_eq!(model.number("y"), Err("ERR: UNDEFINED".into()));
         assert_eq!(model.number("1E300*1E300"), Err("ERR: OVERFLOW".into()));
+    }
+
+    #[test]
+    fn functions_keep_x_free_and_fill_in_the_rest() {
+        let mut model = model();
+        model.variables.update(|v| {
+            v.set("x", 5.0);
+            v.set("a", 3.0);
+        });
+        let function = model.function("a*X+ans").unwrap();
+        let at = |x| function.eval::<FloatDomain>(oxicalc_core::AngleUnit::Rad, &|_| Some(x));
+        assert_eq!(at(10.0), Ok(32.0));
+        assert!(model.function("x+b").is_err());
     }
 
     /// The largest limits must not let any input overflow the stack.

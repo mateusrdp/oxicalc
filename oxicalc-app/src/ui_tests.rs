@@ -8,10 +8,12 @@ use slint::{ComponentHandle, LogicalPosition, Model as _, SharedString};
 
 use crate::app::App;
 use crate::config::{AngleUnit, Config, KeypadLayout, Mode, NumberFormat};
+use crate::graph::Graph;
 use crate::history::History;
 use crate::lists::Lists;
 use crate::matrices::Matrices;
 use crate::model::Model;
+use crate::plot::Plot;
 use crate::storage::Stored;
 use crate::variables::Variables;
 use crate::{AppWindow, FormRow};
@@ -46,6 +48,8 @@ impl Calculator {
                 variables: Stored::in_memory(Variables::default()),
                 lists: Stored::in_memory(lists),
                 matrices: Stored::in_memory(Matrices::default()),
+                graph: Stored::in_memory(Graph::default()),
+                plot: Plot::default(),
                 history: History::default(),
                 ans: None,
             },
@@ -543,12 +547,12 @@ impl Calculator {
         self.press(Key::Return);
     }
 
-    /// Click the form row with this label and value.
+    /// Click the element with this label, which may contain spaces.
     #[track_caller]
-    fn click_row(&self, row: &str) {
-        let element = ElementHandle::find_by_accessible_label(&self.ui, row).next();
+    fn click_labelled(&self, label: &str) {
+        let element = ElementHandle::find_by_accessible_label(&self.ui, label).next();
         element
-            .unwrap_or_else(|| panic!("no row {row:?}"))
+            .unwrap_or_else(|| panic!("nothing labelled {label:?}"))
             .mock_single_click(PointerEventButton::Left);
     }
 }
@@ -557,8 +561,8 @@ impl Calculator {
 fn matrices_typed_in_the_editor_are_multiplied() {
     let calc = with_matrices(&["1, 2", "3, 4"], &["5, 6", "7, 8"]);
     calc.click("MATH");
-    calc.click_row("Operation: L + R");
-    calc.click_row("Operation: L − R");
+    calc.click_labelled("Operation: L + R");
+    calc.click_labelled("Operation: L − R");
     calc.click("CALCULATE");
     assert_eq!(calc.card(), "[A] × [B] → [Ans]  (2×2)");
     assert_eq!(calc.table(), "19 22\n43 50");
@@ -576,17 +580,17 @@ fn matrices_are_entered_with_the_mouse_alone() {
     calc.click("EDIT");
     // A click on a choice moves it on: 2 rows → 3 → … → 10 → 1.
     for rows in 2..=10 {
-        calc.click_row(&format!("Rows: {rows}"));
+        calc.click_labelled(&format!("Rows: {rows}"));
     }
-    calc.click_row("Columns: 2");
+    calc.click_labelled("Columns: 2");
     for columns in 3..=10 {
-        calc.click_row(&format!("Columns: {columns}"));
+        calc.click_labelled(&format!("Columns: {columns}"));
     }
-    calc.click_row("Row 1: ");
+    calc.click_labelled("Row 1: ");
     calc.click("(−) 7 SAVE");
     calc.click("MATH");
     for operation in ["L + R", "L − R", "L × R", "L ÷ R", "Transpose"] {
-        calc.click_row(&format!("Operation: {operation}"));
+        calc.click_labelled(&format!("Operation: {operation}"));
     }
     calc.click("CALCULATE");
     assert_eq!(calc.result(), "", "a determinant goes to the card");

@@ -14,6 +14,8 @@ enum Input {
         /// The first key typed after selecting the row replaces the value.
         replace: bool,
         optional: bool,
+        /// State of the row's on/off switch, if it has one.
+        switch: Option<bool>,
     },
     Choice {
         options: Vec<String>,
@@ -42,6 +44,15 @@ impl Field {
         Self::text(label, "", false, true)
     }
 
+    /// An optional longer text with an on/off switch next to it.
+    pub fn switched(label: &'static str, value: &str, on: bool) -> Self {
+        let mut field = Self::text(label, value, false, true);
+        if let Input::Text { switch, .. } = &mut field.input {
+            *switch = Some(on);
+        }
+        field
+    }
+
     fn text(label: &'static str, value: &str, replace: bool, optional: bool) -> Self {
         Self {
             label,
@@ -49,6 +60,7 @@ impl Field {
                 value: value.to_string(),
                 replace,
                 optional,
+                switch: None,
             },
         }
     }
@@ -73,6 +85,14 @@ impl Field {
 
     pub fn is_choice(&self) -> bool {
         matches!(self.input, Input::Choice { .. })
+    }
+
+    /// Whether the row's switch is on; `None` if it has none.
+    pub fn switch(&self) -> Option<bool> {
+        match self.input {
+            Input::Text { switch, .. } => switch,
+            Input::Choice { .. } => None,
+        }
     }
 
     /// The typed text or the chosen option.
@@ -173,14 +193,21 @@ impl Form {
         missing.is_some()
     }
 
-    /// Select `row` and move its choice by `delta`. False for a text row.
+    /// Select `row` and move its choice by `delta`, or flip its switch. True if
+    /// a choice changed.
     pub fn cycle(&mut self, row: usize, delta: isize) -> bool {
         self.select(row);
-        let Input::Choice { options, selected } = &mut self.fields[self.selected].input else {
-            return false;
-        };
-        *selected = (*selected as isize + delta).rem_euclid(options.len() as isize) as usize;
-        true
+        match &mut self.fields[self.selected].input {
+            Input::Choice { options, selected } => {
+                *selected =
+                    (*selected as isize + delta).rem_euclid(options.len() as isize) as usize;
+                true
+            }
+            Input::Text { switch, .. } => {
+                *switch = switch.map(|on| !on);
+                false
+            }
+        }
     }
 
     /// Enter text into the selected row.
@@ -224,6 +251,16 @@ mod tests {
             Field::expression("f"),
             Field::optional("limit"),
         ])
+    }
+
+    #[test]
+    fn a_switch_flips_without_touching_the_text() {
+        let mut form = Form::new(vec![Field::switched("Y1", "x", true)]);
+        assert!(!form.cycle(0, 1));
+        form.type_text("^2");
+        assert_eq!(form.fields()[0].switch(), Some(false));
+        assert_eq!(form.value(0), "x^2");
+        assert!(!form.select_missing());
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! a result card behind.
 
 mod finance;
+mod graph;
 mod matrix;
 mod poly;
 mod settings;
@@ -43,6 +44,11 @@ pub trait Panel {
         "CALCULATE"
     }
 
+    /// Whether its rows hold functions, which takes the function keys.
+    fn takes_functions(&self) -> bool {
+        false
+    }
+
     fn form(&self) -> &Form;
 
     fn form_mut(&mut self) -> &mut Form;
@@ -69,11 +75,14 @@ pub enum PanelKind {
     Interest,
     MatrixEdit,
     MatrixMath,
+    Functions,
+    Window,
+    TableSetup,
 }
 
 /// Every panel, plus which one is open and what went wrong in it.
 pub struct Panels {
-    panels: [(PanelKind, Box<dyn Panel>); 11],
+    panels: [(PanelKind, Box<dyn Panel>); 14],
     open: Option<usize>,
     error: String,
 }
@@ -94,6 +103,9 @@ impl Default for Panels {
                 (Interest, Box::<finance::Interest>::default()),
                 (MatrixEdit, Box::<matrix::Editor>::default()),
                 (MatrixMath, Box::<matrix::Operations>::default()),
+                (Functions, Box::<graph::FunctionEditor>::default()),
+                (Window, Box::<graph::WindowPanel>::default()),
+                (TableSetup, Box::<graph::TablePanel>::default()),
             ],
             open: None,
             error: String::new(),

@@ -739,7 +739,9 @@ fallback renderer.
 - **`Path` with simplified points** is chosen: fastest on the default renderer as
   the window grows, sharp at any scale factor, coloured by the theme, and
   without a new dependency or a rasterizer to maintain.
-- **Sampling stays on the UI thread**: ten curves take 0.1–0.6 ms.
+- **Sampling stays on the UI thread**: ten curves take 0.1–0.6 ms. The most
+  expensive formula that fits a row, 2000 characters, takes 4 ms at 400 pixels
+  and 15 ms at 1800.
 - **Redrawing is pulled, not pushed.** The view reads curves and table cells
   through pure callbacks that depend on a revision number and the size. However
   many drag events arrive, each frame samples once, and an unchanged plot is not
@@ -749,7 +751,8 @@ fallback renderer.
 
 - **A sixth mode tab, GRAPH**, whose display is the plot or the table. Its keypad
   has only graph keys, so the plot gets the room; COMPACT and FULL differ in
-  the Y= editor, where functions are typed.
+  the Y= editor, where functions are typed. The key that leads back to the plot
+  reads PLOT, because GRAPH is the mode tab.
 - **Y1–Y10** are one form row each with an ON/OFF switch. They may use `ans` and
   the stored variables, which are bound once when something changes, not looked
   up per sample.

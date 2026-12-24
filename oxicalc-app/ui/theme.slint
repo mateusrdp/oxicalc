@@ -19,6 +19,14 @@ export global Theme {
     out property <color> function: dark ? #94e2d5 : #0f6b70;
     out property <color> error: dark ? #f38ba8 : #c00f38;
 
+    // Graph functions Y1 to Y10, readable as lines and as text.
+    property <[color]> curves: dark
+        ? [#89b4fa, #f38ba8, #a6e3a1, #fab387, #cba6f7, #94e2d5, #f9e2af, #f5c2e7, #74c7ec, #b4befe]
+        : [#1e56d6, #c00f38, #2f7d20, #b83c0b, #7c2fe0, #0f6b70, #806000, #b0307f, #0369a1, #4f46b8];
+    public pure function curve(slot: int) -> color {
+        return curves[slot];
+    }
+
     out property <string> font: "monospace";
     out property <length> gap: 4px;
     out property <length> radius: 6px;

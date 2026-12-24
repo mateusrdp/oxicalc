@@ -8,14 +8,19 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::platform::WindowEvent;
-use slint::{ComponentHandle, Model as _, SharedString, VecModel};
+use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
 use crate::config::{ColorTheme, Cycle, KeypadLayout, Mode};
 use crate::format::err_message;
-use crate::keypad::Keypad;
+use crate::graph::NAMES;
+use crate::keypad::{Keypad, graph_key};
 use crate::model::Model;
 use crate::panels::{Outcome, PanelKind, Panels};
-use crate::{AppWindow, Command, FormRow, HistoryItem, Theme, ThemeChoice};
+use crate::plot::GridLine;
+use crate::{
+    AppWindow, Command, FormRow, GraphScene, HistoryItem, PlotLine, TableColumn, Theme,
+    ThemeChoice, Tick,
+};
 
 /// What the next letter key is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +34,8 @@ enum Prompt {
 enum KeypadView {
     Calculator(Mode, KeypadLayout),
     Panel(&'static str),
+    Functions(&'static str, KeypadLayout),
+    Graph { table_open: bool },
     Letters(Prompt),
 }
 
@@ -74,6 +81,10 @@ impl App {
     fn run(&mut self, ui: &AppWindow, command: Command, text: &str) {
         let panel_open = self.panels.current().is_some();
         match command {
+            Command::GraphFunctions => self.open(PanelKind::Functions),
+            Command::GraphWindow => self.open(PanelKind::Window),
+            Command::TableSetup => self.open(PanelKind::TableSetup),
+            _ if self.graphing() => self.model.plot.run(command, &mut self.model.graph),
             Command::Enter if panel_open => self.submit_panel(),
             Command::Enter => self.evaluate(ui),
             Command::Clear if panel_open => self.panels.edit(|form| form.clear()),
@@ -114,7 +125,23 @@ impl App {
             Command::Letter if self.prompt == Some(Prompt::Store) => self.store(text),
             // Entered as key events, by `handle`.
             Command::Letter | Command::Type | Command::Operator => {}
+            // Only graph mode has these.
+            Command::Table
+            | Command::Trace
+            | Command::ZoomIn
+            | Command::ZoomOut
+            | Command::ZoomReset
+            | Command::ZoomStandard
+            | Command::PageUp
+            | Command::PageDown
+            | Command::Left
+            | Command::Right => {}
         }
+    }
+
+    /// The plot or its table has the keyboard.
+    fn graphing(&self) -> bool {
+        self.model.config.mode == Mode::Graph && self.panels.current().is_none()
     }
 
     fn open(&mut self, kind: PanelKind) {
@@ -195,6 +222,12 @@ impl App {
         let mode = self.model.config.mode;
         Some(match (key.to_ascii_lowercase().as_str(), mode) {
             ("m", _) => Command::Settings,
+            ("y", Mode::Graph) => Command::GraphFunctions,
+            ("w", Mode::Graph) => Command::GraphWindow,
+            ("b", Mode::Graph) => Command::TableSetup,
+            ("t", Mode::Graph) => Command::Table,
+            // The plot covers the line and the card that the others work with.
+            (_, Mode::Graph) => return None,
             ("e", _) => Command::Solver,
             ("p", _) => Command::Poly,
             ("s", _) => Command::Store,
@@ -249,6 +282,74 @@ impl App {
         );
         self.show_panel(ui);
         self.show_keypad(ui);
+        self.show_graph(ui);
+    }
+
+    /// Update what graph mode shows. Only the revision is pushed; the view asks
+    /// for the lines or the table when it draws the next frame, however many
+    /// changes came before it.
+    fn show_graph(&mut self, ui: &AppWindow) {
+        if self.model.config.mode != Mode::Graph {
+            return;
+        }
+        self.model.update_plot();
+        let plot = &self.model.plot;
+        let readout = plot.readout(&self.model.graph, &|v| self.model.format(v));
+        ui.set_graph_title(readout.title.into());
+        ui.set_graph_detail(readout.detail.into());
+        ui.set_graph_slot(readout.slot.map_or(-1, |slot| slot as i32));
+        ui.set_graph_is_error(readout.is_error);
+        ui.set_table_open(plot.table_open());
+        ui.set_graph_revision(plot.revision());
+    }
+
+    /// What the plot looks like at this size, in logical pixels.
+    fn graph_scene(&self, width: f32, height: f32) -> GraphScene {
+        let plot = &self.model.plot;
+        // The first layout pass can come without a size.
+        if width < 1.0 || height < 1.0 {
+            return GraphScene::default();
+        }
+        let (width, height) = (f64::from(width), f64::from(height));
+        let ticks = |lines: Vec<GridLine>| {
+            list(lines.into_iter().map(|line| Tick {
+                position: line.fraction as f32,
+                label: line.label.into(),
+            }))
+        };
+        let view = plot.view();
+        let (cursor_x, cursor_y) = plot.marker().unwrap_or((-1.0, -1.0));
+        GraphScene {
+            lines: list(
+                plot.paths(width, height)
+                    .into_iter()
+                    .map(|(slot, commands)| PlotLine {
+                        slot: slot as i32,
+                        commands: commands.into(),
+                    }),
+            ),
+            columns: ticks(plot.grid_columns(width)),
+            rows: ticks(plot.grid_rows(height)),
+            // Without an axis in view, its labels stay at the nearest edge.
+            axis_x: view.x.fraction(0.0).clamp(0.0, 1.0) as f32,
+            axis_y: view.down(0.0).clamp(0.0, 1.0) as f32,
+            cursor_x: cursor_x as f32,
+            cursor_y: cursor_y as f32,
+        }
+    }
+
+    fn graph_table(&self, rows: i32) -> ModelRc<TableColumn> {
+        let columns = self
+            .model
+            .plot
+            .table(self.model.graph.table, rows.max(0) as usize, &|v| {
+                self.model.format(v)
+            });
+        list(columns.into_iter().map(|(slot, cells)| TableColumn {
+            slot: slot.map_or(-1, |slot| slot as i32),
+            name: slot.map_or("x", |slot| NAMES[slot]).into(),
+            cells: cells.into(),
+        }))
     }
 
     fn show_panel(&self, ui: &AppWindow) {
@@ -265,6 +366,8 @@ impl App {
                 label: field.label().into(),
                 value: field.value().into(),
                 choice: field.is_choice(),
+                switchable: field.switch().is_some(),
+                on: field.switch() == Some(true),
             }),
         );
     }
@@ -273,7 +376,13 @@ impl App {
         let config = &self.model.config;
         let view = match (self.prompt, self.panels.current()) {
             (Some(prompt), _) => KeypadView::Letters(prompt),
+            (None, Some(panel)) if panel.takes_functions() => {
+                KeypadView::Functions(panel.action(), config.keypad_layout)
+            }
             (None, Some(panel)) => KeypadView::Panel(panel.action()),
+            (None, None) if config.mode == Mode::Graph => KeypadView::Graph {
+                table_open: self.model.plot.table_open(),
+            },
             (None, None) => KeypadView::Calculator(config.mode, config.keypad_layout),
         };
         if self.shown_keypad == Some(view) {
@@ -283,6 +392,8 @@ impl App {
         let keypad = match view {
             KeypadView::Calculator(mode, layout) => Keypad::calculator(mode, layout),
             KeypadView::Panel(action) => Keypad::panel(action),
+            KeypadView::Functions(action, layout) => Keypad::functions(action, layout),
+            KeypadView::Graph { table_open } => Keypad::graph(table_open),
             KeypadView::Letters(Prompt::Store) => Keypad::letters(None),
             KeypadView::Letters(Prompt::Recall) => Keypad::letters(Some(&self.model.variables)),
         };
@@ -293,6 +404,10 @@ impl App {
 
 fn set_input(ui: &AppWindow, text: &str) {
     ui.invoke_set_input(text.into(), text.len() as i32);
+}
+
+fn list<T: Clone + 'static>(items: impl Iterator<Item = T>) -> ModelRc<T> {
+    Rc::new(items.collect::<VecModel<T>>()).into()
 }
 
 /// Update `model` to hold `rows`, touching only the ones that changed so that
@@ -360,14 +475,17 @@ fn handle(ui: &AppWindow, app: &RefCell<App>, command: Command, text: SharedStri
 fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     /// Wrap a state change as a callback that refreshes the window after it.
     macro_rules! on {
-        ($app:ident $(, $arg:ident : $type:ty)* => $change:expr) => {{
+        ($app:ident $(, $arg:ident : $type:ty)* => $change:expr) => {
+            on!($app $(, $arg: $type)* => $change; show)
+        };
+        ($app:ident $(, $arg:ident : $type:ty)* => $change:expr; $show:ident) => {{
             let (weak, state) = (ui.as_weak(), app.clone());
             move |$($arg: $type),*| {
                 let Some(ui) = weak.upgrade() else { return };
                 let mut borrowed = state.borrow_mut();
                 let $app = &mut *borrowed;
                 $change;
-                $app.show(&ui);
+                $app.$show(&ui);
             }
         }};
     }
@@ -428,6 +546,32 @@ fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     ui.on_panel_cycle(on!(app, row: i32, delta: i32 => {
         app.panels.cycle(row as usize, delta as isize, &mut app.model);
     }));
+    ui.on_graph_key(on!(app, text: SharedString => {
+        if let Some(command) = graph_key(&text) {
+            app.model.plot.run(command, &mut app.model.graph);
+        }
+    }));
+    // These can arrive faster than frames, so they update nothing else.
+    ui.on_graph_drag(on!(app, right: f32, down: f32 => {
+        app.model.plot.drag(right.into(), down.into());
+    }; show_graph));
+    ui.on_graph_zoom(on!(app, right: f32, down: f32, factor: f32 => {
+        app.model.plot.zoom_at(right.into(), down.into(), factor.into());
+    }; show_graph));
+    ui.on_graph_tap(on!(app, right: f32, down: f32 => {
+        app.model.plot.trace_at(right.into(), down.into());
+    }; show_graph));
+    ui.on_table_scroll(on!(app, rows: i32, columns: i32 => {
+        app.model.plot.scroll_table(rows.into(), columns as isize);
+    }; show_graph));
+    ui.on_graph_scene({
+        let app = app.clone();
+        move |_revision, width, height| app.borrow().graph_scene(width, height)
+    });
+    ui.on_graph_table({
+        let app = app.clone();
+        move |_revision, rows| app.borrow().graph_table(rows)
+    });
     ui.on_input_changed({
         let app = app.clone();
         move || app.borrow_mut().model.history.stop_recall()
