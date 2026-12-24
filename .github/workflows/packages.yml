@@ -1,0 +1,152 @@
+name: Packages
+
+# Builds the packages and tests them from a repository signed with a throwaway
+# key. The Release workflow calls this one and then signs with the real key.
+on:
+  workflow_call:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - packaging/**
+      - .github/workflows/packages.yml
+      - .github/workflows/release.yml
+      - Cargo.toml
+      - Cargo.lock
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    # Debian 12: a program runs on the glibc it was linked with and newer ones, so
+    # building on an old system is what makes one binary fit every package.
+    container: rust:1.100-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install system dependencies
+        run: apt-get update && apt-get install -y --no-install-recommends libfontconfig-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build
+        run: cargo build --release --locked -p oxicalc-app
+      - name: Stage
+        run: |
+          # The checkout belongs to the runner's user and this container runs as root.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          packaging/stage.sh
+          # Artifacts drop file modes, a tar file keeps them.
+          tar -cf stage.tar target/packages/stage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stage
+          path: stage.tar
+          retention-days: 1
+
+  package:
+    name: ${{ matrix.format }}
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: deb
+            tools: desktop-file-utils appstream
+          - format: rpm
+            tools: rpm
+          - format: flatpak
+            tools: flatpak appstream-compose librsvg2-common
+          - format: appimage
+            tools: squashfs-tools librsvg2-bin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stage
+      - run: tar -xf stage.tar
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.tools }}
+      # The scripts and metadata are the same for every package, so one check is enough.
+      - name: Check scripts and metadata
+        if: matrix.format == 'deb'
+        run: |
+          shellcheck packaging/*.sh packaging/test/*.sh
+          desktop-file-validate target/packages/stage/usr/share/applications/*.desktop
+          appstreamcli validate --no-net target/packages/stage/usr/share/metainfo/*.xml
+      - name: Fetch the AppImage runtime
+        if: matrix.format == 'appimage'
+        run: |
+          curl -fsSLo runtime https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime" | sha256sum --check
+      - name: Package
+        run: packaging/${{ matrix.format }}.sh
+        env:
+          RUNTIME: runtime
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.format }}
+          path: target/packages/*.*
+          if-no-files-found: error
+          retention-days: 7
+
+  site:
+    name: test site
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: target/packages
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends apt-utils createrepo-c flatpak ostree rpm
+      - name: Sign with a throwaway key
+        run: |
+          gpg --batch --passphrase '' --quick-generate-key 'OxiCalc test' rsa4096 sign never
+          packaging/site.sh
+          tar -cf site.tar target/packages target/site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-site
+          path: site.tar
+          retention-days: 1
+
+  test:
+    name: test ${{ matrix.test }}
+    needs: site
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - container.sh apt debian:12
+          - container.sh apt debian:13
+          - container.sh apt ubuntu:22.04
+          - container.sh apt ubuntu:26.04
+          - container.sh dnf fedora:43
+          - container.sh dnf fedora:latest
+          - container.sh dnf almalinux:10
+          - flatpak.sh
+          - appimage.sh
+        include:
+          - test: flatpak.sh
+            tools: flatpak
+          # The libraries that every desktop has and the other packages depend on.
+          - test: appimage.sh
+            tools: libegl1 libxcursor1 libxkbcommon-x11-0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-site
+      - run: tar -xf site.tar
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb x11-utils x11-apps ${{ matrix.tools }}
+      - name: Test
+        run: packaging/test/${{ matrix.test }}
