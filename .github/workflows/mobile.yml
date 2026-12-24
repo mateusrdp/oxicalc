@@ -1,0 +1,101 @@
+name: Mobile
+
+# Builds the Android package and tests it in an emulator, and builds and tests the
+# iOS app in simulators. The Release workflow calls this one for the Android
+# package, which it then signs.
+on:
+  workflow_call:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - ios/**
+      - oxicalc-android/**
+      - oxicalc-app/**
+      - oxicalc-core/src/**
+      - packaging/apk.sh
+      - packaging/licenses.sh
+      - packaging/sign-apk.sh
+      - packaging/test/android.sh
+      - packaging/test/ios.sh
+      - .github/workflows/mobile.yml
+      - .github/workflows/release.yml
+      - Cargo.toml
+      - Cargo.lock
+
+permissions:
+  contents: read
+
+# A new push makes the previous run of a pull request pointless.
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  android:
+    name: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # Android 16, the version the app is made for.
+      SYSTEM_IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # One package for phones and one for the emulator.
+      - name: Build
+        run: |
+          export ANDROID_NDK_ROOT=$ANDROID_NDK_LATEST_HOME
+          packaging/apk.sh arm64-v8a
+          packaging/apk.sh x86_64
+          ls -l target/packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-apk
+          path: target/packages/*-arm64-v8a.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Install the emulator
+        run: |
+          # The device that makes the emulator fast belongs to a group that the
+          # runner's user is not in.
+          sudo chmod 666 /dev/kvm
+          "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --install emulator "$SYSTEM_IMAGE" > /dev/null
+      - name: Test
+        run: |
+          ANDROID_KEY=$(openssl req -x509 -newkey rsa:4096 -noenc -days 2 -subj /CN=test -keyout - 2>/dev/null)
+          export ANDROID_KEY
+          packaging/sign-apk.sh target/packages/*-x86_64.apk
+          packaging/test/android.sh target/packages/*-x86_64.apk "$SYSTEM_IMAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots-android
+          path: target/screenshots
+          retention-days: 7
+
+  # Nothing is released for iOS, so a release does not wait for it.
+  ios:
+    name: ios
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build and test
+        run: packaging/test/ios.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots-ios
+          path: target/screenshots
+          retention-days: 7

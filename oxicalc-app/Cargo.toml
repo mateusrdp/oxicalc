@@ -24,3 +24,5 @@ slint-build = { workspace = true }
 
 [dev-dependencies]
 i-slint-backend-testing = { workspace = true }
+# Names the phases of a touch, to play fingers on the window.
+i-slint-core = { workspace = true }

@@ -17,7 +17,7 @@ component Row inherits Rectangle {
 
     // All rows are equally high, which lets the list place them without
     // creating the ones out of view.
-    height: 42px;
+    height: Theme.target(42px);
     border-radius: Theme.radius;
     background: selected ? Theme.tinted(Theme.constant)
         : touch.has-hover && !heading ? Theme.surface
@@ -100,7 +100,7 @@ export component ConstantsBox inherits Rectangle {
         padding-right: 10px;
 
         Text {
-            text: "Constants";
+            text: "π e c…";
             color: Theme.constant;
             font-family: Theme.font;
             font-size: 13px;
@@ -109,7 +109,8 @@ export component ConstantsBox inherits Rectangle {
         }
 
         Text {
-            text: "▾";
+            text: "▼";
+            accessible-role: none;
             color: Theme.constant;
             font-family: Theme.font;
             font-size: 13px;

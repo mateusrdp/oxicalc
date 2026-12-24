@@ -886,3 +886,82 @@ Owner's request. Replaces the six mode tabs of D-051 and before.
   by a cent from a bank's that rounds every payment.
 - Flows that change sign more than once can have several IRRs; the one closest to
   zero is shown.
+
+## D-060 — Mobile entry points around one library (accepted, 2026-12-24)
+
+- **`oxicalc-app` is a library with a thin binary.** The desktop and iOS run the
+  binary. Android loads a shared library instead, so `oxicalc-android` is a crate of
+  its own with nothing but `android_main`. Making the app itself a `cdylib` was
+  rejected: every desktop build would link it a second time.
+- **The caller passes the directory for state files.** Android names it at run time;
+  everywhere else `config_dir` derives it. On iOS that is the app's own `Library/
+  Application Support`.
+- **Slint's `backend-android-activity-06`** with Android's `NativeActivity`: no Java
+  or Kotlin of ours. It needs Android 8 (API 26).
+
+## D-061 — The APK is packed with the SDK's own tools (accepted, 2026-12-24)
+
+- `packaging/apk.sh` calls `cargo`, `aapt2`, `zipalign` and nothing else. Gradle,
+  `cargo-apk`, `cargo-ndk` and `xbuild` were rejected like the desktop's packing
+  helpers (D-053): without Java code or libraries they only add downloads.
+- **NDK r30**, because Slint's Skia binaries need its C++ library.
+- **arm64 only in the release.** Phones sold in recent years have it, and a second
+  architecture would double the download; old 32-bit phones are left out. The emulator test builds x86-64.
+- **`versionCode` is `major × 10000 + minor × 100 + patch`**, computed from the version
+  in `Cargo.toml`.
+- **A key of its own, as unencrypted PEM** in the secret `ANDROID_KEY`, for the reason
+  given in D-054. Packages are built unsigned and signed in the publishing job, so
+  pull requests never come near it.
+
+## D-062 — iOS is a hand-written Xcode project (accepted, 2026-12-24)
+
+- `ios/OxiCalc.xcodeproj` has one script phase, which runs cargo and puts the binary
+  into the app. Slint's guide generates the project with XcodeGen; ours is short
+  enough to keep, and Xcode opens it without another tool.
+- Its version comes from `Cargo.toml`, written into the built `Info.plist`.
+- **No App Store and no signed build**: both need a paid Apple developer account.
+  CI builds and tests for the simulator. Own devices need Xcode and an Apple ID.
+
+## D-063 — Touch layout (accepted, 2026-12-24)
+
+- **One view.** `Theme.touch` is on for Android and iOS and raises every control to
+  44 px, with less margin around it. The desktop's layout does not change.
+- **Digit keys are 1.3 times as wide as their neighbours**, on every system (owner's
+  request, because they are typed most). This replaces the narrow digits of D-057.
+- **On its side, a phone shows the keypad next to the canvas.** Folding it gives the
+  canvas the whole width.
+- **Screens under 700 px of height leave out the number format row**, which SETUP has
+  too. On the smallest supported size, 360×640, the scientific keys still get 39 px,
+  and 33×31 px on its side.
+- **The system's keyboard never opens.** It would cover the keypad, which can type
+  everything the calculator reads. Slint asks for it when an editable line gets the
+  focus, so the line is read-only except while a key arrives. Attached keyboards work.
+  The price is that text cannot be pasted on a phone.
+- **The search in the constants has letter keys**, on the desktop too, where it needed
+  the keyboard before.
+- **A pinch zooms around the point between the fingers** and moves the plot with it.
+- The back gesture closes what is open and otherwise leaves the app.
+
+## D-064 — Android is released through GitHub and Obtainium; F-Droid waits (accepted, 2026-12-24)
+
+Owner's instruction: no F-Droid work that stands in the way of a release.
+
+- **Obtainium** installs and updates from the APK on the GitHub Release. It needs
+  nothing from us but one APK per release and the same key each time.
+- **F-Droid is not possible as things are.** Slint draws with Skia on Android, and
+  `skia-bindings` downloads that library ready-built, which F-Droid forbids. Compiling
+  it there (`FORCE_SKIA_BUILD=1`) is untested. The owner has not confirmed Slint under
+  the GPL either (D-055).
+- The descriptions and images F-Droid reads are in `fastlane/metadata`; there is no
+  build recipe.
+
+## D-065 — Symbols instead of words on the keypad (accepted, 2026-12-24)
+
+Owner's request, for every system.
+
+- Keys, tabs and the panels' close button show a symbol where one is known or can be
+  drawn. What has none stays short: `sin`, `nCr`, `ans`, `AC`, `NPV`.
+- **The word stays the key's name.** Screen readers read it, tests press keys by it, and
+  a tooltip shows it on the desktop, so the symbols need not be guessed there.
+- `symbol` in `keypad.rs` is the only table for the keys. Symbols that Android's fonts
+  lack are drawn as paths (`symbols.slint`) instead of adding a font to the app.

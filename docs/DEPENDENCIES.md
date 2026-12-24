@@ -20,10 +20,16 @@
 | `libm` | 0.2 | oxicalc-app | `erfc` for the normal CDF (D-044); already pulled in by Slint | MIT |
 | `nalgebra` | 0.35 (`std` only) | oxicalc-app | Matrix storage and LU factorization (D-037, D-047) | Apache-2.0 |
 | `i-slint-backend-testing` | =1.19.1 (exact pin) | oxicalc-app (dev) | Headless UI contract tests (D-023) | GPL-3.0-only OR royalty-free |
+| `i-slint-core` | =1.19.1 (exact pin) | oxicalc-app (dev) | Names the touch phases, to play fingers in UI tests; already pulled in by Slint | GPL-3.0-only OR royalty-free |
 
-The testing backend is an internal slint crate: it follows no semver and
-its version must exactly match the slint version (its README), hence `=`.
-Dev-dependency only — it is not linked into the shipped binary.
+The last two are internal slint crates: they follow no semver and
+their version must exactly match the slint version, hence `=`.
+Only the tests use them.
+
+On Android, `slint` is used with the feature `backend-android-activity-06` (D-060). It
+brings `android-activity`, `jni`, `ndk` (all MIT OR Apache-2.0) and Skia (BSD-3-Clause).
+iOS brings Skia as well. `skia-bindings` downloads Skia ready-built from its GitHub
+releases during the build.
 
 `oxicalc-core`: **no dependencies** by design (D-007, D-008).
 
@@ -49,3 +55,14 @@ the AppImage runtime to a hash.
 | `mksquashfs`, `rsvg-convert` | AppImage contents and its icon | In Ubuntu's archive |
 | `desktop-file-validate`, `shellcheck` | Checking metadata and scripts | In Ubuntu's archive or on the runner |
 | `Xvfb`, `xev`, `xwininfo` | Starting the packaged app in tests | `xev` reports the window as an event, so tests do not poll |
+
+For mobile (D-061, D-062), nothing is installed that the GitHub runners do not have,
+except the emulator's system image. No action was added.
+
+| Tool | Used for | Why this one |
+|---|---|---|
+| Android NDK r30 | Linking the library | Required by Slint's Skia binaries |
+| `aapt2`, `zipalign`, `apksigner` | Packing and signing the APK | The SDK's own tools, which Gradle calls too |
+| Android emulator, `adb` | Testing the APK | Google's own; a third-party action would only wrap these commands |
+| `xcodebuild`, `simctl`, XCUITest | Building and testing for iOS | Apple's own; there are no others |
+| `openssl` | Making and converting the Android key | On every system; no Java keystore or passwords |

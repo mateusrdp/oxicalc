@@ -1,6 +1,7 @@
 # Packaging and releases
 
-What is built, and why this way: D-053 to D-055 in [DECISIONS.md](DECISIONS.md).
+What is built, and why this way: D-053 to D-055 and D-060 to D-064 in
+[DECISIONS.md](DECISIONS.md).
 
 | Format | File | Updates from |
 |---|---|---|
@@ -8,6 +9,7 @@ What is built, and why this way: D-053 to D-055 in [DECISIONS.md](DECISIONS.md).
 | Fedora | `oxicalc-<version>-1.x86_64.rpm` | dnf repository |
 | Flatpak | `oxicalc-<version>-x86_64.flatpak` | Flatpak repository |
 | AppImage | `OxiCalc-<version>-x86_64.AppImage` | nothing; download the next one |
+| Android | `OxiCalc-<version>-arm64-v8a.apk` | GitHub Releases, through Obtainium |
 
 The repositories are at <https://mateusrdp.github.io/oxicalc>, the files at
 [GitHub Releases](https://github.com/mateusrdp/oxicalc/releases).
@@ -65,7 +67,7 @@ gpgconf --kill gpg-agent
 rm -r "$GNUPGHOME" && unset GNUPGHOME
 ```
 
-`SIGNING_KEY` is the only secret. **If the key is lost or replaced**, users get
+**If the key is lost or replaced**, users get
 signature errors and must add the repository again with the commands below, so
 announce it. To restore the secret from the backup:
 
@@ -73,14 +75,42 @@ announce it. To restore the secret from the backup:
 gh secret set SIGNING_KEY --env github-pages --repo mateusrdp/oxicalc < oxicalc-signing-key.asc
 ```
 
+### Android key
+
+Android only installs an update that is signed with the same key as the version
+before it. **Without this key there can be no update, only a new app that users have to
+install by hand**, so back it up before the first release. It is separate from the
+key above and has no passphrase either:
+
+```sh
+umask 077
+openssl req -x509 -newkey rsa:4096 -noenc -days 18250 -subj '/CN=OxiCalc' \
+    -keyout ~/oxicalc-android.key -out ~/oxicalc-android.crt
+cat ~/oxicalc-android.key ~/oxicalc-android.crt > ~/oxicalc-android-key.pem
+gh secret set ANDROID_KEY --env github-pages --repo mateusrdp/oxicalc < ~/oxicalc-android-key.pem
+rm ~/oxicalc-android.key ~/oxicalc-android.crt
+```
+
+Check it, and note the fingerprint, by which users can recognise the app:
+
+```sh
+ANDROID_KEY="$(< ~/oxicalc-android-key.pem)" packaging/sign-apk.sh && echo usable
+openssl x509 -in ~/oxicalc-android-key.pem -noout -fingerprint -sha256
+```
+
+Move `oxicalc-android-key.pem` to offline storage. The Release workflow checks the
+secret first and stops with an error if it is missing or damaged.
+
 ## Making a release
 
-1. Set `version` in the root `Cargo.toml`. Nothing else holds the version.
+1. Set `version` in the root `Cargo.toml`. Nothing else holds the version. Android's
+   `versionCode` follows from it: 0.8.0 is 800, 1.2.3 is 10203. Describe the changes in
+   `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 2. Merge `develop` into `main` by pull request.
 3. Start the workflow: Actions → Release → Run workflow, or
    `gh workflow run release.yml --ref main`.
 
-It checks the key, Pages and that the version is new; builds and tests every
+It checks both keys, Pages and that the version is new; builds and tests every
 package; signs; publishes the site; and creates the GitHub Release with the tag
 `v<version>`. Do not create the tag by hand. If a step fails, use "Re-run failed
 jobs".
@@ -125,6 +155,15 @@ updates. The runtime comes from Flathub, which `flatpak` offers to add.
 chmod +x OxiCalc-*.AppImage && ./OxiCalc-*.AppImage
 ```
 
+### Android
+
+Add `https://github.com/mateusrdp/oxicalc` in [Obtainium](https://obtainium.imranr.dev),
+or open the `.apk` from the release. Android 8 or newer on 64-bit ARM.
+
+### iOS
+
+Only from source, with Xcode: [RUNBOOK.md](RUNBOOK.md#ios).
+
 To check any downloaded file, with the key from the web site:
 
 ```sh
@@ -150,43 +189,50 @@ packaging/test/flatpak.sh
 packaging/test/appimage.sh
 ```
 
+The Android package needs the Android SDK with platform 36 and build tools, the NDK r30,
+a JDK, `zip`, and `rustup target add aarch64-linux-android x86_64-linux-android`:
+
+```sh
+export ANDROID_HOME=~/Android/Sdk ANDROID_NDK_ROOT=~/Android/Sdk/ndk/30.0.16248370
+packaging/apk.sh arm64-v8a              # target/packages; x86_64 for the emulator
+export ANDROID_KEY="$(openssl req -x509 -newkey rsa:4096 -noenc -days 99 -subj /CN=test -keyout - 2>/dev/null)"
+packaging/sign-apk.sh target/packages/*.apk
+packaging/test/android.sh target/packages/*-x86_64.apk 'system-images;android-36;google_apis;x86_64'
+packaging/test/ios.sh                   # on a Mac
+```
+
 `site.sh` signs with the first secret key it finds, so set `GNUPGHOME` to a
 directory with a throwaway key. A binary built on a newer system than Debian 12
 only runs on systems as new; the workflow builds the ones to publish.
 
-## F-Droid (for the mobile milestone)
+## F-Droid
 
-F-Droid builds apps from source on its own servers and signs them itself. From
-its [inclusion policy](https://f-droid.org/docs/Inclusion_Policy/), checked on
-2026-12-24:
+**Not offered** (D-064). F-Droid builds apps from source on its own servers and signs
+them itself. By its [inclusion policy](https://f-droid.org/docs/Inclusion_Policy/),
+checked on 2026-12-24, two things stand in the way:
 
-- **Everything linked in must be free software**, by the lists of Debian, the FSF
-  or the OSI. All our crates are.
-- **Build tools must be free software too.** Rust from rustup is accepted.
-- **No prebuilt libraries in the repository.** The `.so` files are built there.
-- **The application ID must be ours**: `io.github.mateusrdp.oxicalc`.
-- No tracking, no ads, no download of code.
+1. **No prebuilt libraries.** `skia-bindings` downloads Skia ready-built.
+   `FORCE_SKIA_BUILD=1` compiles it instead, but fetches its source and tools while
+   building. Nobody has tried this on F-Droid's servers.
+2. **Slint's licence**, below, which the owner has to confirm.
 
-What v0.8 has to provide:
+The rest is in place: the application ID, a tag per release, a `versionCode` that rises,
+a build from the command line, no tracking and no ads, and the descriptions, icon and
+screenshots in `fastlane/metadata/android/en-US`. What is missing is a merge request to
+[fdroiddata](https://gitlab.com/fdroid/fdroiddata) with
+`metadata/io.github.mateusrdp.oxicalc.yml`: `Categories`, `License`
+(`GPL-3.0-or-later`), `SourceCode`, `IssueTracker`, and under `Builds` the
+`versionName`, `versionCode`, `commit`, the build commands (`packaging/apk.sh
+arm64-v8a`), `ndk` and the `output` APK.
 
-- A tag per release, which the Release workflow creates, whose Android
-  `versionCode` rises every time. `Cargo.toml` must stay the source of both.
-- A build that runs from the command line with a pinned Rust version and NDK.
-- Descriptions, icon and screenshots in `fastlane/metadata/android/en-US`:
-  `title.txt`, `short_description.txt`, `full_description.txt`,
-  `changelogs/<versionCode>.txt`, `images/icon.png`,
-  `images/phoneScreenshots/`.
-- A merge request to [fdroiddata](https://gitlab.com/fdroid/fdroiddata) with
-  `metadata/io.github.mateusrdp.oxicalc.yml`: `Categories`, `License`
-  (`GPL-3.0-or-later`), `SourceCode`, `IssueTracker`, and under `Builds` the
-  `versionName`, `versionCode`, `commit`, the build commands, `ndk` and the
-  `output` APK. Follow the entry of a current Rust app there.
+F-Droid's version would carry F-Droid's signature. Android does not update between that
+and ours, so users would have to stay with the one they chose.
 
 ### Slint's licence
 
 Slint 1.19 is offered under GPL-3.0-only, a royalty-free licence or a paid one.
 
-- **On the desktop** we use the royalty-free licence (D-003). It asks for Slint's
+- **On the desktop, Android and iOS** we use the royalty-free licence (D-003). It asks for Slint's
   badge near the downloads, which the web site and the README show (D-055). Do
   not remove it.
 - **On F-Droid the royalty-free licence does not count as free software**: it
@@ -194,4 +240,4 @@ Slint 1.19 is offered under GPL-3.0-only, a royalty-free licence or a paid one.
   Our code is GPL-3.0-or-later, so it can be combined with Slint under
   GPL-3.0-only; that APK as a whole is then under GPL-3.0. Nothing in the code has
   to change, only the licence we state for that build. **The owner has to confirm
-  this choice before v0.8 submits anything**, since it adds to D-003.
+  this choice before anything is submitted**, since it adds to D-003.

@@ -15,7 +15,7 @@
 
 <img class="logo" src="icon.svg" alt="">
 <h1>OxiCalc @VERSION@</h1>
-<p>A scientific and graphing calculator for Linux on x86-64.
+<p>A scientific, graphing and financial calculator for Linux and Android.
   <a href="https://github.com/mateusrdp/oxicalc">Source code</a> ·
   <a href="https://github.com/mateusrdp/oxicalc/releases">All downloads</a></p>
 
@@ -36,8 +36,15 @@ sudo dnf install oxicalc</pre>
 <p>Download it from the <a href="https://github.com/mateusrdp/oxicalc/releases/latest">latest
   release</a>, make it executable and start it. It does not update itself.</p>
 
+<h2>Android 8 and newer</h2>
+<p>Install <a href="https://obtainium.imranr.dev">Obtainium</a>, choose <em>Add App</em>, enter
+  <code>https://github.com/mateusrdp/oxicalc</code> and tap <em>Add</em>. It installs OxiCalc and
+  keeps it up to date. Or download the <code>.apk</code> from the
+  <a href="https://github.com/mateusrdp/oxicalc/releases/latest">latest release</a>. It needs a
+  64-bit ARM device.</p>
+
 <h2>Signing key</h2>
-<p>Everything here is signed with <a href="oxicalc.asc">this key</a>:<br>
+<p>Everything here but the Android package, which has a key of its own, is signed with <a href="oxicalc.asc">this key</a>:<br>
   <code>@FINGERPRINT@</code></p>
 
 <p><a href="https://slint.dev"><img class="badge" alt="Made with Slint"

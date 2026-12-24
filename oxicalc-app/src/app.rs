@@ -47,6 +47,7 @@ enum KeypadView {
     Functions(&'static str, KeypadLayout),
     Graph { table_open: bool },
     Letters(Prompt),
+    Search,
 }
 
 pub struct App {
@@ -496,6 +497,7 @@ impl App {
     fn show_keypad(&mut self, ui: &AppWindow) {
         let config = &self.model.config;
         let view = match (self.prompt, self.panels.current()) {
+            _ if self.picker.is_some() => KeypadView::Search,
             (Some(prompt), _) => KeypadView::Letters(prompt),
             (None, Some(panel)) if panel.takes_functions() => {
                 KeypadView::Functions(panel.action(), config.keypad_layout)
@@ -520,6 +522,7 @@ impl App {
             KeypadView::Scientific(topic, layout) => Keypad::scientific(topic, layout),
             KeypadView::Panel(action, mode) => Keypad::panel(action, mode),
             KeypadView::Functions(action, layout) => Keypad::functions(action, layout),
+            KeypadView::Search => Keypad::search(),
             KeypadView::Graph { table_open } => Keypad::graph(table_open),
             KeypadView::Letters(Prompt::Store) => Keypad::letters(None),
             KeypadView::Letters(Prompt::Recall) => Keypad::letters(Some(&self.model.variables)),

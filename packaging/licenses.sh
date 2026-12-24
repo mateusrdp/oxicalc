@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Print the notices of every crate linked into the binary, which their licences
+# Print the notices of every crate linked into the program, which their licences
 # require to be passed on. Identical texts are printed once.
+#   packaging/licenses.sh [<package> <target>]
 set -euo pipefail
 
 sources=${CARGO_HOME:-$HOME/.cargo}/registry/src
@@ -21,5 +22,5 @@ while read -r name version license; do
         \( -iname 'license*' -o -iname 'licence*' -o -iname 'copying*' -o -iname 'notice*' \
            -o -path '*/LICENSES/*' \) \
         -print0 | sort -z)
-done < <(cargo tree --locked -p oxicalc-app -e normal --prefix none -f '{p} {l}' |
+done < <(cargo tree --locked -p "${1:-oxicalc-app}" ${2:+--target "$2"} -e normal --prefix none -f '{p} {l}' |
     sed -E 's/ \((proc-macro|\*)\)//g' | sort -u)

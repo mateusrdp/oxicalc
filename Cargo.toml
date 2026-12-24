@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["oxicalc-core", "oxicalc-app"]
+members = ["oxicalc-core", "oxicalc-app", "oxicalc-android"]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -14,8 +14,10 @@ authors = ["Mat"]
 slint = "1.19"
 slint-build = "1.19"
 # Headless UI-testing platform (dev-dependency only). It does not follow
-# semver and must exactly match the slint version (its README), hence `=`.
+# semver and must exactly match the slint version (its README), hence `=`. The
+# same goes for the core, which Slint has no public way to send touches to.
 i-slint-backend-testing = "=1.19.1"
+i-slint-core = "=1.19.1"
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"
 

@@ -2,12 +2,15 @@
 //! a user makes. State is in memory, so nothing is read from or written to the
 //! configuration directory.
 
-use i_slint_backend_testing::ElementHandle;
-use slint::platform::{Key, PointerEventButton, WindowEvent};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
+use i_slint_core::input::TouchPhase;
+use slint::platform::{
+    InternalEvent, Key, PointerEventButton, WindowEvent, WindowEventDispatchResult,
+};
 use slint::{ComponentHandle, LogicalPosition, Model as _, SharedString};
 
 use crate::app::App;
-use crate::config::{AngleUnit, Config, KeypadLayout, Mode, NumberFormat, Topic};
+use crate::config::{AngleUnit, Config, Cycle, KeypadLayout, Mode, NumberFormat, Topic};
 use crate::graph::Graph;
 use crate::history::History;
 use crate::lists::Lists;
@@ -16,7 +19,7 @@ use crate::model::Model;
 use crate::plot::Plot;
 use crate::storage::Stored;
 use crate::variables::Variables;
-use crate::{AppWindow, FormRow};
+use crate::{AppWindow, FormRow, Theme};
 
 fn config(mode: Mode) -> Config {
     let mut config = Config::default();
@@ -1277,4 +1280,181 @@ fn an_asset_is_depreciated_and_a_price_is_set() {
     }
     calc.press(Key::Return);
     assert_eq!(calc.card(), "Net = 100.00\nTax = 21.00");
+}
+
+impl Calculator {
+    /// On a touch screen of this size.
+    fn on_phone(config: Config, width: f32, height: f32) -> Self {
+        let calc = Self::new(config);
+        calc.ui.global::<Theme>().set_touch(true);
+        calc.ui
+            .window()
+            .set_size(slint::LogicalSize::new(width, height));
+        // Handlers of a changed size run with the next pass of the event loop.
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::ZERO);
+        calc
+    }
+
+    fn touch(&self, finger: i32, phase: TouchPhase, position: LogicalPosition) {
+        let event = InternalEvent::Touch {
+            id: finger,
+            position: (position.x, position.y).into(),
+            phase,
+            event_time: None,
+            history: Default::default(),
+        };
+        self.ui
+            .window()
+            .dispatch_event(WindowEvent::internal(event));
+    }
+
+    fn tracing(&self) -> bool {
+        self.readout().1.starts_with("x = ")
+    }
+}
+
+#[test]
+fn every_control_fits_and_suits_a_finger() {
+    // The smallest phone still common, a current one, and both on their side,
+    // without the system bars. The limits are what the smallest leaves the
+    // scientific keypad; elsewhere the keys get 44 and more.
+    for (width, height) in [
+        (360.0, 616.0),
+        (412.0, 868.0),
+        (616.0, 336.0),
+        (868.0, 388.0),
+    ] {
+        for &mode in Mode::ALL {
+            for &topic in Topic::ALL {
+                let mut config = topic_config(topic);
+                config.mode = mode;
+                config.key_height = 48.0;
+                let calc = Calculator::on_phone(config, width, height);
+                let screen = format!("{mode:?} {topic:?} {width}x{height}");
+                for button in buttons(&calc.ui) {
+                    let label = button.accessible_label().unwrap();
+                    let (corner, size) = (button.absolute_position(), button.size());
+                    assert!(
+                        size.width >= 33.0 && size.height >= 31.0,
+                        "{label:?} is {size:?} on {screen}"
+                    );
+                    assert!(
+                        corner.x >= 0.0
+                            && corner.y >= 0.0
+                            && corner.x + size.width <= width
+                            && corner.y + size.height <= height,
+                        "{label:?} is at {corner:?} on {screen}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn buttons(ui: &AppWindow) -> Vec<ElementHandle> {
+    ElementQuery::from_root(ui)
+        .match_accessible_role(AccessibleRole::Button)
+        .find_all()
+}
+
+#[test]
+fn digits_have_the_largest_keys() {
+    for mode in [Mode::Basic, Mode::Scientific, Mode::Finance] {
+        let calc = Calculator::in_mode(mode);
+        let width = |label: &str| calc.place(label, 1.0, 0.0).x - calc.place(label, 0.0, 0.0).x;
+        for other in ["÷", "×", "−", "+", "AC", "√"] {
+            assert!(width("5") > 1.25 * width(other), "{other} in {mode:?}");
+        }
+    }
+}
+
+#[test]
+fn the_keypad_moves_beside_the_canvas_when_the_phone_is_turned() {
+    let calc = Calculator::on_phone(topic_config(Topic::Graph), 412.0, 868.0);
+    let below =
+        |calc: &Calculator| calc.place("TRACE", 0.0, 0.0).y > calc.place("Plot", 0.0, 1.0).y;
+    assert!(below(&calc));
+    let turn = |width, height| {
+        calc.ui
+            .window()
+            .set_size(slint::LogicalSize::new(width, height));
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::ZERO);
+    };
+    turn(868.0, 388.0);
+    assert!(!below(&calc));
+    assert!(calc.place("TRACE", 0.0, 0.0).x > calc.place("Plot", 1.0, 0.0).x);
+    calc.click("Keypad");
+    assert!(
+        calc.place("Plot", 1.0, 0.0).x > 800.0,
+        "the plot gets the width"
+    );
+    calc.click("Keypad");
+    turn(412.0, 868.0);
+    assert!(below(&calc));
+}
+
+#[test]
+fn the_line_never_asks_for_the_system_keyboard_on_touch_screens() {
+    let calc = Calculator::on_phone(Config::default(), 412.0, 868.0);
+    // Slint asks when a line that is not read-only is focused or tapped.
+    let line = ElementHandle::find_by_accessible_label(&calc.ui, "Expression").next();
+    let line = line.unwrap();
+    assert_eq!(line.accessible_read_only(), Some(true));
+    calc.click("6 × 7");
+    assert_eq!(calc.input(), "6*7");
+    calc.enter("+1");
+    assert_eq!(calc.result(), "43", "an attached keyboard works");
+    assert_eq!(line.accessible_read_only(), Some(true));
+}
+
+#[test]
+fn back_closes_what_is_open_and_then_leaves() {
+    let calc = Calculator::on_phone(config(Mode::Scientific), 412.0, 868.0);
+    calc.keys("1");
+    calc.click("Constants");
+    calc.press(Key::Back);
+    assert!(!calc.ui.get_constants_open());
+    calc.click("SOLVER");
+    calc.press(Key::Back);
+    assert!(!calc.ui.get_panel_open());
+    calc.click("STO");
+    calc.press(Key::Back);
+    assert!(calc.ui.get_prompt().is_empty());
+    let text = Key::Back.into();
+    let answer = calc
+        .ui
+        .window()
+        .dispatch_event_with_result(WindowEvent::KeyPressed { text });
+    assert_ne!(answer.unwrap(), WindowEventDispatchResult::Accepted);
+    assert_eq!(calc.input(), "1");
+}
+
+#[test]
+fn constants_are_searched_with_the_keypad() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    calc.click("2 × Constants P L A N K ⌫ C space R INSERT");
+    assert_eq!(calc.input(), "2*{hbar}");
+    calc.click("Constants Z Z INSERT");
+    assert!(calc.ui.get_constants_open(), "there is nothing to insert");
+}
+
+#[test]
+fn a_pinch_zooms_around_the_fingers_without_tracing() {
+    let calc = with_functions(&["0"]);
+    // Both fingers on the curve, where a tap would start the trace.
+    let (left, right) = (calc.place("Plot", 0.4, 0.5), calc.place("Plot", 0.6, 0.5));
+    calc.touch(0, TouchPhase::Started, left);
+    calc.touch(1, TouchPhase::Started, right);
+    // The first 8 pixels only decide that this is a pinch.
+    calc.touch(1, TouchPhase::Moved, calc.place("Plot", 0.65, 0.5));
+    calc.touch(0, TouchPhase::Moved, calc.place("Plot", 0.15, 0.5));
+    calc.touch(1, TouchPhase::Ended, calc.place("Plot", 0.65, 0.5));
+    calc.touch(0, TouchPhase::Ended, calc.place("Plot", 0.15, 0.5));
+    // From 0.25 to 0.5 of the width is twice as large. What was between the
+    // fingers, at 0.525 (x = 0.5), is now at 0.4: the window is 10 wide.
+    assert_eq!(calc.readout().0, "x: -3.5 … 6.5");
+    assert!(!calc.tracing(), "{:?}", calc.readout());
+    calc.touch(0, TouchPhase::Started, left);
+    calc.touch(0, TouchPhase::Ended, left);
+    assert!(calc.tracing(), "a tap still traces");
 }

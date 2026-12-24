@@ -30,7 +30,7 @@ component Row inherits Rectangle {
     accessible-item-selected: selected;
     accessible-action-default => { touch.clicked(); }
 
-    height: max(36px, value.preferred-height + 14px);
+    height: max(Theme.target(36px), value.preferred-height + 14px);
     border-radius: Theme.radius;
     background: selected ? Theme.surface : touch.has-hover ? Theme.surface.with-alpha(50%) : transparent;
 
@@ -72,7 +72,7 @@ component Row inherits Rectangle {
                 // An empty row has nothing to switch on yet.
                 property <bool> active: root.data.on && root.data.value != "";
 
-                width: 40px;
+                width: Theme.target(40px);
                 font-size: 12px;
                 label: root.data.on ? "ON" : "OFF";
                 accessible-label: root.data.label + " " + self.label;
@@ -88,7 +88,7 @@ component Row inherits Rectangle {
             padding-bottom: 4px;
 
             for arrow[i] in ["‹", "›"]: Tile {
-                width: 32px;
+                width: Theme.target(32px);
                 label: arrow;
                 base: transparent;
                 clicked => { root.cycle(i * 2 - 1); }
@@ -127,9 +127,9 @@ export component PanelView inherits Rectangle {
 
             Tile {
                 width: 64px;
-                height: 30px;
+                height: Theme.target(30px);
                 label: "CLOSE";
-                font-size: 12px;
+                symbol: "✕";
                 clicked => { root.close(); }
             }
         }

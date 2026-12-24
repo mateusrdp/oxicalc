@@ -44,6 +44,14 @@ export global Theme {
         return curves[slot];
     }
 
+    // Phones and tablets: no mouse, and no keyboard to count on.
+    in property <bool> touch: Platform.os == OperatingSystemType.android || Platform.os == OperatingSystemType.ios;
+    // The height or width of a control that is `length` long under a mouse.
+    // Fingers need at least 44px.
+    public pure function target(length: length) -> length {
+        return touch ? max(length, 44px) : length;
+    }
+
     out property <string> font: "monospace";
     out property <length> gap: 4px;
     out property <length> radius: 6px;
