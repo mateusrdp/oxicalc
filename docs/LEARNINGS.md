@@ -235,3 +235,22 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
 - Working driver + phase scripts: `/tmp/opencode/v04-driver.py`
   (importlib-imported by `t8-verify.py` / `t11-verify.py`; recreate
   from this entry if /tmp is wiped).
+
+## 2026-12-24 — Slint input handling
+
+- A callback cannot be entered again while it is running: the inner call does
+  nothing, silently. A handler that dispatches key events must not be the one
+  those events lead to (`key-pressed` and `run` in `app.slint`).
+- `Window::dispatch_event(KeyPressed { text })` accepts several characters at
+  once, and a `TextInput` inserts them at the caret. This is the supported way
+  to build an on-screen keyboard. The caret offset properties of `TextInput`
+  are documented as internal.
+- Initial focus comes from `forward-focus` on the **window**; on a nested
+  `FocusScope` it only applies once that scope is focused.
+- A `FocusScope` takes the focus when an empty part of it is clicked. Set
+  `focus-on-click: false` when it only exists to capture keys.
+- `TextInput` does not scroll; move its `x` in `cursor-position-changed`.
+- Every `ElementHandle` lookup, by accessible label too, needs the compiler's
+  debug info: `CompilerConfiguration::with_debug_info(true)` in `build.rs`.
+- Without a window manager an Xvfb window keeps its preferred size and is cut
+  off by a smaller display. Resize it (`win.configure`) before judging layout.

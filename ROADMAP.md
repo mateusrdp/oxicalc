@@ -178,23 +178,19 @@ Moved behind the GUI input layer by D-036 (2026-12-21).
 - [ ] Complex numbers only if already free from earlier milestones;
       otherwise skip
 
-Polish carry-overs to fold in (recorded in journal 004 + 005,
-user-approved deferrals; move with the matrix milestone per D-036):
+How it fits the code (since the v0.4 review, D-045):
 
-- [ ] Fix Scientific strip last-row clipping at the app's preferred 620px
-      height (v0.2 origin; tighten sci-strip row heights/spacing or raise
-      `preferred-height`; re-verify with the Xvfb matrix driver)
-- [ ] History display ignores the configured notation mode (M2 debt)
-- [ ] Remove dead clamp in `main.rs` (M4 debt)
-- [ ] Close the `69!` / `1E5+1` golden-test gap
-- [ ] Replace the `÷` glyph with an accepted notation
-- [ ] De-duplicate the verbatim slint overlay blocks (Task 11 review M3)
-- [ ] REG mode: X/Y regression stages indistinguishable on screen — propose
-      a stage-suffixed result title (v0.4 follow-up, journal 005)
-- [ ] Post-poly-SOLVE the keypad is clipped ~23px at the preferred 880px
-      height (pre-existing v0.4 layout issue; re-verify with Xvfb driver)
-- [ ] Stat overlay OK keeps the overlay open (Enter parity, user decision
-      2026-12-22); revisit only if a touch user finds it surprising
+- Each matrix feature is a `Panel` in `oxicalc-app/src/panels`, with its
+  arithmetic in `src/math/matrix.rs`. Storage is a `Stored<Matrices>`.
+- The form has one column. The editor needs a grid row type, or one text row
+  per matrix row (`1, 2, 3`) reusing `number_list`; the second needs no new UI.
+- Evaluate `solve`, inverse and determinant through one LU factorization, and
+  report a singular matrix as `ERR: SINGULAR`.
+
+The polish carry-overs from v0.2–v0.4 are done (review, journal 006):
+keypad clipping at 620px and after a polynomial solve, history notation, the
+dead clamp, the `69!` and `1E5+1` goldens, the `÷` key, the duplicated
+overlays, and the ambiguous regression stages.
 
 ## v0.6 — Basic graphing  (moderate–hard) — deliberately scoped down
 

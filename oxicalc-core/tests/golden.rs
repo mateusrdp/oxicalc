@@ -8,27 +8,26 @@
 //!   (IEEE ops on exactly representable operands, published constants).
 //! - `Value`: absolute tolerance 1e-9 — results of `powf` or inexact
 //!   decimal arithmetic, where the last bits are implementation-defined.
+//! - `Relative`: relative tolerance 1e-13, for magnitudes where 1e-9 absolute is
+//!   meaningless.
 //! - `NaN`: the float backend yields NaN (TI-84 Real mode: ERR:NONREAL ANS).
 //! - `Err`: the exact `CalcError` the pipeline must produce.
 //!
-//! v0.2 (research doc `2026-12-18-v0.2-ti84-research.md`, cited per row as
-//! "item N"): the v0.1 table below is unchanged (all rows are radians and
-//! run through `evaluate`); v0.2 rows carry an explicit [`AngleUnit`] and
-//! run through `evaluate_with_settings`.
+//! "item N" and "SN" cite `docs/superpowers/specs/2026-12-18-v0.2-ti84-research.md`.
 
-use oxicalc_core::{
-    AngleUnit, CalcError, Limits, evaluate, evaluate_with_settings, evaluate_with_vars,
-};
+use oxicalc_core::{AngleUnit, CalcError, Settings, evaluate};
 
+#[derive(Debug)]
 enum Golden {
     Exact(f64),
     Value(f64),
+    Relative(f64),
     NaN,
     Err(CalcError),
 }
 
 // A function rather than a `const` because `CalcError` payloads are `String`
-// (not const-constructible); the plan's const-table shape is otherwise kept.
+// (not const-constructible).
 fn golden_table() -> Vec<(&'static str, Golden, &'static str)> {
     vec![
         (
@@ -125,8 +124,8 @@ fn golden_table() -> Vec<(&'static str, Golden, &'static str)> {
         ),
         (
             "(2+3",
-            Golden::Err(CalcError::UnexpectedEnd),
-            "parser contract",
+            Golden::Exact(5.0),
+            "TI-84 guidebook: close parentheses may be omitted at the end",
         ),
         (
             "2 3",
@@ -158,8 +157,7 @@ fn golden_table() -> Vec<(&'static str, Golden, &'static str)> {
     ]
 }
 
-// v0.2 table: (input, angle unit, expected, cited source). Angle is explicit
-// per row; v0.1 rows above are unaffected and stay radians.
+// Rows with an explicit angle unit; the table above is all radians.
 fn golden_table_v2() -> Vec<(&'static str, AngleUnit, Golden, &'static str)> {
     vec![
         // --- trig at multiples of π (research item 2) ---
@@ -190,26 +188,26 @@ fn golden_table_v2() -> Vec<(&'static str, AngleUnit, Golden, &'static str)> {
         (
             "sin(30)",
             AngleUnit::Deg,
-            Golden::Value(0.5),
+            Golden::Exact(0.5),
             "TI-84 DEG trig table",
         ),
         (
             "cos(60)",
             AngleUnit::Deg,
-            Golden::Value(0.5),
+            Golden::Exact(0.5),
             "TI-84 DEG trig table",
         ),
         (
             "tan(45)",
             AngleUnit::Deg,
-            Golden::Value(1.0),
+            Golden::Exact(1.0),
             "TI-84 DEG trig table",
         ),
         (
             "sin(180)",
             AngleUnit::Deg,
-            Golden::Value(0.0),
-            "f64 gives ~1.22e-16 (item 2); within tolerance of 0",
+            Golden::Exact(0.0),
+            "degrees reduce exactly before conversion",
         ),
         // --- inverse trig (items 2–3) ---
         (
@@ -411,91 +409,143 @@ fn golden_table_v2() -> Vec<(&'static str, AngleUnit, Golden, &'static str)> {
             Golden::Err(CalcError::DomainError),
             "item 5: non-integer factorial → ERR:DOMAIN",
         ),
+        // --- accuracy pins: references computed with exact integers or mpmath ---
+        (
+            "cos(90)",
+            AngleUnit::Deg,
+            Golden::Exact(0.0),
+            "Wolfram cos 90° = 0",
+        ),
+        (
+            "cos(-120)",
+            AngleUnit::Deg,
+            Golden::Value(-0.5),
+            "Wolfram cos 120° = -1/2",
+        ),
+        (
+            "sin(360000030)",
+            AngleUnit::Deg,
+            Golden::Exact(0.5),
+            "one million full turns plus 30°",
+        ),
+        (
+            "tan(-135)",
+            AngleUnit::Deg,
+            Golden::Exact(1.0),
+            "Wolfram tan 135° = -1",
+        ),
+        (
+            "tan(60)",
+            AngleUnit::Deg,
+            Golden::Value(1.7320508075688772),
+            "Wolfram √3",
+        ),
+        (
+            "tan(90)",
+            AngleUnit::Deg,
+            Golden::Err(CalcError::DomainError),
+            "TI-84: ERR:DOMAIN",
+        ),
+        (
+            "nthroot(3,64)",
+            AngleUnit::Rad,
+            Golden::Exact(4.0),
+            "4³ = 64",
+        ),
+        (
+            "nthroot(5,-243)",
+            AngleUnit::Rad,
+            Golden::Exact(-3.0),
+            "(-3)⁵ = -243",
+        ),
+        (
+            "0^-1",
+            AngleUnit::Rad,
+            Golden::Err(CalcError::DivideByZero),
+            "TI-84: ERR:DIVIDE BY 0",
+        ),
+        (
+            "69!",
+            AngleUnit::Rad,
+            Golden::Exact(1.711224524281413e98),
+            "TI-84 largest factorial; exact integer product",
+        ),
+        (
+            "170!",
+            AngleUnit::Rad,
+            Golden::Exact(7.257415615307999e306),
+            "exact integer product, correctly rounded",
+        ),
+        (
+            "171!",
+            AngleUnit::Rad,
+            Golden::Exact(f64::INFINITY),
+            "past the f64 range",
+        ),
+        (
+            "1E5+1",
+            AngleUnit::Rad,
+            Golden::Exact(100001.0),
+            "the + belongs to the sum, not the exponent",
+        ),
+        (
+            "1029ncr514",
+            AngleUnit::Rad,
+            Golden::Relative(1.4298206864989042e308),
+            "exact integer; intermediates exceed f64",
+        ),
+        (
+            "52ncr5",
+            AngleUnit::Rad,
+            Golden::Exact(2598960.0),
+            "poker hands",
+        ),
+        (
+            "round(1E300,15)",
+            AngleUnit::Rad,
+            Golden::Exact(1e300),
+            "nothing to round; scaling must not overflow",
+        ),
+        (
+            "x(x+1)",
+            AngleUnit::Rad,
+            Golden::Exact(12.0),
+            "implied multiplication after a variable, x = 3",
+        ),
     ]
 }
 
 #[test]
 fn golden_values() {
-    for (input, expected, source) in golden_table() {
-        match expected {
-            Golden::Exact(want) => {
-                let got = evaluate(input)
-                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
-                assert!(
-                    got == want,
-                    "{input:?}: expected exact {want}, got {got} [{source}]"
-                );
-            }
-            Golden::Value(want) => {
-                let got = evaluate(input)
-                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
-                assert!(
-                    (got - want).abs() < 1e-9,
-                    "{input:?}: expected ~{want}, got {got} [{source}]"
-                );
-            }
-            Golden::NaN => {
-                let got = evaluate(input)
-                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
-                assert!(
-                    got.is_nan(),
-                    "{input:?}: expected NaN, got {got} [{source}]"
-                );
-            }
-            Golden::Err(want) => {
-                let got = evaluate(input);
-                assert_eq!(got, Err(want.clone()), "{input:?} [{source}]");
-            }
-        }
+    let v1 = golden_table()
+        .into_iter()
+        .map(|(input, expected, source)| (input, AngleUnit::Rad, expected, source));
+    for (input, angle, expected, source) in v1.chain(golden_table_v2()) {
+        let settings = Settings {
+            angle,
+            ..Settings::default()
+        };
+        let got = evaluate(input, settings, &|name| (name == "x").then_some(3.0));
+        let matches = match (&expected, &got) {
+            (Golden::Exact(want), Ok(got)) => got == want,
+            (Golden::Value(want), Ok(got)) => (got - want).abs() < 1e-9,
+            (Golden::Relative(want), Ok(got)) => ((got - want) / want).abs() < 1e-13,
+            (Golden::NaN, Ok(got)) => got.is_nan(),
+            (Golden::Err(want), Err(got)) => got == want,
+            _ => false,
+        };
+        assert!(
+            matches,
+            "{input:?} [{angle:?}]: expected {expected:?}, got {got:?} [{source}]"
+        );
     }
 }
 
 #[test]
-fn golden_values_v2() {
-    for (input, angle, expected, source) in golden_table_v2() {
-        match expected {
-            Golden::Exact(want) => {
-                let got = evaluate_with_settings(input, |_| None, Limits::default(), angle)
-                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
-                assert!(
-                    got == want,
-                    "{input:?} [{angle:?}]: expected exact {want}, got {got} [{source}]"
-                );
-            }
-            Golden::Value(want) => {
-                let got = evaluate_with_settings(input, |_| None, Limits::default(), angle)
-                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
-                assert!(
-                    (got - want).abs() < 1e-9,
-                    "{input:?} [{angle:?}]: expected ~{want}, got {got} [{source}]"
-                );
-            }
-            Golden::NaN => {
-                let got = evaluate_with_settings(input, |_| None, Limits::default(), angle)
-                    .unwrap_or_else(|e| panic!("{input:?}: unexpected error: {e} [{source}]"));
-                assert!(
-                    got.is_nan(),
-                    "{input:?} [{angle:?}]: expected NaN, got {got} [{source}]"
-                );
-            }
-            Golden::Err(want) => {
-                let got = evaluate_with_settings(input, |_| None, Limits::default(), angle);
-                assert_eq!(got, Err(want.clone()), "{input:?} [{angle:?}] [{source}]");
-            }
-        }
+fn huge_counts_terminate() {
+    // These would loop for 2^53 or more steps without the overflow exits.
+    for input in ["1E300!", "1E300nPr1E300", "10000nCr5000", "1E300nCr5E299"] {
+        let got = evaluate(input, Settings::default(), &|_| None);
+        assert_eq!(got, Ok(f64::INFINITY), "{input}");
     }
-}
-
-#[test]
-fn ans_recall_via_variable_hook() {
-    // TI-84 ANS memory: the last result is reusable in expressions
-    // (Cengage TI-83/84 guide). v0.1 exposes it through the evaluator hook.
-    let result = evaluate_with_vars(
-        "ans+1",
-        |name| {
-            if name == "ans" { Some(41.0) } else { None }
-        },
-    )
-    .unwrap();
-    assert_eq!(result, 42.0);
 }

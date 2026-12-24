@@ -4,9 +4,41 @@ A native calculator app driven by keyboard and mouse/touch alike, with
 the TI-84 series as feature inspiration, written in Rust with
 [Slint](https://slint.rs).
 
-**Status:** pre-alpha — v0.1–v0.3 are done (basic, scientific, stat and
-finance modes); v0.4 (on-screen GUI input layer + mouse support) is the
-current milestone. See [ROADMAP.md](ROADMAP.md).
+**Status:** pre-alpha. v0.1–v0.4 are done: basic, scientific, statistics and
+finance modes, an equation solver and polynomial roots. Matrix mode (v0.5) is
+next. See [ROADMAP.md](ROADMAP.md).
+
+## Using it
+
+Everything works from the keyboard and from the on-screen keypad.
+
+| Keys | Action |
+|---|---|
+| Enter / Esc | Calculate / clear, or submit / close a panel |
+| Up, Down | Earlier and later expressions, or panel rows |
+| Left, Right | Move the caret, or change a panel's choice |
+| Ctrl+M | Setup: mode, formats, keypad, theme, limits |
+| Ctrl+E, Ctrl+P | Equation solver, polynomial roots |
+| Ctrl+S, then a letter | Store the last result in a variable |
+| Ctrl+L, Ctrl+1, Ctrl+R, Ctrl+D | Statistics: lists, 1-Var, regression, distributions |
+| Ctrl+T, Ctrl+I | Finance: TVM, interest |
+
+- `ans` is the last result; an operator on an empty line continues from it.
+- Parentheses still open at the end close themselves: `sin(30` works.
+- Panel fields take expressions, such as `30*12` or `ans/2`.
+- `x(x+1)` and `2π` multiply.
+
+## Code layout
+
+- `oxicalc-core`: the expression engine, without dependencies. `tokenizer` →
+  `parser` → `eval`, generic over a numeric `domain`.
+- `oxicalc-app/src/math`: solver, polynomials, regression, statistics,
+  distributions, finance. Pure functions.
+- `oxicalc-app/src/panels`: one `Panel` per feature, each a `form` plus a
+  `submit`.
+- `oxicalc-app/src/app.rs`: routes input to `model` and `panels`, then updates
+  the window. `keypad.rs` lists the keys; `storage.rs` saves the state files.
+- `oxicalc-app/ui`: the Slint view.
 
 ## Building
 
@@ -14,7 +46,7 @@ Prerequisites: Rust stable (≥ 1.95) via [rustup](https://rustup.rs).
 
 ```sh
 cargo build                     # build the workspace
-cargo run -p oxicalc-app        # run the app (Basic-mode UI from v0.1)
+cargo run --release             # run the app
 cargo test --all                # run all tests
 cargo fmt --all --check         # formatting gate
 cargo clippy --all-targets -- -D warnings   # lint gate

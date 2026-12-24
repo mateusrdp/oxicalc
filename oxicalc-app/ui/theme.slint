@@ -1,0 +1,25 @@
+import { Palette } from "std-widgets.slint";
+
+export enum ThemeChoice { system, dark, light }
+
+// Colours for both schemes.
+export global Theme {
+    in property <ThemeChoice> choice;
+    // Desktops that do not report a scheme get the dark one.
+    property <bool> dark: choice == ThemeChoice.dark
+        || (choice == ThemeChoice.system && Palette.color-scheme != ColorScheme.light);
+    out property <color> background: dark ? #1e1e2e : #eff1f5;
+    out property <color> surface: dark ? #313244 : #dce0e8;
+    out property <color> hover: dark ? #45475a : #ccd0da;
+    out property <color> pressed: dark ? #585b70 : #bcc0cc;
+    out property <color> text: dark ? #cdd6f4 : #303346;
+    out property <color> muted: dark ? #a6adc8 : #5c5f77;
+    out property <color> accent: dark ? #89b4fa : #1e56d6;
+    out property <color> on-accent: dark ? #11111b : #ffffff;
+    out property <color> function: dark ? #94e2d5 : #0f6b70;
+    out property <color> error: dark ? #f38ba8 : #c00f38;
+
+    out property <string> font: "monospace";
+    out property <length> gap: 4px;
+    out property <length> radius: 6px;
+}

@@ -12,10 +12,10 @@ deliberately audience-specific: do not merge them.
   `ydotool`, `xdotool` are absent). Installed and usable: `Xvfb`/`xvfb-run`,
   `ffmpeg` (x11grab), `python3-Xlib`, PIL.
 - To verify the UI without touching the live session: run the app on a
-  private `Xvfb` display sized to the window (420x620 for oxicalc), capture
+  private `Xvfb` display sized to the window (420x820 for oxicalc), capture
   it with `ffmpeg -f x11grab`, and inject keys/mouse with python-Xlib XTEST.
-  Click the input field first — there is no window manager, so nothing is
-  focused automatically. XTEST applies no modifiers: send shifted symbols
+  There is no window manager: set the X input focus on the window and resize
+  it to the display. XTEST applies no modifiers: send shifted symbols
   (`+ ( ) * ^ !`) with Shift held.
 - `docs/LEARNINGS.md` is the dated register of stack/machine learnings:
   **read it at session start and append new reusable learnings**.

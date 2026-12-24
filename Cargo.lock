@@ -3134,9 +3134,10 @@ dependencies = [
 
 [[package]]
 name = "oxicalc-app"
-version = "0.1.0"
+version = "0.4.1"
 dependencies = [
  "i-slint-backend-testing",
+ "libm",
  "oxicalc-core",
  "serde",
  "slint",
@@ -3147,7 +3148,7 @@ dependencies = [
 
 [[package]]
 name = "oxicalc-core"
-version = "0.1.0"
+version = "0.4.1"
 
 [[package]]
 name = "parking"

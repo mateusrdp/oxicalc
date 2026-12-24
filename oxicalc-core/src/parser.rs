@@ -1,826 +1,477 @@
 //! Pratt parser: turns tokens into an expression tree.
 //!
-//! Precedence and associativity match the TI-84 (verified against the
-//! TI-84 guidebook order-of-operations table, the CE EOS webhelp, and
-//! toolbox365): `+ -` lowest (left-assoc), `* /` (left-assoc), `nPr`/`nCr`
-//! (left-assoc, research item 4), `^` (right-assoc), postfix `%`/`!`
-//! tightest, unary minus looser than `^`. Implied multiplication
-//! (`2pi`, `2(3+4)`, research item 11) is inserted as explicit `*` by a
-//! token-stream pre-pass.
+//! Precedence follows the TI-84: `+ -`, then `* /` (including implied
+//! multiplication), then `nPr nCr`, then right-associative `^`, then postfix
+//! `% !`. Unary minus sits between `* /` and `nPr nCr`, so `-2^2` is −4.
 
+use crate::domain::Domain;
 use crate::error::CalcError;
-use crate::tokenizer::{Token, tokenize_with_positions};
+use crate::function::Function;
+use crate::tokenizer::{Spanned, Token, tokenize};
 
-/// A binary operator.
+/// A prefix or postfix operator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BinOp {
-    /// `+`
+pub enum UnaryOp {
+    Neg,
+    /// Divides by 100: `200+10%` is 200.1.
+    Percent,
+    Factorial,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BinaryOp {
     Add,
-    /// `-`
     Sub,
-    /// `*`
     Mul,
-    /// `/`
     Div,
-    /// `^`
     Pow,
-    /// `nPr` (permutations, TI-84 infix operator)
-    NPr,
-    /// `nCr` (combinations, TI-84 infix operator)
-    NCr,
+    /// `nPr`
+    Permutations,
+    /// `nCr`
+    Combinations,
 }
 
-/// An expression tree. Number literals stay as source text so any numeric
-/// domain can interpret them (D-008).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Expr {
-    /// A numeric literal, e.g. `"1.5"`.
-    Number(String),
-    /// An identifier, e.g. `"pi"`, `"e"`, `"ans"` (already lowercased).
-    Ident(String),
-    /// A function call, e.g. `sin(30)`, `nthroot(3, 8)`. The name is
-    /// already lowercased; arity was checked at parse time.
-    Call {
-        /// The function name.
+/// An expression tree over a domain's values. Literals and constants are
+/// already converted, so evaluating a tree repeatedly never re-parses text.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Expr<V> {
+    Value(V),
+    /// A name to resolve at evaluation time, in lowercase.
+    Variable {
         name: String,
-        /// The argument expressions, left to right.
-        args: Vec<Expr>,
+        position: usize,
     },
-    /// Postfix factorial: `3!`.
-    Fact(Box<Expr>),
-    /// Unary minus applied to an expression.
-    Neg(Box<Expr>),
-    /// Postfix percent: the operand divided by 100 (TI-84 semantics).
-    Percent(Box<Expr>),
-    /// A binary operation.
-    Bin {
-        /// The operator.
-        op: BinOp,
-        /// Left operand.
-        lhs: Box<Expr>,
-        /// Right operand.
-        rhs: Box<Expr>,
+    Unary {
+        op: UnaryOp,
+        operand: Box<Expr<V>>,
+    },
+    Binary {
+        op: BinaryOp,
+        lhs: Box<Expr<V>>,
+        rhs: Box<Expr<V>>,
+    },
+    Call {
+        function: Function,
+        args: Vec<Expr<V>>,
     },
 }
 
-/// Minimum binding power for the operand of unary minus. Chosen so `^`
-/// (lbp 4), `nPr`/`nCr` (lbp 3) and `*`/`/` (lbp 2) bind inside the
-/// operand (`-2^2` = -(2^2) = -4, `-2nPr3` = -(2nPr3)) while postfix
-/// `%`/`!` (lbp 5) also bind inside (`-50%` = -(50%), `-3!` = -(3!)).
-const UNARY_MINUS_OPERAND_MIN_BP: u8 = 2;
-
-/// Binding powers: (lbp, rbp). Left-associative ops use rbp = lbp + 1;
-/// right-associative `^` uses rbp = lbp. `nPr`/`nCr` sit between `^` and
-/// `*` per the TI-84 EOS order-of-operations table (research item 4).
-fn infix(token: &Token) -> Option<(BinOp, u8, u8)> {
-    match token {
-        Token::Plus => Some((BinOp::Add, 1, 2)),
-        Token::Minus => Some((BinOp::Sub, 1, 2)),
-        Token::Star => Some((BinOp::Mul, 2, 3)),
-        Token::Slash => Some((BinOp::Div, 2, 3)),
-        // `npr`/`ncr` are reserved identifiers (never variables), so they
-        // are recognised here by name rather than as dedicated tokens.
-        Token::Ident(name) if name == "npr" => Some((BinOp::NPr, 3, 4)),
-        Token::Ident(name) if name == "ncr" => Some((BinOp::NCr, 3, 4)),
-        Token::Caret => Some((BinOp::Pow, 4, 4)),
-        _ => None,
-    }
-}
-
-/// Binding power of the postfix tier: `%` and `!`, tightest of all.
-const POSTFIX_LBP: u8 = 5;
-
-/// Inclusive (min, max) argument counts for callable function names. A
-/// known name immediately followed by `(` is a call; any other identifier
-/// is a value. `npr`/`ncr` are infix operators, not calls, and `round`
-/// accepts one or two arguments (research item 9).
-fn arity(name: &str) -> Option<(usize, usize)> {
-    Some(match name {
-        "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "ln" | "log" | "exp" | "sqrt"
-        | "abs" | "int" => (1, 1),
-        "round" => (1, 2),
-        "min" | "max" | "nthroot" => (2, 2),
-        _ => return None,
-    })
-}
-
-/// Default cap on parser recursion depth (see [`Limits`]).
-pub const DEFAULT_MAX_DEPTH: usize = 256;
-
-/// Parser limits. v0.1 has a single limit: expression nesting depth.
-///
-/// Depth counts nested `parse_expr` frames: parenthesised sub-expressions,
-/// unary-minus chains and right-associative `^` chains each nest one frame
-/// per level, so the guard bounds stack usage regardless of input size.
-/// Flat operator chains (`1+1+1+...`) iterate within one frame and are
-/// unaffected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Limits {
-    /// Maximum parser recursion depth. Expressions nesting deeper are
-    /// rejected with [`CalcError::ExpressionTooDeep`].
-    pub max_depth: usize,
-}
-
-impl Default for Limits {
-    fn default() -> Self {
-        Self {
-            max_depth: DEFAULT_MAX_DEPTH,
-        }
-    }
-}
-
-struct Parser<'a> {
-    tokens: &'a [(Token, usize)],
-    pos: usize,
-    /// Current `parse_expr` recursion depth.
-    depth: usize,
-    /// Depth cap, from [`Limits`].
-    max_depth: usize,
-}
-
-impl<'a> Parser<'a> {
-    fn peek(&self) -> Option<&(Token, usize)> {
-        self.tokens.get(self.pos)
-    }
-
-    fn parse_expr(&mut self, min_bp: u8) -> Result<Expr, CalcError> {
-        // Depth guard (D-013): every recursive descent — parenthesised
-        // sub-expressions, unary chains, right-associative `^` chains —
-        // enters here, so one check covers all of them.
-        if self.depth >= self.max_depth {
-            return Err(CalcError::ExpressionTooDeep { depth: self.depth });
-        }
-        self.depth += 1;
-        let result = self.parse_expr_inner(min_bp);
-        self.depth -= 1;
-        result
-    }
-
-    fn parse_expr_inner(&mut self, min_bp: u8) -> Result<Expr, CalcError> {
-        let mut lhs = self.parse_prefix()?;
-        while let Some((token, _)) = self.peek() {
-            // Postfix tier (tightest): `%` and `!` chain left-to-right at
-            // the same level, so `5!%` is (5!)%.
-            if matches!(token, Token::Percent | Token::Fact) {
-                // Tier guard, currently unreachable (review M-1): no infix op
-                // binds at or above POSTFIX_LBP, so `min_bp` never reaches 5.
-                // Kept because it mirrors the infix path's `lbp < min_bp`
-                // check — a future tighter-binding op must not swallow the
-                // postfix operators.
-                if POSTFIX_LBP < min_bp {
-                    break;
-                }
-                // Postfix ops apply to the result so far, so chained
-                // percents nest: `50%%` is (50/100)/100 = 0.005 (D-014).
-                // The TI-84's behaviour for repeated percents is not
-                // documented and was not verified; kept as-is pending a
-                // citable reference.
-                // Read the token kind before advancing so the borrow from
-                // `peek()` ends before `self.pos` is mutated.
-                let is_fact = matches!(token, Token::Fact);
-                self.pos += 1;
-                lhs = if is_fact {
-                    Expr::Fact(Box::new(lhs))
-                } else {
-                    Expr::Percent(Box::new(lhs))
-                };
-                continue;
-            }
-            let Some((op, lbp, rbp)) = infix(token) else {
-                break;
-            };
-            if lbp < min_bp {
-                break;
-            }
-            self.pos += 1;
-            let rhs = self.parse_expr(rbp)?;
-            lhs = Expr::Bin {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-            };
-        }
-        Ok(lhs)
-    }
-
-    fn parse_prefix(&mut self) -> Result<Expr, CalcError> {
-        let Some((token, position)) = self.peek() else {
-            return Err(CalcError::UnexpectedEnd);
-        };
-        // Clone so the borrow of `self` ends before we advance `self.pos`.
-        let token = token.clone();
-        let position = *position;
-        match token {
-            Token::Number(text) => {
-                self.pos += 1;
-                Ok(Expr::Number(text))
-            }
-            Token::Ident(name) => {
-                // `npr`/`ncr` are reserved operator names (research item
-                // 4), never values or variables: using one where an operand
-                // is expected is a syntax error.
-                if name == "npr" || name == "ncr" {
-                    return Err(CalcError::Unexpected {
-                        found: name,
-                        position,
-                    });
-                }
-                self.pos += 1;
-                // A known function name followed by `(` is a call (TI-84
-                // prefix syntax). Unknown names stay identifiers, so
-                // `foo(2)` is a syntax error (trailing `(`) rather than a
-                // call to something undefined.
-                if let Some((lo, hi)) = arity(&name)
-                    && matches!(self.peek(), Some((Token::LParen, _)))
-                {
-                    self.pos += 1;
-                    let args = self.parse_call_args()?;
-                    if args.len() < lo || args.len() > hi {
-                        return Err(CalcError::WrongArgumentCount {
-                            name,
-                            expected: (lo, hi),
-                            found: args.len(),
-                        });
-                    }
-                    return Ok(Expr::Call { name, args });
-                }
-                Ok(Expr::Ident(name))
-            }
-            Token::Minus => {
-                self.pos += 1;
-                let operand = self.parse_expr(UNARY_MINUS_OPERAND_MIN_BP)?;
-                Ok(Expr::Neg(Box::new(operand)))
-            }
-            Token::LParen => {
-                self.pos += 1;
-                let inner = self.parse_expr(0)?;
-                // Clone so no borrow of `self` is held across `self.pos += 1`.
-                match self.peek().cloned() {
-                    Some((Token::RParen, _)) => {
-                        self.pos += 1;
-                        Ok(inner)
-                    }
-                    Some((token, position)) => Err(CalcError::Unexpected {
-                        found: token.describe(),
-                        position,
-                    }),
-                    None => Err(CalcError::UnexpectedEnd),
-                }
-            }
-            _ => Err(CalcError::Unexpected {
-                found: token.describe(),
-                position,
-            }),
-        }
-    }
-
-    /// Parse the argument list of a call: the opening `(` is already
-    /// consumed. Expressions are separated by commas; an empty list is
-    /// allowed (the arity check in [`Parser::parse_prefix`] then rejects
-    /// it for functions that need arguments). Each argument recurses
-    /// through [`Parser::parse_expr`], so the depth guard covers nested
-    /// calls.
-    fn parse_call_args(&mut self) -> Result<Vec<Expr>, CalcError> {
-        let mut args = Vec::new();
-        if matches!(self.peek(), Some((Token::RParen, _))) {
-            self.pos += 1;
-            return Ok(args);
-        }
-        loop {
-            args.push(self.parse_expr(0)?);
-            match self.peek().cloned() {
-                Some((Token::Comma, _)) => self.pos += 1,
-                Some((Token::RParen, _)) => {
-                    self.pos += 1;
-                    break;
-                }
-                Some((token, position)) => {
-                    return Err(CalcError::Unexpected {
-                        found: token.describe(),
-                        position,
-                    });
-                }
-                None => return Err(CalcError::UnexpectedEnd),
-            }
-        }
-        Ok(args)
-    }
-}
-
-/// Insert explicit `*` tokens for implied multiplication (research item
-/// 11) into the token stream. The comparison is always between adjacent
-/// *original* tokens, so inserted stars never chain or interact.
-fn insert_implicit_multiplication(tokens: &[(Token, usize)]) -> Vec<(Token, usize)> {
-    let mut out: Vec<(Token, usize)> = Vec::with_capacity(tokens.len());
-    for (index, (token, position)) in tokens.iter().enumerate() {
-        if index > 0 && implicit_mult_between(&tokens[index - 1].0, token) {
-            // The inserted `*` carries the right-hand token's position.
-            out.push((Token::Star, *position));
-        }
-        out.push((token.clone(), *position));
-    }
-    out
-}
-
-/// Whether an implied `*` belongs between the adjacent tokens `left` and
-/// `right`. The left side must be a complete value — number, `)`, or a
-/// postfix `%`/`!` result — and the right side the start of an operand:
-/// `(`, a number, or an identifier that is not the reserved operator
-/// name. Identifier → number deliberately does not fire: `e5` stays a
-/// syntax error, which is what keeps `2e5` unambiguously one scientific
-/// literal (design call 6).
-fn implicit_mult_between(left: &Token, right: &Token) -> bool {
-    let left_is_value = matches!(
-        left,
-        Token::Number(_) | Token::RParen | Token::Percent | Token::Fact
-    );
-    let right_starts_operand = match right {
-        Token::LParen | Token::Number(_) => true,
-        Token::Ident(name) => name != "npr" && name != "ncr",
-        _ => false,
-    };
-    left_is_value && right_starts_operand
-}
-
-/// Parse `input` into an expression tree with the default limits.
-pub fn parse(input: &str) -> Result<Expr, CalcError> {
-    parse_with_limits(input, Limits::default())
-}
-
-/// Parse `input` into an expression tree, enforcing `limits`.
-pub fn parse_with_limits(input: &str, limits: Limits) -> Result<Expr, CalcError> {
-    let raw_tokens = tokenize_with_positions(input)?;
-    if raw_tokens.is_empty() {
-        return Err(CalcError::EmptyExpression);
-    }
-    let tokens = insert_implicit_multiplication(&raw_tokens);
-    let mut parser = Parser {
-        tokens: &tokens,
-        pos: 0,
-        depth: 0,
-        max_depth: limits.max_depth,
-    };
-    let expr = parser.parse_expr(0)?;
-    if let Some((token, position)) = parser.peek() {
-        return Err(CalcError::Unexpected {
-            found: token.describe(),
-            position: *position,
-        });
-    }
-    Ok(expr)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn n(text: &str) -> Expr {
-        Expr::Number(text.into())
-    }
-
-    fn bin(op: BinOp, lhs: Expr, rhs: Expr) -> Expr {
-        Expr::Bin {
+impl<V> Expr<V> {
+    pub fn binary(op: BinaryOp, lhs: Self, rhs: Self) -> Self {
+        Self::Binary {
             op,
             lhs: Box::new(lhs),
             rhs: Box::new(rhs),
         }
     }
 
-    #[test]
-    fn precedence_mul_over_add() {
-        assert_eq!(
-            parse("2+3*4").unwrap(),
-            bin(BinOp::Add, n("2"), bin(BinOp::Mul, n("3"), n("4")))
-        );
-    }
-
-    #[test]
-    fn parentheses_group() {
-        assert_eq!(
-            parse("(2+3)*4").unwrap(),
-            bin(BinOp::Mul, bin(BinOp::Add, n("2"), n("3")), n("4"))
-        );
-    }
-
-    #[test]
-    fn mul_div_left_associative() {
-        assert_eq!(
-            parse("8/2*4").unwrap(),
-            bin(BinOp::Mul, bin(BinOp::Div, n("8"), n("2")), n("4"))
-        );
-    }
-
-    #[test]
-    fn pow_right_associative() {
-        assert_eq!(
-            parse("2^3^2").unwrap(),
-            bin(BinOp::Pow, n("2"), bin(BinOp::Pow, n("3"), n("2")))
-        );
-    }
-
-    #[test]
-    fn unary_minus_looser_than_pow() {
-        // TI-84: -2^2 = -4, i.e. -(2^2)
-        assert_eq!(
-            parse("-2^2").unwrap(),
-            Expr::Neg(Box::new(bin(BinOp::Pow, n("2"), n("2"))))
-        );
-    }
-
-    #[test]
-    fn unary_minus_in_pow_exponent() {
-        assert_eq!(
-            parse("2^-3").unwrap(),
-            bin(BinOp::Pow, n("2"), Expr::Neg(Box::new(n("3"))))
-        );
-    }
-
-    #[test]
-    fn percent_postfix() {
-        assert_eq!(parse("50%").unwrap(), Expr::Percent(Box::new(n("50"))));
-    }
-
-    #[test]
-    fn percent_in_addition() {
-        // TI-84: 200+10% = 200.1, i.e. 200 + (10%)
-        assert_eq!(
-            parse("200+10%").unwrap(),
-            bin(BinOp::Add, n("200"), Expr::Percent(Box::new(n("10"))))
-        );
-    }
-
-    #[test]
-    fn percent_binds_tighter_than_pow() {
-        // TI-84: 4^50% = 4^(0.5) = 2
-        assert_eq!(
-            parse("4^50%").unwrap(),
-            bin(BinOp::Pow, n("4"), Expr::Percent(Box::new(n("50"))))
-        );
-    }
-
-    #[test]
-    fn unary_minus_applies_to_percent() {
-        assert_eq!(
-            parse("-50%").unwrap(),
-            Expr::Neg(Box::new(Expr::Percent(Box::new(n("50")))))
-        );
-    }
-
-    #[test]
-    fn identifier() {
-        assert_eq!(parse("pi").unwrap(), Expr::Ident("pi".into()));
-    }
-
-    #[test]
-    fn empty_expression() {
-        assert_eq!(parse(""), Err(CalcError::EmptyExpression));
-        assert_eq!(parse("   "), Err(CalcError::EmptyExpression));
-    }
-
-    #[test]
-    fn incomplete_expression() {
-        assert_eq!(parse("2+"), Err(CalcError::UnexpectedEnd));
-        assert_eq!(parse("(2+3"), Err(CalcError::UnexpectedEnd));
-    }
-
-    #[test]
-    fn trailing_tokens_rejected() {
-        // A `)` cannot follow a complete expression (no implicit mult with
-        // `)`, which is not an operand start).
-        assert_eq!(
-            parse("2 )"),
-            Err(CalcError::Unexpected {
-                found: ")".into(),
-                position: 2
-            })
-        );
-    }
-
-    #[test]
-    fn leading_rparen_rejected() {
-        assert_eq!(
-            parse(")"),
-            Err(CalcError::Unexpected {
-                found: ")".into(),
-                position: 0
-            })
-        );
-    }
-
-    #[test]
-    fn depth_limit_rejects_nested_parens() {
-        // A `max_depth` of 2 allows the top-level frame plus one nesting
-        // level; a second nesting level is rejected.
-        let limits = Limits { max_depth: 2 };
-        assert!(parse_with_limits("(1)", limits).is_ok());
-        assert_eq!(
-            parse_with_limits("((1))", limits),
-            Err(CalcError::ExpressionTooDeep { depth: 2 })
-        );
-    }
-
-    #[test]
-    fn depth_limit_rejects_long_pow_chains() {
-        // Right-associative `^` nests one parser frame per operand, so a
-        // 302-operand chain overflows the default limit.
-        let mut chain = String::from("2");
-        for _ in 0..301 {
-            chain.push_str("^2");
+    fn unary(op: UnaryOp, operand: Self) -> Self {
+        Self::Unary {
+            op,
+            operand: Box::new(operand),
         }
-        assert!(matches!(
-            parse_with_limits(&chain, Limits::default()),
+    }
+
+    /// Fail on the first variable that `known` does not accept.
+    pub fn check_variables(&self, known: &dyn Fn(&str) -> bool) -> Result<(), CalcError> {
+        match self {
+            Self::Value(_) => Ok(()),
+            Self::Variable { name, .. } if known(name) => Ok(()),
+            Self::Variable { name, position } => Err(CalcError::UnknownIdentifier {
+                name: name.clone(),
+                position: *position,
+            }),
+            Self::Unary { operand, .. } => operand.check_variables(known),
+            Self::Binary { lhs, rhs, .. } => {
+                lhs.check_variables(known)?;
+                rhs.check_variables(known)
+            }
+            Self::Call { args, .. } => args.iter().try_for_each(|arg| arg.check_variables(known)),
+        }
+    }
+}
+
+/// Default limit on expression nesting.
+pub const DEFAULT_MAX_DEPTH: usize = 256;
+
+/// Largest nesting limit honoured. Parsing and evaluation recurse, so an
+/// unbounded limit would let a long input overflow the stack.
+pub const MAX_DEPTH_LIMIT: usize = 512;
+
+/// Binding power of unary minus's operand.
+const NEG_OPERAND_POWER: u8 = 2;
+
+/// Operator with its left and right binding powers. Equal powers make `^`
+/// right-associative.
+fn infix(token: &Token) -> Option<(BinaryOp, u8, u8)> {
+    Some(match token {
+        Token::Plus => (BinaryOp::Add, 1, 2),
+        Token::Minus => (BinaryOp::Sub, 1, 2),
+        Token::Star => (BinaryOp::Mul, 2, 3),
+        Token::Slash => (BinaryOp::Div, 2, 3),
+        Token::Ident(name) if name == "npr" => (BinaryOp::Permutations, 3, 4),
+        Token::Ident(name) if name == "ncr" => (BinaryOp::Combinations, 3, 4),
+        Token::Caret => (BinaryOp::Pow, 4, 4),
+        _ => return None,
+    })
+}
+
+/// Parse `input` in domain `D`. Parentheses left open at the end of the input
+/// are closed implicitly, as on the TI-84.
+pub fn parse<D: Domain>(input: &str, max_depth: usize) -> Result<Expr<D::Value>, CalcError> {
+    let tokens = tokenize(input)?;
+    if tokens.is_empty() {
+        return Err(CalcError::EmptyExpression);
+    }
+    let mut parser = Parser::<D> {
+        tokens: &tokens,
+        next: 0,
+        depth: 0,
+        max_depth: max_depth.min(MAX_DEPTH_LIMIT),
+        domain: std::marker::PhantomData,
+    };
+    let expr = parser.expression(0)?;
+    match parser.peek() {
+        None => Ok(expr),
+        Some(_) => Err(parser.unexpected()),
+    }
+}
+
+struct Parser<'a, D> {
+    tokens: &'a [Spanned],
+    next: usize,
+    depth: usize,
+    max_depth: usize,
+    domain: std::marker::PhantomData<D>,
+}
+
+impl<'a, D: Domain> Parser<'a, D> {
+    fn peek(&self) -> Option<&'a Token> {
+        self.tokens.get(self.next).map(|(token, _)| token)
+    }
+
+    /// Consume the next token if it is `expected`.
+    fn accept(&mut self, expected: &Token) -> bool {
+        let found = self.peek() == Some(expected);
+        self.next += usize::from(found);
+        found
+    }
+
+    /// The error for the next token not fitting here.
+    fn unexpected(&self) -> CalcError {
+        match self.tokens.get(self.next) {
+            Some((token, position)) => CalcError::Unexpected {
+                found: token.describe(),
+                position: *position,
+            },
+            None => CalcError::UnexpectedEnd,
+        }
+    }
+
+    /// Consume a `)`, which the end of the input stands in for.
+    fn close_paren(&mut self) -> Result<(), CalcError> {
+        if self.accept(&Token::RParen) || self.peek().is_none() {
+            Ok(())
+        } else {
+            Err(self.unexpected())
+        }
+    }
+
+    /// Parse operators binding at least as tightly as `min_power`. All
+    /// recursion passes through here, so one check bounds the depth.
+    fn expression(&mut self, min_power: u8) -> Result<Expr<D::Value>, CalcError> {
+        if self.depth >= self.max_depth {
+            return Err(CalcError::ExpressionTooDeep {
+                max_depth: self.max_depth,
+            });
+        }
+        self.depth += 1;
+        let mut lhs = self.operand()?;
+        while let Some(token) = self.peek() {
+            // Nothing binds tighter than the postfix operators.
+            let postfix = match token {
+                Token::Percent => Some(UnaryOp::Percent),
+                Token::Fact => Some(UnaryOp::Factorial),
+                _ => None,
+            };
+            if let Some(op) = postfix {
+                self.next += 1;
+                lhs = Expr::unary(op, lhs);
+                continue;
+            }
+            let explicit = infix(token);
+            let Some((op, left_power, right_power)) =
+                explicit.or_else(|| self.implied_multiplication(token))
+            else {
+                break;
+            };
+            if left_power < min_power {
+                break;
+            }
+            self.next += usize::from(explicit.is_some());
+            lhs = Expr::binary(op, lhs, self.expression(right_power)?);
+        }
+        self.depth -= 1;
+        Ok(lhs)
+    }
+
+    /// Two adjacent operands multiply: `2π`, `2(3+4)`, `x(x+1)`. A name
+    /// followed by a number does not, so `x2` stays an error instead of
+    /// silently meaning 2x.
+    fn implied_multiplication(&self, token: &Token) -> Option<(BinaryOp, u8, u8)> {
+        let multiplies = match token {
+            Token::LParen | Token::Ident(_) => true,
+            Token::Number(_) => !matches!(self.tokens[self.next - 1].0, Token::Ident(_)),
+            _ => false,
+        };
+        if multiplies {
+            infix(&Token::Star)
+        } else {
+            None
+        }
+    }
+
+    fn operand(&mut self) -> Result<Expr<D::Value>, CalcError> {
+        let Some((token, position)) = self.tokens.get(self.next) else {
+            return Err(CalcError::UnexpectedEnd);
+        };
+        if infix(token).is_some() && *token != Token::Minus {
+            return Err(self.unexpected());
+        }
+        match token {
+            Token::Number(text) => {
+                self.next += 1;
+                D::literal(text)
+                    .map(Expr::Value)
+                    .ok_or_else(|| CalcError::InvalidNumber {
+                        text: text.clone(),
+                        position: *position,
+                    })
+            }
+            Token::Ident(name) => {
+                self.next += 1;
+                self.named(name, *position)
+            }
+            Token::Minus => {
+                self.next += 1;
+                let operand = self.expression(NEG_OPERAND_POWER)?;
+                Ok(Expr::unary(UnaryOp::Neg, operand))
+            }
+            Token::LParen => {
+                self.next += 1;
+                let inner = self.expression(0)?;
+                self.close_paren()?;
+                Ok(inner)
+            }
+            _ => Err(self.unexpected()),
+        }
+    }
+
+    /// A constant, a function call, or a variable.
+    fn named(&mut self, name: &str, position: usize) -> Result<Expr<D::Value>, CalcError> {
+        let constant = |value: Option<D::Value>, name| {
+            value
+                .map(Expr::Value)
+                .ok_or(CalcError::UnsupportedConstant { name })
+        };
+        match name {
+            "pi" => return constant(D::pi(), "pi"),
+            "e" => return constant(D::e(), "e"),
+            _ => {}
+        }
+        if let Some(function) = Function::from_name(name)
+            && self.accept(&Token::LParen)
+        {
+            let args = self.arguments()?;
+            function.check_arity(args.len())?;
+            return Ok(Expr::Call { function, args });
+        }
+        Ok(Expr::Variable {
+            name: name.to_string(),
+            position,
+        })
+    }
+
+    /// Comma-separated arguments up to the closing `)`.
+    fn arguments(&mut self) -> Result<Vec<Expr<D::Value>>, CalcError> {
+        let mut args = Vec::new();
+        if self.accept(&Token::RParen) {
+            return Ok(args);
+        }
+        loop {
+            args.push(self.expression(0)?);
+            if !self.accept(&Token::Comma) {
+                self.close_paren()?;
+                return Ok(args);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::FloatDomain;
+
+    /// Render a tree as an s-expression, so expected trees stay readable.
+    fn show(expr: &Expr<f64>) -> String {
+        match expr {
+            Expr::Value(v) => v.to_string(),
+            Expr::Variable { name, .. } => name.clone(),
+            Expr::Unary { op, operand } => format!("({op:?} {})", show(operand)),
+            Expr::Binary { op, lhs, rhs } => format!("({op:?} {} {})", show(lhs), show(rhs)),
+            Expr::Call { function, args } => {
+                let args: Vec<_> = args.iter().map(show).collect();
+                format!("({function:?} {})", args.join(" "))
+            }
+        }
+    }
+
+    fn tree(input: &str) -> String {
+        show(&parse::<FloatDomain>(input, DEFAULT_MAX_DEPTH).unwrap())
+    }
+
+    fn error(input: &str) -> CalcError {
+        parse::<FloatDomain>(input, DEFAULT_MAX_DEPTH).unwrap_err()
+    }
+
+    #[track_caller]
+    fn check(cases: &[(&str, &str)]) {
+        for (input, expected) in cases {
+            assert_eq!(tree(input), *expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn precedence_and_associativity() {
+        check(&[
+            ("2+3*4", "(Add 2 (Mul 3 4))"),
+            ("(2+3)*4", "(Mul (Add 2 3) 4)"),
+            ("8/2*4", "(Mul (Div 8 2) 4)"),
+            ("2^3^2", "(Pow 2 (Pow 3 2))"),
+            ("2+3nPr4", "(Add 2 (Permutations 3 4))"),
+            ("2*3nPr4", "(Mul 2 (Permutations 3 4))"),
+            ("2^3nPr4", "(Permutations (Pow 2 3) 4)"),
+            ("5 nCr 2 NPR 1", "(Permutations (Combinations 5 2) 1)"),
+        ]);
+    }
+
+    #[test]
+    fn unary_operators() {
+        check(&[
+            ("-2^2", "(Neg (Pow 2 2))"),
+            ("2^-3", "(Pow 2 (Neg 3))"),
+            ("-50%", "(Neg (Percent 50))"),
+            ("-3!", "(Neg (Factorial 3))"),
+            ("200+10%", "(Add 200 (Percent 10))"),
+            ("4^50%", "(Pow 4 (Percent 50))"),
+            ("5!%", "(Percent (Factorial 5))"),
+        ]);
+    }
+
+    #[test]
+    fn calls() {
+        check(&[
+            ("sin (30)", "(Sin 30)"),
+            ("sin(cos(0))", "(Sin (Cos 0))"),
+            ("nthroot(3, 8)", "(NthRoot 3 8)"),
+            ("round(2)", "(Round 2)"),
+            ("round(2,3)", "(Round 2 3)"),
+        ]);
+        for (input, function, expected, found) in [
+            ("sin(1,2)", Function::Sin, (1, 1), 2),
+            ("sin()", Function::Sin, (1, 1), 0),
+            ("min(1)", Function::Min, (2, 2), 1),
+            ("round(1,2,3)", Function::Round, (1, 2), 3),
+        ] {
+            assert_eq!(
+                error(input),
+                CalcError::WrongArgumentCount {
+                    function,
+                    expected,
+                    found
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn implied_multiplication() {
+        check(&[
+            ("2ans", "(Mul 2 ans)"),
+            ("2(3+4)", "(Mul 2 (Add 3 4))"),
+            ("(2)(3)", "(Mul 2 3)"),
+            ("3sin(30)", "(Mul 3 (Sin 30))"),
+            ("5!2", "(Mul (Factorial 5) 2)"),
+            ("2 3", "(Mul 2 3)"),
+            ("x(x+1)", "(Mul x (Add x 1))"),
+            ("2x^2", "(Mul 2 (Pow x 2))"),
+            ("a b", "(Mul a b)"),
+        ]);
+        // A name followed by a number is a typo, not a product.
+        assert_eq!(
+            error("x2"),
+            CalcError::Unexpected {
+                found: "2".into(),
+                position: 1
+            }
+        );
+    }
+
+    #[test]
+    fn open_parentheses_close_at_the_end() {
+        check(&[
+            ("(2+3", "(Add 2 3)"),
+            ("2*(3+(4", "(Mul 2 (Add 3 4))"),
+            ("max(1,sin(2", "(Max 1 (Sin 2))"),
+        ]);
+        assert_eq!(error("sin("), CalcError::UnexpectedEnd);
+        assert_eq!(error("(2+"), CalcError::UnexpectedEnd);
+    }
+
+    #[test]
+    fn errors_carry_positions() {
+        for (input, position) in [("2 )", 2), (")", 0), ("npr", 0), ("2+*3", 2), ("2π)", 3)] {
+            assert_eq!(error(input).position(), Some(position), "{input}");
+        }
+        assert_eq!(error("2npr"), CalcError::UnexpectedEnd);
+        assert_eq!(error("  "), CalcError::EmptyExpression);
+    }
+
+    #[test]
+    fn check_variables_reports_the_first_unknown() {
+        let expr = parse::<FloatDomain>("sin(x)+pi*y!", 256).unwrap();
+        assert_eq!(expr.check_variables(&|_| true), Ok(()));
+        assert_eq!(
+            expr.check_variables(&|name| name == "x"),
+            Err(CalcError::UnknownIdentifier {
+                name: "y".into(),
+                position: 10
+            })
+        );
+    }
+
+    #[test]
+    fn depth_is_limited() {
+        let nested = |input: &str, max_depth| parse::<FloatDomain>(input, max_depth);
+        let too_deep = Err(CalcError::ExpressionTooDeep { max_depth: 2 });
+        for (shallow, deep) in [
+            ("(1)", "((1))"),
+            ("-1", "--1"),
+            ("2^2", "2^2^2"),
+            ("sin(1)", "sin(sin(1))"),
+        ] {
+            assert!(nested(shallow, 2).is_ok(), "{shallow}");
+            assert_eq!(nested(deep, 2), too_deep, "{deep}");
+        }
+        // Flat chains do not nest.
+        assert!(nested(&format!("1{}", "+1".repeat(500)), 2).is_ok());
+        // The configured limit cannot exceed what the stack can hold.
+        assert_eq!(
+            nested(&"sin(".repeat(5000), usize::MAX),
             Err(CalcError::ExpressionTooDeep {
-                depth: DEFAULT_MAX_DEPTH
+                max_depth: MAX_DEPTH_LIMIT
             })
-        ));
-        // A chain within the limit still parses.
-        let mut ok_chain = String::from("2");
-        for _ in 0..100 {
-            ok_chain.push_str("^2");
-        }
-        assert!(parse_with_limits(&ok_chain, Limits::default()).is_ok());
-    }
-
-    #[test]
-    fn depth_limit_rejects_unary_chains() {
-        // Each unary minus nests one parser frame via its operand.
-        let deep = format!("{}1", "-".repeat(300));
-        assert!(matches!(
-            parse_with_limits(&deep, Limits { max_depth: 100 }),
-            Err(CalcError::ExpressionTooDeep { .. })
-        ));
-        let shallow = format!("{}1", "-".repeat(50));
-        assert!(parse_with_limits(&shallow, Limits { max_depth: 100 }).is_ok());
-    }
-
-    #[test]
-    fn depth_guard_does_not_punish_flat_expressions() {
-        // Left-associative chains iterate within one frame, so breadth is
-        // not bounded by the depth guard (input length is capped by the app).
-        let mut input = String::from("1");
-        for _ in 0..500 {
-            input.push_str("+1");
-        }
-        assert!(parse_with_limits(&input, Limits::default()).is_ok());
-    }
-
-    // --- v0.2: function calls, factorial, nPr/nCr, implicit mult ---
-
-    fn call(name: &str, args: Vec<Expr>) -> Expr {
-        Expr::Call {
-            name: name.into(),
-            args,
-        }
-    }
-
-    #[test]
-    fn function_call_parses() {
-        assert_eq!(parse("sin(30)").unwrap(), call("sin", vec![n("30")]));
-        assert_eq!(
-            parse("sin (30)").unwrap(),
-            call("sin", vec![n("30")]),
-            "space between name and `(` is still a call"
-        );
-    }
-
-    #[test]
-    fn function_call_two_args() {
-        assert_eq!(
-            parse("min(1,2)").unwrap(),
-            call("min", vec![n("1"), n("2")])
-        );
-        assert_eq!(
-            parse("nthroot(3, 8)").unwrap(),
-            call("nthroot", vec![n("3"), n("8")])
-        );
-    }
-
-    #[test]
-    fn nested_calls() {
-        assert_eq!(
-            parse("sin(cos(0))").unwrap(),
-            call("sin", vec![call("cos", vec![n("0")])])
-        );
-    }
-
-    #[test]
-    fn unknown_ident_before_lparen_is_not_a_call() {
-        // `a(2)` is not implicit multiplication (design call 6: the left
-        // side of implied `*` is a complete value — number, `)`, postfix —
-        // never an identifier), so the `(` is trailing and rejected.
-        assert_eq!(
-            parse("a(2)"),
-            Err(CalcError::Unexpected {
-                found: "(".into(),
-                position: 1
-            })
-        );
-    }
-
-    #[test]
-    fn function_arity_enforced() {
-        assert_eq!(
-            parse("sin(1,2)"),
-            Err(CalcError::WrongArgumentCount {
-                name: "sin".into(),
-                expected: (1, 1),
-                found: 2
-            })
-        );
-        assert_eq!(
-            parse("min(1)"),
-            Err(CalcError::WrongArgumentCount {
-                name: "min".into(),
-                expected: (2, 2),
-                found: 1
-            })
-        );
-        assert_eq!(
-            parse("round(1,2,3)"),
-            Err(CalcError::WrongArgumentCount {
-                name: "round".into(),
-                expected: (1, 2),
-                found: 3
-            })
-        );
-        assert_eq!(
-            parse("sin()"),
-            Err(CalcError::WrongArgumentCount {
-                name: "sin".into(),
-                expected: (1, 1),
-                found: 0
-            })
-        );
-        // `round` accepts 1 or 2 arguments.
-        assert!(parse("round(2)").is_ok());
-        assert!(parse("round(2,3)").is_ok());
-    }
-
-    #[test]
-    fn factorial_postfix() {
-        assert_eq!(parse("3!").unwrap(), Expr::Fact(Box::new(n("3"))));
-    }
-
-    #[test]
-    fn factorial_percent_chain() {
-        // Postfix ops chain left-to-right at the same tier: (5!)%.
-        assert_eq!(
-            parse("5!%").unwrap(),
-            Expr::Percent(Box::new(Expr::Fact(Box::new(n("5")))))
-        );
-        assert_eq!(
-            parse("50%2").unwrap(),
-            bin(BinOp::Mul, Expr::Percent(Box::new(n("50"))), n("2"),),
-            "implicit mult after postfix % (design call 6)"
-        );
-    }
-
-    #[test]
-    fn negative_factorial_is_neg_of_fact() {
-        // TI-84: -3! = -(3!) = -6.
-        assert_eq!(
-            parse("-3!").unwrap(),
-            Expr::Neg(Box::new(Expr::Fact(Box::new(n("3")))))
-        );
-    }
-
-    #[test]
-    fn npr_ncr_precedence_between_pow_and_mul() {
-        // TI-84 EOS (research S4): nPr/nCr sit between ^ and * (÷).
-        // 2+3nPr4 = 2 + (3nPr4)
-        assert_eq!(
-            parse("2+3nPr4").unwrap(),
-            bin(BinOp::Add, n("2"), bin(BinOp::NPr, n("3"), n("4")),)
-        );
-        // 2*3nPr4 = 2 * (3nPr4)
-        assert_eq!(
-            parse("2*3nPr4").unwrap(),
-            bin(BinOp::Mul, n("2"), bin(BinOp::NPr, n("3"), n("4")),)
-        );
-        // 2^3nPr4 = (2^3) nPr 4
-        assert_eq!(
-            parse("2^3nPr4").unwrap(),
-            bin(BinOp::NPr, bin(BinOp::Pow, n("2"), n("3")), n("4"),)
-        );
-    }
-
-    #[test]
-    fn npr_ncr_case_and_spaces() {
-        // Identifiers are lowercased at lex time, so nPr/NPR/npr agree, and
-        // surrounding whitespace is irrelevant.
-        assert_eq!(parse("5 nCr 2").unwrap(), bin(BinOp::NCr, n("5"), n("2")));
-        assert_eq!(parse("5NPR2").unwrap(), bin(BinOp::NPr, n("5"), n("2")));
-        assert_eq!(
-            parse("2nPr3nPr4").unwrap(),
-            bin(BinOp::NPr, bin(BinOp::NPr, n("2"), n("3")), n("4"),),
-            "left-associative within the tier"
-        );
-    }
-
-    #[test]
-    fn npr_is_not_an_operand() {
-        // `2npr` does not become `2 * npr`: npr/ncr are reserved operator
-        // names, excluded from the implicit-mult right-hand set, so the
-        // parser expects an operand after the operator and hits end of input.
-        assert_eq!(parse("2npr"), Err(CalcError::UnexpectedEnd));
-        // A bare reserved name where an operand is expected is a syntax
-        // error, never a variable lookup or value.
-        assert_eq!(
-            parse("npr"),
-            Err(CalcError::Unexpected {
-                found: "npr".into(),
-                position: 0
-            })
-        );
-    }
-
-    #[test]
-    fn implicit_mul_number_ident() {
-        // ROADMAP example: 2π.
-        assert_eq!(
-            parse("2π").unwrap(),
-            bin(BinOp::Mul, n("2"), Expr::Ident("pi".into()))
-        );
-        assert_eq!(
-            parse("2pi").unwrap(),
-            bin(BinOp::Mul, n("2"), Expr::Ident("pi".into()))
-        );
-        // 3 sin(30): the call binds, then implicit mult.
-        assert_eq!(
-            parse("3sin(30)").unwrap(),
-            bin(BinOp::Mul, n("3"), call("sin", vec![n("30")]))
-        );
-        // 2Ans (TI-84 implied multiplication with Ans).
-        assert_eq!(
-            parse("2Ans").unwrap(),
-            bin(BinOp::Mul, n("2"), Expr::Ident("ans".into()))
-        );
-    }
-
-    #[test]
-    fn implicit_mul_number_paren() {
-        // ROADMAP example: 2(3+4).
-        assert_eq!(
-            parse("2(3+4)").unwrap(),
-            bin(BinOp::Mul, n("2"), bin(BinOp::Add, n("3"), n("4")))
-        );
-        assert_eq!(parse("2(3)").unwrap(), bin(BinOp::Mul, n("2"), n("3")));
-    }
-
-    #[test]
-    fn implicit_mul_rparen_ident() {
-        // sin(30)cos(45) chains via implied mult after `)`.
-        assert_eq!(
-            parse("(2+1)pi").unwrap(),
-            bin(
-                BinOp::Mul,
-                bin(BinOp::Add, n("2"), n("1")),
-                Expr::Ident("pi".into())
-            )
-        );
-        assert_eq!(parse("(2)(3)").unwrap(), bin(BinOp::Mul, n("2"), n("3")));
-    }
-
-    #[test]
-    fn implicit_mul_postfix_operand() {
-        // A postfix result is a complete value: 5!2 = (5!) * 2.
-        assert_eq!(
-            parse("5!2").unwrap(),
-            bin(BinOp::Mul, Expr::Fact(Box::new(n("5"))), n("2"))
-        );
-    }
-
-    #[test]
-    fn implicit_mul_number_number() {
-        // Design call 6: number followed by number is implied multiplication
-        // (supersedes v0.1's no-implicit-mult pin on "2 3").
-        assert_eq!(parse("2 3").unwrap(), bin(BinOp::Mul, n("2"), n("3")));
-    }
-
-    #[test]
-    fn implicit_mul_skips_ident_to_number() {
-        // Design call 6: identifier → number does NOT fire. `e5` lexes as
-        // Ident("e") + Number("5") (idents consume letters only), and the
-        // stray number is a syntax error — this is what keeps `2e5` (one
-        // scientific literal) unambiguous.
-        assert_eq!(
-            parse("e5"),
-            Err(CalcError::Unexpected {
-                found: "5".into(),
-                position: 1
-            })
-        );
-    }
-
-    #[test]
-    fn call_depth_counted() {
-        // Call arguments recurse through parse_expr, so the depth guard
-        // covers nested calls like every other construct.
-        let limits = Limits { max_depth: 2 };
-        assert!(parse_with_limits("sin(1)", limits).is_ok());
-        assert_eq!(
-            parse_with_limits("sin(sin(1))", limits),
-            Err(CalcError::ExpressionTooDeep { depth: 2 })
         );
     }
 }

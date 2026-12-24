@@ -1,126 +1,59 @@
-//! Session history with TI-84-style ANS and arrow-key recall.
+//! Session history: past calculations and recall of their expressions.
 
-use crate::format::format_result;
-
-/// One submitted expression and its formatted result.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One calculation. The value is kept rather than its text, so the display
+/// can follow the current notation.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Entry {
-    pub expr: String,
-    pub result: String,
+    pub expression: String,
+    pub value: f64,
 }
 
-/// Position of the Up/Down recall cursor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum Recall {
-    /// Not recalling; Up starts from the newest entry.
-    #[default]
-    Fresh,
-    /// Recalling the entry at this index.
-    At(usize),
-}
-
-/// Session history: submitted expressions, `ANS`, and arrow-key recall.
-///
-/// Recall walks the history like a shell (readline): Up moves toward older
-/// entries, Down toward newer; at either end the key is a no-op (`None`),
-/// and Down past the newest clears recall so Up restarts from the newest.
-#[derive(Debug, Clone, Default)]
+/// Past entries plus a recall cursor that walks them like a shell's history.
+#[derive(Debug, Default)]
 pub struct History {
     entries: Vec<Entry>,
-    ans: Option<f64>,
-    recall: Recall,
+    /// Index of the recalled entry, and the unfinished line it replaced.
+    recalled: Option<(usize, String)>,
 }
 
 impl History {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Record a submitted expression and its numeric result; updates `ANS`
-    /// and resets recall.
-    pub fn push(&mut self, expr: &str, result: f64) {
+    pub fn push(&mut self, expression: &str, value: f64) {
         self.entries.push(Entry {
-            expr: expr.to_string(),
-            result: format_result(result),
+            expression: expression.to_string(),
+            value,
         });
-        self.ans = Some(result);
-        self.recall = Recall::Fresh;
+        self.recalled = None;
     }
 
-    /// The most recent numeric result (TI-84 `ANS`), if anything was
-    /// submitted successfully yet.
-    pub fn ans(&self) -> Option<f64> {
-        self.ans
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
     }
 
-    /// Recall toward older entries (Up). The first call returns the newest
-    /// entry; `None` once the oldest has been reached (Up is then a no-op).
-    pub fn recall_prev(&mut self) -> Option<String> {
-        match self.recall {
-            Recall::Fresh => {
-                let last = self.entries.len().checked_sub(1)?;
-                self.recall = Recall::At(last);
-                Some(self.entries[last].expr.clone())
-            }
-            Recall::At(i) => {
-                if i > 0 {
-                    self.recall = Recall::At(i - 1);
-                    Some(self.entries[i - 1].expr.clone())
-                } else {
-                    None
-                }
-            }
-        }
+    /// The expression before the recalled one, or the newest. `line` is
+    /// remembered so that [`History::newer`] can return to it.
+    pub fn older(&mut self, line: &str) -> Option<&str> {
+        let (index, draft) = match self.recalled.take() {
+            None => (self.entries.len().checked_sub(1)?, line.to_string()),
+            Some((index, draft)) => (index.saturating_sub(1), draft),
+        };
+        self.recalled = Some((index, draft));
+        Some(&self.entries[index].expression)
     }
 
-    /// Recall toward newer entries (Down). `None` when there is nothing to
-    /// recall downward; past the newest it clears recall so Up restarts from
-    /// the newest.
-    pub fn recall_next(&mut self) -> Option<String> {
-        match self.recall {
-            Recall::At(i) if i + 1 < self.entries.len() => {
-                self.recall = Recall::At(i + 1);
-                Some(self.entries[i + 1].expr.clone())
-            }
-            // Fresh, or already at the newest: clear any recall state.
-            _ => {
-                self.recall = Recall::Fresh;
-                None
-            }
-        }
+    /// The expression after the recalled one; past the newest, the line that
+    /// was being typed when recall started.
+    pub fn newer(&mut self) -> Option<String> {
+        let (index, draft) = self.recalled.take()?;
+        let Some(entry) = self.entries.get(index + 1) else {
+            return Some(draft);
+        };
+        self.recalled = Some((index + 1, draft));
+        Some(entry.expression.clone())
     }
 
-    /// The expr of entry *i*, for click-to-recall; `None` when *i* is out
-    /// of range.
-    pub fn entry_expr(&self, i: usize) -> Option<&str> {
-        self.entries.get(i).map(|e| e.expr.as_str())
-    }
-
-    /// History as display text: per entry, the expression on one line and
-    /// `= <result>` on the next; entries joined by newlines. An empty
-    /// history gives an empty string.
-    ///
-    /// Test-only since v0.4 Task 10: the view renders the per-entry
-    /// `entry_texts` model as clickable rows, so the joined string no
-    /// longer has a production caller (kept as the reference format the
-    /// row strings join into).
-    #[cfg(test)]
-    pub fn history_text(&self) -> String {
-        self.entries
-            .iter()
-            .map(|e| format!("{}\n= {}", e.expr, e.result))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
-    /// One display string per entry, in the same per-entry format as the
-    /// test-only `history_text`: `"{expr}\n= {result}"`. An empty history
-    /// gives an empty vector.
-    pub fn entry_texts(&self) -> Vec<String> {
-        self.entries
-            .iter()
-            .map(|e| format!("{}\n= {}", e.expr, e.result))
-            .collect()
+    /// Forget the recall position, because the line was edited.
+    pub fn stop_recall(&mut self) {
+        self.recalled = None;
     }
 }
 
@@ -129,107 +62,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn push_stores_formatted_result_and_ans() {
-        let mut h = History::new();
-        h.push("2+3", 5.0);
-        assert_eq!(h.ans(), Some(5.0));
-        assert_eq!(h.history_text(), "2+3\n= 5");
+    fn recall_walks_both_ways_and_restores_the_draft() {
+        let mut history = History::default();
+        assert_eq!(history.older("draft"), None);
+        assert_eq!(history.newer(), None);
+        history.push("1+1", 2.0);
+        history.push("2+2", 4.0);
+        assert_eq!(history.older("draft"), Some("2+2"));
+        assert_eq!(history.older("2+2"), Some("1+1"));
+        assert_eq!(history.older("1+1"), Some("1+1"));
+        assert_eq!(history.newer().as_deref(), Some("2+2"));
+        assert_eq!(history.newer().as_deref(), Some("draft"));
+        assert_eq!(history.newer(), None);
     }
 
     #[test]
-    fn empty_history_text_is_empty() {
-        let h = History::new();
-        assert_eq!(h.history_text(), "");
-        assert_eq!(h.ans(), None);
-    }
-
-    #[test]
-    fn recall_navigation_and_boundaries() {
-        let mut h = History::new();
-        h.push("1+1", 2.0);
-        h.push("2+2", 4.0);
-
-        // Up: newest first, then older; no-op once the oldest is reached.
-        assert_eq!(h.recall_prev(), Some("2+2".to_string()));
-        assert_eq!(h.recall_prev(), Some("1+1".to_string()));
-        assert_eq!(h.recall_prev(), None);
-
-        // Down: back toward newest; past the newest clears recall.
-        assert_eq!(h.recall_next(), Some("2+2".to_string()));
-        assert_eq!(h.recall_next(), None);
-
-        // After clearing, Up starts from the newest again.
-        assert_eq!(h.recall_prev(), Some("2+2".to_string()));
-    }
-
-    #[test]
-    fn recall_on_empty_history() {
-        let mut h = History::new();
-        assert_eq!(h.recall_prev(), None);
-        assert_eq!(h.recall_next(), None);
-    }
-
-    #[test]
-    fn push_resets_recall() {
-        let mut h = History::new();
-        h.push("1+1", 2.0);
-        assert_eq!(h.recall_prev(), Some("1+1".to_string())); // mid-recall
-        h.push("9*9", 81.0);
-        // Recall restarted: newest first.
-        assert_eq!(h.recall_prev(), Some("9*9".to_string()));
-        assert_eq!(h.ans(), Some(81.0));
-    }
-
-    #[test]
-    fn history_text_joins_entries() {
-        let mut h = History::new();
-        h.push("1+1", 2.0);
-        h.push("2+2", 4.0);
-        assert_eq!(h.history_text(), "1+1\n= 2\n2+2\n= 4");
-    }
-
-    #[test]
-    fn entry_texts_one_per_entry() {
-        let mut h = History::new();
-        h.push("1+1", 2.0);
-        h.push("2+2", 4.0);
-        assert_eq!(
-            h.entry_texts(),
-            vec!["1+1\n= 2".to_string(), "2+2\n= 4".to_string()]
-        );
-    }
-
-    #[test]
-    fn entry_texts_empty() {
-        let h = History::new();
-        assert!(h.entry_texts().is_empty());
-    }
-
-    #[test]
-    fn entry_expr_bounds() {
-        let mut h = History::new();
-        h.push("1+1", 2.0);
-        h.push("2+2", 4.0);
-        assert_eq!(h.entry_expr(0), Some("1+1"));
-        assert_eq!(h.entry_expr(1), Some("2+2"));
-        assert_eq!(h.entry_expr(2), None);
-        assert_eq!(h.entry_expr(99), None);
-    }
-
-    #[test]
-    fn entry_texts_matches_history_text_split() {
-        let mut h = History::new();
-        h.push("1+1", 2.0);
-        h.push("2+2", 4.0);
-        // The per-entry strings join back into history_text() exactly.
-        assert_eq!(h.history_text(), h.entry_texts().join("\n"));
-        // Pair-wise split of history_text() yields the same entry strings.
-        let text = h.history_text();
-        let lines: Vec<&str> = text.split('\n').collect();
-        let pairs: Vec<String> = lines
-            .chunks(2)
-            .map(|c| format!("{}\n{}", c[0], c[1]))
-            .collect();
-        assert_eq!(pairs, h.entry_texts());
+    fn a_new_entry_or_an_edit_restarts_recall() {
+        let mut history = History::default();
+        history.push("1", 1.0);
+        history.push("2", 2.0);
+        history.older("");
+        history.older("");
+        history.push("3", 3.0);
+        assert_eq!(history.older(""), Some("3"));
+        history.older("");
+        history.stop_recall();
+        assert_eq!(history.older(""), Some("3"));
     }
 }

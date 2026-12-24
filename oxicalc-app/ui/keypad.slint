@@ -1,0 +1,104 @@
+import { Theme } from "theme.slint";
+
+export enum KeyRole { digit, operator, function, primary, disabled }
+
+// What pressing a key does. `type` and `operator` enter the key's text.
+export enum Command {
+    type,
+    operator,
+    backspace,
+    clear,
+    enter,
+    older,
+    newer,
+    close,
+    store,
+    recall,
+    letter,
+    settings,
+    solver,
+    poly,
+    lists,
+    one-var,
+    regression,
+    distribution,
+    tvm,
+    interest,
+}
+
+// `x` and `width` are fractions of the keypad's width.
+export struct KeySpec {
+    label: string,
+    text: string,
+    command: Command,
+    role: KeyRole,
+    row: int,
+    x: float,
+    width: float,
+}
+
+// A labelled touch target. Not a `Button`: those take keyboard focus.
+export component Tile inherits Rectangle {
+    in property <string> label;
+    in property <length> font-size: 16px;
+    in property <color> label-color: Theme.text;
+    in property <color> base: Theme.surface;
+    in property <bool> enabled: true;
+    callback clicked <=> touch.clicked;
+
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { touch.clicked(); }
+
+    // Tiles in a layout share its width equally, whatever their labels.
+    min-width: 0;
+    preferred-width: 0;
+    border-radius: Theme.radius;
+    background: !enabled ? transparent
+        : touch.pressed ? Theme.pressed
+        : touch.has-hover ? base.mix(Theme.pressed, 60%)
+        : base;
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.label;
+        color: root.enabled ? root.label-color : Theme.muted.with-alpha(50%);
+        font-family: Theme.font;
+        font-size: root.font-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea { enabled: root.enabled; }
+}
+
+// Keys are placed by fraction rather than in a GridLayout, so rows with
+// different key counts share the same edges.
+export component Keypad inherits Rectangle {
+    in property <[KeySpec]> keys;
+    in property <int> rows: 1;
+    callback pressed(KeySpec);
+
+    property <length> pitch: (root.height + Theme.gap) / max(1, root.rows);
+
+    min-height: root.rows * 34px - Theme.gap;
+    preferred-height: root.rows * 46px - Theme.gap;
+    max-height: root.rows * 46px - Theme.gap;
+
+    for key in root.keys: Tile {
+        x: key.x * (root.width + Theme.gap);
+        y: key.row * root.pitch;
+        width: key.width * (root.width + Theme.gap) - Theme.gap;
+        height: root.pitch - Theme.gap;
+        label: key.label;
+        enabled: key.role != KeyRole.disabled;
+        base: key.role == KeyRole.primary ? Theme.accent : Theme.surface;
+        label-color: key.role == KeyRole.primary ? Theme.on-accent
+            : key.role == KeyRole.operator ? Theme.accent
+            : key.role == KeyRole.function ? Theme.function
+            : Theme.text;
+        clicked => { root.pressed(key); }
+    }
+}

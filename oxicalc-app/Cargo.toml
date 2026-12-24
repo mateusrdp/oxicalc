@@ -12,8 +12,9 @@ authors.workspace = true
 slint = { workspace = true }
 serde = { workspace = true }
 toml = { workspace = true }
-# Statistical distributions (D-025); app-only, core stays dependency-free.
+# Statistical distributions (D-025, D-044).
 statrs = { version = "0.18", default-features = false }
+libm = "0.2"
 oxicalc-core = { path = "../oxicalc-core" }
 
 [build-dependencies]

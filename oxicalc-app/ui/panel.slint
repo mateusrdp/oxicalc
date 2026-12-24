@@ -1,0 +1,150 @@
+import { Theme } from "theme.slint";
+import { Tile } from "keypad.slint";
+
+// One row of a panel's form. Choice rows cycle through fixed options; the
+// others hold typed text.
+export struct FormRow {
+    label: string,
+    value: string,
+    choice: bool,
+}
+
+component Row inherits Rectangle {
+    in property <FormRow> data;
+    in property <bool> selected;
+    callback clicked <=> touch.clicked;
+    callback cycle(int);
+    // The row was selected and should be visible.
+    callback reveal;
+
+    changed selected => {
+        if (self.selected) { root.reveal(); }
+    }
+
+    accessible-role: list-item;
+    accessible-label: data.label + ": " + data.value;
+    accessible-item-selected: selected;
+    accessible-action-default => { touch.clicked(); }
+
+    height: max(36px, value.preferred-height + 14px);
+    border-radius: Theme.radius;
+    background: selected ? Theme.surface : touch.has-hover ? Theme.surface.with-alpha(50%) : transparent;
+
+    touch := TouchArea { }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+
+        Text {
+            text: root.data.label;
+            color: Theme.muted;
+            font-family: Theme.font;
+            font-size: 15px;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+        }
+
+        // The selected row wraps so that all of a long value stays visible.
+        value := Text {
+            text: root.selected && !root.data.choice ? root.data.value + "▏" : root.data.value;
+            color: root.data.choice ? Theme.accent : Theme.text;
+            font-family: Theme.font;
+            font-size: 15px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0;
+            wrap: root.selected ? char-wrap : no-wrap;
+            overflow: elide;
+        }
+
+        if root.data.choice: HorizontalLayout {
+            spacing: Theme.gap;
+            padding-top: 4px;
+            padding-bottom: 4px;
+
+            for arrow[i] in ["‹", "›"]: Tile {
+                width: 32px;
+                label: arrow;
+                base: transparent;
+                clicked => { root.cycle(i * 2 - 1); }
+            }
+        }
+    }
+}
+
+export component PanelView inherits Rectangle {
+    in property <string> title;
+    in property <[FormRow]> rows;
+    in property <int> selected;
+    in property <string> hint;
+    in property <string> error;
+    callback close;
+    callback select(int);
+    callback cycle(int, int);
+
+    background: Theme.background;
+
+    // Keeps clicks between the rows from reaching the view underneath.
+    TouchArea { }
+
+    VerticalLayout {
+        spacing: 8px;
+
+        HorizontalLayout {
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-family: Theme.font;
+                font-size: 18px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Tile {
+                width: 64px;
+                height: 30px;
+                label: "CLOSE";
+                font-size: 12px;
+                clicked => { root.close(); }
+            }
+        }
+
+        scroll := Flickable {
+            vertical-stretch: 1;
+            content-height: list.preferred-height;
+
+            list := VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+
+                for row[i] in root.rows: Row {
+                    data: row;
+                    selected: i == root.selected;
+                    clicked => {
+                        // Tapping a choice changes it; tapping text focuses it.
+                        if (row.choice) { root.cycle(i, 1); } else { root.select(i); }
+                    }
+                    cycle(delta) => { root.cycle(i, delta); }
+                    reveal => {
+                        if (self.y + scroll.content-y < 0) {
+                            scroll.content-y = -self.y;
+                        } else if (self.y + self.height + scroll.content-y > scroll.height) {
+                            scroll.content-y = scroll.height - self.y - self.height;
+                        }
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: root.error != "" ? root.error : root.hint;
+            color: root.error != "" ? Theme.error : Theme.muted;
+            font-family: Theme.font;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+}
