@@ -676,3 +676,42 @@ state machine, a set of callbacks and an overlay.
 Tests click elements by accessible label and dispatch key events. Tests that
 invoked callbacks directly could not notice that the `÷` key entered `*`, or
 that a click on an empty area disabled the keyboard.
+
+## D-047 — nalgebra 0.35 with `std` only (accepted, 2026-12-24)
+
+Implements D-037. `default-features = false, features = ["std"]`: matrices of a
+chosen size need an allocator, and `std` also provides `f64` arithmetic. The
+default `macros` feature is left out. `alloc` + `libm` was rejected because it
+routes elementary functions through software.
+
+## D-048 — Matrix mode (accepted, 2026-12-24)
+
+- **Reached by a fifth mode tab, MAT**, like statistics and finance. Its keypad
+  row opens two panels: EDIT (Ctrl+G) and MATH (Ctrl+O).
+- **Matrices** are `[A]`…`[J]` and `[Ans]`, up to 10×10, kept in
+  `matrices.toml`. The limit keeps one text row per matrix row and a result
+  readable on a phone screen.
+- **Entry** is one text row per matrix row, read by the same list reader as the
+  statistics lists, so no grid widget is needed.
+- **Results** are shown on the result card, which scrolls instead of wrapping.
+  A matrix result becomes `[Ans]` and can also be stored in `[A]`…`[J]`. A
+  determinant becomes `ans`.
+- **`A ÷ B` means `A·B⁻¹`** (not `B⁻¹·A`), matching how division reads from
+  left to right.
+- Complex numbers are not supported.
+
+## D-049 — Matrix numerics (accepted, 2026-12-24)
+
+- Determinant, inverse and division share **one LU factorization** with partial
+  pivoting. Inverse is `I ÷ B`.
+- **Singular** means a pivot no larger than the rounding error of the
+  subtractions that produced it, `n·ε·(|L|·|U|)ₖₖ`. This does not depend on how
+  rows or columns are scaled. The determinant of such a matrix is 0; inverse and
+  division report `ERR: SINGULAR`.
+- **RREF** uses Gauss–Jordan elimination with partial pivoting. Entries no larger
+  than `max(m, n)·ε·‖A‖∞` count as zero, the default of MATLAB's `rref`. It is
+  relative to the whole matrix, so a row that is tiny next to the others reads
+  as zero even where the inverse still exists.
+- An ill-conditioned but regular matrix is computed without a warning.
+- A result that is not finite is `ERR: OVERFLOW`; `inf` and `NaN` are never
+  shown or stored.

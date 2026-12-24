@@ -18,6 +18,7 @@
 | `toml` | 1.2.3 | oxicalc-app | Config file format (D-009) | MIT OR Apache-2.0 |
 | `statrs` | 0.18.0 | oxicalc-app | Statistical distributions, normal PDF, binomial, Poisson, t (D-025) | MIT |
 | `libm` | 0.2 | oxicalc-app | `erfc` for the normal CDF (D-044); already pulled in by Slint | MIT |
+| `nalgebra` | 0.35 (`std` only) | oxicalc-app | Matrix storage and LU factorization (D-037, D-047) | Apache-2.0 |
 | `i-slint-backend-testing` | =1.19.1 (exact pin) | oxicalc-app (dev) | Headless UI contract tests (D-023) | GPL-3.0-only OR royalty-free |
 
 The testing backend is an internal slint crate: it follows no semver and
