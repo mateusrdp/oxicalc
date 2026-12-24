@@ -283,31 +283,53 @@ impl Keypad {
 
     /// Letters for choosing a variable. For recall, unset ones are disabled.
     pub fn letters(recall: Option<&Variables>) -> Self {
-        let letter = |c: char| {
-            let unset = recall.is_some_and(|variables| variables.get(&c.to_string()).is_none());
-            KeySpec {
-                label: c.to_string().into(),
-                text: c.to_string().into(),
-                command: Command::Letter,
-                role: if unset {
-                    KeyRole::Disabled
-                } else {
-                    KeyRole::Digit
-                },
-                width: 1.0,
-                ..KeySpec::default()
-            }
-        };
-        let row = |letters: std::ops::RangeInclusive<char>| letters.map(letter).collect::<Vec<_>>();
-        let mut last = row('y'..='z');
-        last.push(named("CANCEL", NamedKey::Escape, KeyRole::Edit, 4.0));
-        Self::new(vec![
-            row('a'..='f'),
-            row('g'..='l'),
-            row('m'..='r'),
-            row('s'..='x'),
-            last,
-        ])
+        let cancel = named("CANCEL", NamedKey::Escape, KeyRole::Edit, 4.0);
+        Self::alphabet('a', vec![cancel], |letter| {
+            let unset = recall.is_some_and(|variables| variables.get(letter).is_none());
+            let role = if unset {
+                KeyRole::Disabled
+            } else {
+                KeyRole::Digit
+            };
+            (Command::Letter, role)
+        })
+    }
+
+    /// Letters for searching the constants, which ignores case. Capitals tell
+    /// the keys apart from the constants' names.
+    pub fn search() -> Self {
+        let last = vec![
+            wide(&typed("space", " "), 1.4),
+            named("⌫", NamedKey::Backspace, KeyRole::Edit, 1.0),
+            enter("INSERT"),
+        ];
+        Self::alphabet('A', last, |_| (Command::Type, KeyRole::Digit))
+    }
+
+    /// The 26 letters from `first` on, six in a row, followed by `last`.
+    fn alphabet(
+        first: char,
+        last: Vec<KeySpec>,
+        kind: impl Fn(&str) -> (Command, KeyRole),
+    ) -> Self {
+        let letters: Vec<KeySpec> = (first..)
+            .take(26)
+            .map(|letter| {
+                let label = letter.to_string();
+                let (command, role) = kind(&label);
+                KeySpec {
+                    label: label.as_str().into(),
+                    text: label.into(),
+                    command,
+                    role,
+                    width: 1.0,
+                    ..KeySpec::default()
+                }
+            })
+            .collect();
+        let mut rows: Vec<_> = letters.chunks(6).map(<[_]>::to_vec).collect();
+        rows[4].extend(last);
+        Self::new(rows)
     }
 }
 
@@ -463,6 +485,7 @@ mod tests {
             Keypad::functions("PLOT", KeypadLayout::Compact),
             Keypad::functions("PLOT", KeypadLayout::Full),
             Keypad::graph(false),
+            Keypad::search(),
             Keypad::letters(None),
             Keypad::letters(Some(&Variables::default())),
         ];

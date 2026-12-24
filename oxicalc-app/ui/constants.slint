@@ -17,7 +17,7 @@ component Row inherits Rectangle {
 
     // All rows are equally high, which lets the list place them without
     // creating the ones out of view.
-    height: 42px;
+    height: Theme.target(42px);
     border-radius: Theme.radius;
     background: selected ? Theme.tinted(Theme.constant)
         : touch.has-hover && !heading ? Theme.surface
