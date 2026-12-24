@@ -207,7 +207,7 @@ fn keypad_edits_at_the_caret() {
     let calc = Calculator::new(Config::default());
     calc.click("1 2 3 ◀ ◀ + ▶ ⌫");
     assert_eq!(calc.input(), "1+3");
-    calc.click("AC π ⌫");
+    calc.click("AC 7 ⌫");
     assert_eq!(calc.input(), "");
 }
 
@@ -973,4 +973,151 @@ fn graph_mode_leaves_the_calculator_alone() {
     assert_eq!(calc.ui.get_graph_revision(), revision, "nothing is redrawn");
     calc.click("BASIC");
     assert_eq!((calc.input(), calc.result()), ("1+1".into(), "42".into()));
+}
+
+impl Calculator {
+    fn constants(&self) -> Vec<String> {
+        let rows = self.ui.get_constants();
+        rows.iter().map(|row| row.name.into()).collect()
+    }
+
+    /// Height of the element labelled `label`.
+    fn height(&self, label: &str) -> f32 {
+        let element = ElementHandle::find_by_accessible_label(&self.ui, label).next();
+        element.unwrap().size().height
+    }
+
+    /// Drag the line between the canvas and the keypad down by `distance`.
+    fn resize_keypad(&self, distance: f32) {
+        let from = self.place("Resize keypad", 0.5, 0.5);
+        self.drag(from, LogicalPosition::new(from.x, from.y + distance));
+    }
+}
+
+#[test]
+fn constants_are_picked_with_the_mouse() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    calc.click("2 Constants");
+    assert!(calc.ui.get_constants_open());
+    calc.click("pi");
+    assert!(!calc.ui.get_constants_open());
+    calc.click("Constants e ENTER");
+    assert_eq!(calc.result(), "17.07946845", "2πe");
+    calc.click("Constants");
+    calc.click("Constants");
+    assert!(!calc.ui.get_constants_open(), "a click outside closes it");
+    assert_eq!(calc.input(), "");
+}
+
+#[test]
+fn constants_are_searched_with_the_keyboard() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    calc.keys("2*");
+    calc.control("k");
+    calc.keys("speed of");
+    calc.press(Key::DownArrow);
+    calc.press(Key::UpArrow);
+    calc.press(Key::Return);
+    assert_eq!(calc.input(), "2*{c}");
+    calc.press(Key::Return);
+    assert_eq!(calc.result(), "599584916");
+    // Escape closes the list and leaves the line alone.
+    calc.keys("1");
+    calc.control("k");
+    calc.press(Key::Escape);
+    assert!(!calc.ui.get_constants_open());
+    assert_eq!(calc.input(), "1");
+}
+
+#[test]
+fn constants_go_into_the_selected_panel_row() {
+    let calc = Calculator::new(Config::default());
+    calc.control("e");
+    calc.keys("x=2*");
+    calc.click("Constants pi");
+    assert_eq!(calc.row_value("Equation in x"), "x=2*π");
+    calc.keys("*");
+    calc.control("k");
+    calc.enter("G");
+    assert_eq!(calc.row_value("Equation in x"), "x=2*π*{G}");
+}
+
+#[test]
+fn variables_are_recalled_into_a_panel_from_the_keyboard() {
+    let calc = Calculator::in_mode(Mode::Graph);
+    calc.click("BASIC");
+    calc.enter("2");
+    calc.click("STO a GRAPH Y= RCL");
+    calc.keys("a");
+    assert_eq!(calc.row_value("Y1"), "a");
+}
+
+#[test]
+fn each_mode_offers_its_constants() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    calc.control("k");
+    let science = calc.constants();
+    assert!(science.contains(&"kB".into()) && !science.contains(&"bp".into()));
+    calc.press(Key::Escape);
+    calc.click("FIN Constants");
+    let finance = calc.constants();
+    assert!(finance.contains(&"bp".into()) && !finance.contains(&"kB".into()));
+    calc.press(Key::Escape);
+    calc.click("GRAPH");
+    calc.control("k");
+    assert!(!calc.ui.get_constants_open(), "the plot takes no text");
+}
+
+#[test]
+fn the_keypad_folds_away_for_the_canvas() {
+    let calc = Calculator::in_mode(Mode::Graph);
+    let before = calc.height("Plot");
+    calc.click("Keypad");
+    assert!(!calc.ui.get_keypad_open());
+    assert!(calc.height("Plot") > before + 80.0);
+    calc.control("h");
+    assert_eq!(calc.height("Plot"), before);
+    // The calculator still works from the keyboard without it.
+    calc.click("BASIC Keypad");
+    calc.enter("1+1");
+    assert_eq!(calc.result(), "2");
+}
+
+#[test]
+fn the_canvas_is_resized_by_dragging() {
+    let calc = Calculator::in_mode(Mode::Graph);
+    let before = calc.height("Plot");
+    calc.resize_keypad(-30.0);
+    let smaller = calc.height("Plot");
+    assert!((before - smaller - 30.0).abs() < 1.0, "{before} {smaller}");
+    calc.resize_keypad(20.0);
+    assert!((calc.height("Plot") - smaller - 20.0).abs() < 1.0);
+    let height = calc.height("Plot");
+    // Far enough down closes the keypad, and up again opens it.
+    calc.resize_keypad(100.0);
+    assert!(!calc.ui.get_keypad_open());
+    calc.click("Keypad");
+    assert_eq!(calc.height("Plot"), height, "the height is remembered");
+    calc.click("Keypad");
+    calc.resize_keypad(-100.0);
+    assert!(calc.ui.get_keypad_open());
+}
+
+#[test]
+fn the_history_scrolls_by_page_and_wheel() {
+    let calc = Calculator::new(Config::default());
+    for n in 0..30 {
+        calc.enter(&format!("{n}+0"));
+    }
+    // Entries out of view are not found.
+    let shown = |label| ElementHandle::find_by_accessible_label(&calc.ui, label).count() > 0;
+    assert!(shown("29+0 = 29"));
+    calc.press(Key::PageUp);
+    assert!(!shown("29+0 = 29"));
+    calc.press(Key::PageDown);
+    assert!(shown("29+0 = 29"));
+    let row = |label| calc.place(label, 0.0, 0.0).y;
+    let before = row("27+0 = 27");
+    calc.scroll(LogicalPosition::new(200.0, 200.0), 60.0);
+    assert_eq!(row("27+0 = 27"), before + 60.0);
 }

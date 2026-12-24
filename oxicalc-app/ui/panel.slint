@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Tile } from "keypad.slint";
+import { ScrollBar } from "scroll.slint";
 
 // One row of a panel's form. Choice rows cycle through fixed options; the
 // others hold typed text.
@@ -106,7 +107,7 @@ export component PanelView inherits Rectangle {
     callback select(int);
     callback cycle(int, int);
 
-    background: Theme.background;
+    background: Theme.canvas;
 
     // Keeps clicks between the rows from reaching the view underneath.
     TouchArea { }
@@ -133,30 +134,40 @@ export component PanelView inherits Rectangle {
             }
         }
 
-        scroll := Flickable {
+        Rectangle {
             vertical-stretch: 1;
-            content-height: list.preferred-height;
 
-            list := VerticalLayout {
-                alignment: start;
-                spacing: 2px;
+            scroll := Flickable {
+                width: 100%;
+                height: 100%;
+                content-height: list.preferred-height;
 
-                for row[i] in root.rows: Row {
-                    data: row;
-                    selected: i == root.selected;
-                    clicked => {
-                        // Tapping a choice changes it; tapping text focuses it.
-                        if (row.choice) { root.cycle(i, 1); } else { root.select(i); }
-                    }
-                    cycle(delta) => { root.cycle(i, delta); }
-                    reveal => {
-                        if (self.y + scroll.content-y < 0) {
-                            scroll.content-y = -self.y;
-                        } else if (self.y + self.height + scroll.content-y > scroll.height) {
-                            scroll.content-y = scroll.height - self.y - self.height;
+                list := VerticalLayout {
+                    alignment: start;
+                    spacing: 2px;
+
+                    for row[i] in root.rows: Row {
+                        data: row;
+                        selected: i == root.selected;
+                        clicked => {
+                            // Tapping a choice changes it; tapping text focuses it.
+                            if (row.choice) { root.cycle(i, 1); } else { root.select(i); }
+                        }
+                        cycle(delta) => { root.cycle(i, delta); }
+                        reveal => {
+                            if (self.y + scroll.content-y < 0) {
+                                scroll.content-y = -self.y;
+                            } else if (self.y + self.height + scroll.content-y > scroll.height) {
+                                scroll.content-y = scroll.height - self.y - self.height;
+                            }
                         }
                     }
                 }
+            }
+
+            ScrollBar {
+                offset <=> scroll.content-y;
+                content-height: scroll.content-height;
             }
         }
 

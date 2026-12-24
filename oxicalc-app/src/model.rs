@@ -3,6 +3,7 @@
 use oxicalc_core::{CalcError, Expr, FloatDomain, parse};
 
 use crate::config::Config;
+use crate::constants;
 use crate::format::{err_message, format_result};
 use crate::graph::Graph;
 use crate::history::History;
@@ -82,9 +83,11 @@ impl Model {
 
     fn value_of(&self, name: &str) -> Option<f64> {
         if name == "ans" {
-            self.ans
-        } else {
-            self.variables.get(name)
+            return self.ans;
+        }
+        match name.strip_prefix('{').and_then(|n| n.strip_suffix('}')) {
+            Some(constant) => constants::value(constant),
+            None => self.variables.get(name),
         }
     }
 
@@ -132,6 +135,18 @@ mod tests {
         assert_eq!(model.evaluate("Ans*X"), Ok(10.0));
         assert_eq!(model.number("y"), Err("ERR: UNDEFINED".into()));
         assert_eq!(model.number("1E300*1E300"), Err("ERR: OVERFLOW".into()));
+    }
+
+    #[test]
+    fn constants_need_braces_and_multiply_what_is_next_to_them() {
+        let mut model = model();
+        model.variables.update(|v| {
+            v.set("c", 5.0);
+        });
+        assert_eq!(model.evaluate("2{c}"), Ok(599_584_916.0));
+        assert_eq!(model.evaluate("{c}c/{c}"), Ok(5.0));
+        assert_eq!(model.evaluate("{d360}/{monthly}"), Ok(30.0));
+        assert_eq!(model.number("{C}"), Err("ERR: UNDEFINED".into()));
     }
 
     #[test]

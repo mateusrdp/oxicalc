@@ -1,9 +1,11 @@
 import { Theme, ThemeChoice } from "theme.slint";
 import { Command, Keypad, KeyRole, KeySpec, Tile } from "keypad.slint";
 import { FormRow, PanelView } from "panel.slint";
+import { ConstantRow, ConstantsBox, ConstantsList } from "constants.slint";
+import { ScrollBar } from "scroll.slint";
 import { GraphScene, GraphView, PlotLine, TableColumn, Tick } from "graph.slint";
 
-export { Command, FormRow, GraphScene, PlotLine, TableColumn, Tick, KeyRole, KeySpec, Theme, ThemeChoice }
+export { Command, ConstantRow, FormRow, GraphScene, PlotLine, TableColumn, Tick, KeyRole, KeySpec, Theme, ThemeChoice }
 
 export struct HistoryItem {
     expression: string,
@@ -98,6 +100,49 @@ component ResultCard inherits Rectangle {
             }
         }
     }
+
+    ScrollBar {
+        offset <=> scroll.content-y;
+        content-height: scroll.content-height;
+    }
+}
+
+// The line between the canvas and the keypad: dragging it resizes both.
+component Splitter inherits Rectangle {
+    // Called with the distance from where the drag started.
+    callback drag-started;
+    callback dragged(length);
+    callback drag-ended;
+
+    Rectangle {
+        width: 44px;
+        height: 4px;
+        border-radius: 2px;
+        background: touch.has-hover || touch.pressed ? Theme.muted : Theme.pressed;
+    }
+
+    touch := TouchArea {
+        // The splitter moves with the pointer, so distances are measured in the
+        // window.
+        property <length> pointer-y: root.absolute-position.y + self.mouse-y;
+        property <length> start-y;
+
+        accessible-role: slider;
+        accessible-label: "Resize keypad";
+        mouse-cursor: ns-resize;
+        pointer-event(event) => {
+            if (event.button != PointerEventButton.left) {
+                return;
+            }
+            if (event.kind == PointerEventKind.down) {
+                self.start-y = self.pointer-y;
+                root.drag-started();
+            } else if (event.kind == PointerEventKind.up) {
+                root.drag-ended();
+            }
+        }
+        moved => { root.dragged(self.pointer-y - self.start-y); }
+    }
 }
 
 export component AppWindow inherits Window {
@@ -128,6 +173,20 @@ export component AppWindow inherits Window {
     in property <[KeySpec]> keys;
     in property <int> key-rows;
     in property <int> max-input-length: 256;
+
+    in property <bool> keypad-open: true;
+    // Height of a keypad row, gap included. Follows the splitter while it is
+    // dragged; Rust hears about it at the end.
+    in-out property <float> key-height: 36;
+    property <length> least-key-height: 28px;
+    property <length> greatest-key-height: 60px;
+
+    // The constants combo box.
+    in property <bool> constants-available;
+    in property <bool> constants-open;
+    in property <[ConstantRow]> constants;
+    in property <int> constants-selected;
+    in property <string> constants-filter;
 
     in property <bool> panel-open;
     in property <string> panel-title;
@@ -162,6 +221,7 @@ export component AppWindow inherits Window {
     callback panel-type(string);
     callback panel-select(int);
     callback panel-cycle(int, int);
+    callback set-key-height(float);
     callback input-changed;
     callback graph-key(string);
     // Gestures on the plot, in fractions of its size.
@@ -193,7 +253,7 @@ export component AppWindow inherits Window {
                 return root.shortcut(event.text) ? accept : reject;
             }
             if (event.text == Key.Escape) {
-                root.run(root.panel-open || root.prompt != "" ? Command.close : Command.clear, "");
+                root.run(root.constants-open || root.panel-open || root.prompt != "" ? Command.close : Command.clear, "");
                 return accept;
             }
             if (root.prompt != "") {
@@ -212,6 +272,18 @@ export component AppWindow inherits Window {
                 root.run(Command.newer, "");
                 return accept;
             }
+            if (root.constants-open) {
+                if (event.text == Key.PageUp) {
+                    root.run(Command.page-up, "");
+                } else if (event.text == Key.PageDown) {
+                    root.run(Command.page-down, "");
+                } else if (event.text == Key.Backspace) {
+                    root.run(Command.backspace, "");
+                } else {
+                    root.panel-type(event.text);
+                }
+                return accept;
+            }
             if (root.panel-open) {
                 if (event.text == Key.LeftArrow) {
                     root.panel-cycle(root.panel-selected, -1);
@@ -226,6 +298,10 @@ export component AppWindow inherits Window {
             }
             if (root.graphing) {
                 root.graph-key(event.text);
+                return accept;
+            }
+            if (event.text == Key.PageUp || event.text == Key.PageDown) {
+                scroll.scroll-by(event.text == Key.PageUp ? scroll.height : -scroll.height);
                 return accept;
             }
             // An operator on an empty line continues from the last result.
@@ -296,27 +372,49 @@ export component AppWindow inherits Window {
                 }
             }
 
-            Rectangle {
+            canvas := Rectangle {
+                property <length> margin: 8px;
+
                 vertical-stretch: 1;
                 // A panel gets more room; the keypad's keys shrink first.
                 min-height: root.panel-open ? 216px : 150px;
+                preferred-height: self.min-height;
+                border-radius: Theme.radius + 2px;
+                border-width: 1px;
+                border-color: Theme.outline;
+                background: Theme.canvas;
 
                 VerticalLayout {
+                    padding: canvas.margin;
                     spacing: 8px;
 
-                    scroll := Flickable {
+                    Rectangle {
                         vertical-stretch: 1;
                         min-height: 0;
-                        content-height: max(self.height, rows.preferred-height);
 
-                        rows := VerticalLayout {
-                            // Entries sit at the bottom, next to the input.
-                            alignment: end;
-
-                            for item[i] in root.history: HistoryRow {
-                                item: item;
-                                clicked => { root.recall-history(i); }
+                        scroll := Flickable {
+                            function scroll-by(distance: length) {
+                                self.content-y = clamp(self.content-y + distance, self.height - self.content-height, 0px);
                             }
+
+                            width: 100%;
+                            height: 100%;
+                            content-height: max(self.height, rows.preferred-height);
+
+                            rows := VerticalLayout {
+                                // Entries sit at the bottom, next to the input.
+                                alignment: end;
+
+                                for item[i] in root.history: HistoryRow {
+                                    item: item;
+                                    clicked => { root.recall-history(i); }
+                                }
+                            }
+                        }
+
+                        ScrollBar {
+                            offset <=> scroll.content-y;
+                            content-height: scroll.content-height;
                         }
                     }
 
@@ -325,15 +423,21 @@ export component AppWindow inherits Window {
                         columns: root.card-columns;
                     }
 
-                    if root.card == "": Text {
-                        text: root.result;
-                        color: root.result-is-error ? Theme.error : Theme.text;
-                        font-family: Theme.font;
-                        font-size: root.result-is-error ? 18px : 32px;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                        min-height: 40px;
-                        overflow: elide;
+                    if root.card == "": HorizontalLayout {
+                        // In line with the results above.
+                        padding-left: 8px;
+                        padding-right: 8px;
+
+                        Text {
+                            text: root.result;
+                            color: root.result-is-error ? Theme.error : Theme.text;
+                            font-family: Theme.font;
+                            font-size: root.result-is-error ? 18px : 32px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            min-height: 40px;
+                            overflow: elide;
+                        }
                     }
 
                     Rectangle {
@@ -381,8 +485,10 @@ export component AppWindow inherits Window {
                 // These cover the calculator instead of replacing it, so the input
                 // line keeps its text and the keyboard focus.
                 if root.graphing: GraphView {
-                    width: 100%;
-                    height: 100%;
+                    x: canvas.margin;
+                    y: canvas.margin;
+                    width: parent.width - 2 * canvas.margin;
+                    height: parent.height - 2 * canvas.margin;
                     title: root.graph-title;
                     detail: root.graph-detail;
                     slot: root.graph-slot;
@@ -398,8 +504,10 @@ export component AppWindow inherits Window {
                 }
 
                 if root.panel-open: PanelView {
-                    width: 100%;
-                    height: 100%;
+                    x: canvas.margin;
+                    y: canvas.margin;
+                    width: parent.width - 2 * canvas.margin;
+                    height: parent.height - 2 * canvas.margin;
                     title: root.panel-title;
                     rows: root.panel-rows;
                     selected: root.panel-selected;
@@ -418,15 +526,97 @@ export component AppWindow inherits Window {
                 font-size: 13px;
             }
 
-            Keypad {
-                vertical-stretch: 0;
-                keys: root.keys;
-                rows: root.key-rows;
-                pressed(key) => {
-                    // Keys that enter text act on the focused element.
-                    line.focus();
-                    root.key-pressed(key.text, key.command);
+            bar := HorizontalLayout {
+                height: 28px;
+                spacing: Theme.gap;
+
+                ConstantsBox {
+                    horizontal-stretch: 2;
+                    preferred-width: 0;
+                    enabled: root.constants-available;
+                    clicked => { root.run(Command.constants, ""); }
                 }
+
+                Splitter {
+                    property <length> start-height;
+
+                    horizontal-stretch: 2;
+                    preferred-width: 0;
+                    drag-started => { self.start-height = keypad.height; }
+                    dragged(down) => {
+                        // The lower half of the smallest keypad's height is
+                        // where the drag closes it.
+                        if (root.keypad-open != (self.start-height - down > keypad.least-height / 2)) {
+                            root.run(Command.keypad, "");
+                        }
+                        // A closed keypad reopens at the height it had.
+                        if (root.keypad-open) {
+                            root.key-height = clamp((self.start-height - down + Theme.gap) / root.key-rows,
+                                root.least-key-height, root.greatest-key-height) / 1px;
+                        }
+                    }
+                    drag-ended => {
+                        if (root.keypad-open) { root.set-key-height(root.key-height); }
+                    }
+                }
+
+                Tile {
+                    width: 62px;
+                    label: root.keypad-open ? "KEYS ▾" : "KEYS ▴";
+                    accessible-label: "Keypad";
+                    accessible-checkable: true;
+                    accessible-checked: root.keypad-open;
+                    font-size: 12px;
+                    label-color: Theme.navigation;
+                    base: Theme.tinted(Theme.navigation);
+                    clicked => { root.run(Command.keypad, ""); }
+                }
+            }
+
+            keypad := Rectangle {
+                property <length> least-height: root.key-rows * root.least-key-height - Theme.gap;
+
+                vertical-stretch: 0;
+                min-height: root.keypad-open ? self.least-height : 0px;
+                // The stored height can be anything: the file is the user's to edit.
+                preferred-height: root.keypad-open
+                    ? root.key-rows * clamp(root.key-height * 1px, root.least-key-height, root.greatest-key-height) - Theme.gap
+                    : 0px;
+                max-height: self.preferred-height;
+
+                if root.keypad-open: Keypad {
+                    width: 100%;
+                    height: 100%;
+                    keys: root.keys;
+                    rows: root.key-rows;
+                    pressed(key) => {
+                        // Keys that enter text act on the focused element.
+                        line.focus();
+                        root.key-pressed(key.text, key.command);
+                    }
+                }
+            }
+        }
+    }
+
+    // Over everything else: clicking anywhere outside the list closes it.
+    if root.constants-open: TouchArea {
+        clicked => { root.run(Command.close, ""); }
+
+        ConstantsList {
+            // Opens upwards, where the room is.
+            property <length> bottom: canvas.absolute-position.y + canvas.height + 4px;
+
+            x: 14px;
+            y: self.bottom - self.height;
+            width: root.width - 28px;
+            height: min(self.bottom - 14px, 460px);
+            rows: root.constants;
+            selected: root.constants-selected;
+            filter: root.constants-filter;
+            pick(name) => {
+                line.focus();
+                root.run(Command.constant, name);
             }
         }
     }

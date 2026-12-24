@@ -315,3 +315,15 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   window, so a start test needs no `sleep`.
 - GitHub can queue every job for minutes. Several short jobs then take longer than
   one job that does them in a row.
+
+## 2026-12-24 — splitter, lists and re-entrancy in Slint
+
+- An element that moves while it is dragged must measure the pointer in the window:
+  `absolute-position.y + mouse-y`.
+- `ListView` creates only the visible rows. `ensure-row-visible` scrolls to a row
+  that does not exist yet, so call it by index and not by position.
+- `parent` is not available in the root element of a component.
+- A key event sent from inside a key handler skips `capture-key-pressed` and goes
+  straight to the focused `TextInput`. Text meant for a panel has to be written to
+  the form directly (`insert` in `app.rs`).
+- Elements scrolled out of a `Flickable` are not found by accessible label.

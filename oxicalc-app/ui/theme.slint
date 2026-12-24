@@ -16,7 +16,24 @@ export global Theme {
     out property <color> muted: dark ? #a6adc8 : #5c5f77;
     out property <color> accent: dark ? #89b4fa : #1e56d6;
     out property <color> on-accent: dark ? #11111b : #ffffff;
+
+    // Groups of keys, told apart by a tint that keeps the label readable
+    // (contrast of at least 4.5:1).
+    out property <color> operator: dark ? #fab387 : #a83a08;
     out property <color> function: dark ? #94e2d5 : #0f6b70;
+    out property <color> memory: dark ? #cba6f7 : #7c2fe0;
+    out property <color> navigation: dark ? #74c7ec : #0369a1;
+    out property <color> edit: dark ? #f38ba8 : #c00f38;
+    out property <color> tool: dark ? #a6e3a1 : #2a6f1d;
+    out property <color> constant: dark ? #f9e2af : #735600;
+    out property <color> digit: dark ? #45475a : #ffffff;
+    public pure function tinted(tint: color) -> color {
+        return dark ? surface.mix(tint, 90%) : #ffffff.mix(tint, 86%);
+    }
+
+    // The display that history, results and panels appear on.
+    out property <color> canvas: dark ? #181825 : #ffffff;
+    out property <color> outline: dark ? #313244 : #ccd0da;
     out property <color> error: dark ? #f38ba8 : #c00f38;
 
     // Graph functions Y1 to Y10, readable as lines and as text.

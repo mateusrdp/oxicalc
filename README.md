@@ -27,6 +27,9 @@ Everything works from the keyboard and from the on-screen keypad.
 | Left, Right | Move the caret, or change a panel's choice |
 | Ctrl+M | Setup: mode, formats, keypad, theme, limits |
 | Ctrl+E, Ctrl+P | Equation solver, polynomial roots |
+| Ctrl+K | Constants: type to search, Enter to insert |
+| Ctrl+H | Fold the keypad away, or bring it back |
+| Page Up, Page Down | Scroll the history |
 | Ctrl+S, then a letter | Store the last result in a variable |
 | Ctrl+L, Ctrl+1, Ctrl+R, Ctrl+D | Statistics: lists, 1-Var, regression, distributions |
 | Ctrl+T, Ctrl+I | Finance: TVM, interest |
@@ -37,6 +40,11 @@ Everything works from the keyboard and from the on-screen keypad.
 
 - `ans` is the last result; an operator on an empty line continues from it.
 - Parentheses still open at the end close themselves: `sin(30` works.
+- Constants are written in braces, such as `2{c}` or `{h}{c}/{kB}`; upper and lower
+  case differ. Finance mode lists day counts, payment periods, bond and risk
+  constants. Every other mode lists mathematics, physics and engineering.
+- Drag the line above the keypad to resize the display; all the way down folds the
+  keypad away.
 - Panel fields take expressions, such as `30*12` or `ans/2`.
 - `x(x+1)` and `2π` multiply.
 - Matrices `[A]`–`[J]` hold up to 10×10 values, typed one row per line. A matrix
@@ -57,7 +65,8 @@ Everything works from the keyboard and from the on-screen keypad.
   `submit`.
 - `oxicalc-app/src/app.rs`: routes input to `model` and `panels`, then updates
   the window. `plot.rs` holds what graph mode shows; the view asks it for the
-  lines when it draws. `keypad.rs` lists the keys; `storage.rs` saves the state files,
+  lines when it draws. `keypad.rs` lists the keys and
+  `constants.rs` the constants; `storage.rs` saves the state files,
   whose contents are in `config.rs`, `variables.rs`, `lists.rs`, `matrices.rs`
   and `graph.rs`.
 - `oxicalc-app/ui`: the Slint view.

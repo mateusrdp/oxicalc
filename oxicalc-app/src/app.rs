@@ -11,15 +11,17 @@ use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
 use crate::config::{ColorTheme, Cycle, KeypadLayout, Mode};
+use crate::constants;
 use crate::format::err_message;
 use crate::graph::NAMES;
 use crate::keypad::{Keypad, graph_key};
 use crate::model::Model;
 use crate::panels::{Outcome, PanelKind, Panels};
+use crate::picker::{Picker, Row};
 use crate::plot::GridLine;
 use crate::{
-    AppWindow, Command, FormRow, GraphScene, HistoryItem, PlotLine, TableColumn, Theme,
-    ThemeChoice, Tick,
+    AppWindow, Command, ConstantRow, FormRow, GraphScene, HistoryItem, PlotLine, TableColumn,
+    Theme, ThemeChoice, Tick,
 };
 
 /// What the next letter key is for.
@@ -28,6 +30,9 @@ enum Prompt {
     Store,
     Recall,
 }
+
+/// Constants skipped by Page Up and Page Down in the open list.
+const PICKER_PAGE: isize = 8;
 
 /// Everything the visible keypad depends on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +48,8 @@ pub struct App {
     model: Model,
     panels: Panels,
     prompt: Option<Prompt>,
+    /// The constants combo box while it is open.
+    picker: Option<Picker>,
     /// Text and error flag of the result line.
     result: (String, bool),
     card: String,
@@ -52,6 +59,7 @@ pub struct App {
     history_rows: Rc<VecModel<HistoryItem>>,
     form_rows: Rc<VecModel<FormRow>>,
     column_rows: Rc<VecModel<SharedString>>,
+    constant_rows: Rc<VecModel<ConstantRow>>,
 }
 
 impl App {
@@ -61,6 +69,7 @@ impl App {
             model,
             panels: Panels::default(),
             prompt: None,
+            picker: None,
             result: Default::default(),
             card: String::new(),
             card_columns: Vec::new(),
@@ -68,10 +77,12 @@ impl App {
             history_rows: Rc::default(),
             form_rows: Rc::default(),
             column_rows: Rc::default(),
+            constant_rows: Rc::default(),
         }));
         ui.set_history(app.borrow().history_rows.clone().into());
         ui.set_panel_rows(app.borrow().form_rows.clone().into());
         ui.set_card_columns(app.borrow().column_rows.clone().into());
+        ui.set_constants(app.borrow().constant_rows.clone().into());
         app.borrow_mut().show(ui);
         connect(ui, &app);
         app
@@ -79,8 +90,20 @@ impl App {
 
     /// Carry out a command other than entering text.
     fn run(&mut self, ui: &AppWindow, command: Command, text: &str) {
+        if self.run_in_picker(command) {
+            return;
+        }
         let panel_open = self.panels.current().is_some();
         match command {
+            Command::Keypad => self
+                .model
+                .config
+                .update(|config| config.keypad_visible = !config.keypad_visible),
+            // The plot has no line to enter a constant in.
+            Command::Constants if !self.graphing() => {
+                self.prompt = None;
+                self.picker = Some(Picker::new(self.model.config.mode));
+            }
             Command::GraphFunctions => self.open(PanelKind::Functions),
             Command::GraphWindow => self.open(PanelKind::Window),
             Command::TableSetup => self.open(PanelKind::TableSetup),
@@ -124,7 +147,8 @@ impl App {
             Command::MatrixMath => self.open(PanelKind::MatrixMath),
             Command::Letter if self.prompt == Some(Prompt::Store) => self.store(text),
             // Entered as key events, by `handle`.
-            Command::Letter | Command::Type | Command::Operator => {}
+            Command::Letter | Command::Constant | Command::Type | Command::Operator => {}
+            Command::Constants => {}
             // Only graph mode has these.
             Command::Table
             | Command::Trace
@@ -137,6 +161,30 @@ impl App {
             | Command::Left
             | Command::Right => {}
         }
+    }
+
+    /// Let the open list of constants carry out `command`. Commands it has no
+    /// use for close it and take their usual effect.
+    fn run_in_picker(&mut self, command: Command) -> bool {
+        let Some(picker) = &mut self.picker else {
+            return false;
+        };
+        match command {
+            Command::Older => picker.step(-1),
+            Command::Newer => picker.step(1),
+            Command::PageUp => picker.step(-PICKER_PAGE),
+            Command::PageDown => picker.step(PICKER_PAGE),
+            Command::Backspace => picker.backspace(),
+            // Enter with a match is handled by `handle`.
+            Command::Enter => {}
+            Command::Keypad => return false,
+            Command::Close | Command::Constants => self.picker = None,
+            _ => {
+                self.picker = None;
+                return false;
+            }
+        }
+        true
     }
 
     /// The plot or its table has the keyboard.
@@ -226,8 +274,11 @@ impl App {
             ("w", Mode::Graph) => Command::GraphWindow,
             ("b", Mode::Graph) => Command::TableSetup,
             ("t", Mode::Graph) => Command::Table,
+            ("h", _) => Command::Keypad,
+            ("k", Mode::Graph) => Command::Constants,
             // The plot covers the line and the card that the others work with.
             (_, Mode::Graph) => return None,
+            ("k", _) => Command::Constants,
             ("e", _) => Command::Solver,
             ("p", _) => Command::Poly,
             ("s", _) => Command::Store,
@@ -280,7 +331,10 @@ impl App {
                     result: self.model.format(entry.value).into(),
                 }),
         );
+        ui.set_keypad_open(config.keypad_visible);
+        ui.set_key_height(config.key_height);
         self.show_panel(ui);
+        self.show_picker(ui);
         self.show_keypad(ui);
         self.show_graph(ui);
     }
@@ -372,6 +426,29 @@ impl App {
         );
     }
 
+    fn show_picker(&self, ui: &AppWindow) {
+        ui.set_constants_available(!self.graphing());
+        ui.set_constants_open(self.picker.is_some());
+        let Some(picker) = &self.picker else { return };
+        ui.set_constants_filter(picker.filter().into());
+        sync(
+            &self.constant_rows,
+            picker.rows().iter().map(|row| match row {
+                Row::Heading(heading) => ConstantRow {
+                    label: (*heading).into(),
+                    ..ConstantRow::default()
+                },
+                Row::Constant(constant) => ConstantRow {
+                    name: constant.name.into(),
+                    label: constant.label.into(),
+                    value: format_constant(constant.value, constant.unit).into(),
+                },
+            }),
+        );
+        // After the rows: the view scrolls to the selected one.
+        ui.set_constants_selected(picker.selected() as i32);
+    }
+
     fn show_keypad(&mut self, ui: &AppWindow) {
         let config = &self.model.config;
         let view = match (self.prompt, self.panels.current()) {
@@ -428,6 +505,36 @@ fn sync<T: Clone + PartialEq + 'static>(
     }
 }
 
+/// A constant's value with every digit it is known to.
+fn format_constant(value: f64, unit: &str) -> String {
+    let digits = if (1e-3..1e7).contains(&value.abs()) {
+        value.to_string()
+    } else {
+        format!("{value:E}")
+    };
+    format!("{digits} {unit}").trim_end().to_string()
+}
+
+/// Enter `text` where typing goes: the panel's selected row or the input line.
+///
+/// The row is written directly. This can run inside the handler of a key press,
+/// and Slint does not enter that again for the event sent by `press`; only the
+/// input line would see it.
+fn insert(ui: &AppWindow, app: &RefCell<App>, text: &str) {
+    let panel_open = {
+        let mut app = app.borrow_mut();
+        let open = app.panels.current().is_some();
+        if open {
+            app.panels.edit(|form| form.type_text(text));
+        }
+        app.show(ui);
+        open
+    };
+    if !panel_open {
+        press(ui, text.into());
+    }
+}
+
 /// Send `text` through the window as if it came from the keyboard.
 fn press(ui: &AppWindow, text: SharedString) {
     let window = ui.window();
@@ -457,11 +564,18 @@ fn handle(ui: &AppWindow, app: &RefCell<App>, command: Command, text: SharedStri
             if app.borrow().model.variables.get(&text).is_none() {
                 return;
             }
-            let mut app = app.borrow_mut();
-            app.prompt = None;
-            app.show(ui);
-            drop(app);
-            return press(ui, text);
+            app.borrow_mut().prompt = None;
+            return insert(ui, app, &text);
+        }
+        Command::Constant | Command::Enter if app.borrow().picker.is_some() => {
+            // A click names the constant; Enter takes the selected one.
+            let choice = match command {
+                Command::Constant => Some(text.as_str()),
+                _ => app.borrow().picker.as_ref().and_then(Picker::choice),
+            };
+            let Some(name) = choice else { return };
+            app.borrow_mut().picker = None;
+            return insert(ui, app, &constants::text(name));
         }
         _ => {}
     }
@@ -521,6 +635,7 @@ fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     });
     ui.on_set_mode(on!(app, index: i32 => {
         app.prompt = None;
+        app.picker = None;
         app.panels.close();
         app.change_config(|config| config.mode = Mode::ALL[index as usize]);
     }));
@@ -537,8 +652,14 @@ fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         // Modifier and function keys also arrive as text: control characters
         // or ones from the private use area.
         if !text.chars().any(|c| c.is_control() || ('\u{e000}'..='\u{f8ff}').contains(&c)) {
-            app.panels.edit(|form| form.type_text(&text));
+            match &mut app.picker {
+                Some(picker) => picker.type_text(&text),
+                None => app.panels.edit(|form| form.type_text(&text)),
+            }
         }
+    }));
+    ui.on_set_key_height(on!(app, height: f32 => {
+        app.model.config.update(|config| config.key_height = height);
     }));
     ui.on_panel_select(on!(app, row: i32 => {
         app.panels.edit(|form| form.select(row as usize));

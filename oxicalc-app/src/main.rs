@@ -4,6 +4,7 @@
 mod app;
 mod approx;
 mod config;
+mod constants;
 mod form;
 mod format;
 mod graph;
@@ -14,6 +15,7 @@ mod math;
 mod matrices;
 mod model;
 mod panels;
+mod picker;
 mod plot;
 mod storage;
 #[cfg(test)]

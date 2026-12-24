@@ -36,7 +36,7 @@ pub enum BinaryOp {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr<V> {
     Value(V),
-    /// A name to resolve at evaluation time, in lowercase.
+    /// A name to resolve at evaluation time: lowercase, or a constant's `{name}`.
     Variable {
         name: String,
         position: usize,
