@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# A new push makes the previous run of a pull request pointless.
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -118,27 +123,24 @@ jobs:
           retention-days: 1
 
   test:
-    name: test ${{ matrix.test }}
+    name: test ${{ matrix.format }}
     needs: site
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        test:
-          - container.sh apt debian:12
-          - container.sh apt debian:13
-          - container.sh apt ubuntu:22.04
-          - container.sh apt ubuntu:26.04
-          - container.sh dnf fedora:43
-          - container.sh dnf fedora:latest
-          - container.sh dnf almalinux:10
-          - flatpak.sh
-          - appimage.sh
         include:
-          - test: flatpak.sh
+          # The oldest and the newest supported system of each family.
+          - format: apt
+            test: container.sh apt debian:12 debian:13 ubuntu:22.04 ubuntu:26.04
+          - format: dnf
+            test: container.sh dnf fedora:43 fedora:latest almalinux:10
+          - format: flatpak
+            test: flatpak.sh
             tools: flatpak
           # The libraries that every desktop has and the other packages depend on.
-          - test: appimage.sh
+          - format: appimage
+            test: appimage.sh
             tools: libegl1 libxcursor1 libxkbcommon-x11-0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

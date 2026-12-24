@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: read
       pages: read
-    # Holds the signing key, and GitHub lets only the default branch use it.
+    # Holds the signing key, which only main may use.
     environment: github-pages
     steps:
       - name: Require main
