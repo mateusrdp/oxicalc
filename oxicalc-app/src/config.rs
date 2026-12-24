@@ -116,6 +116,9 @@ pub struct Config {
     pub number_format: NumberFormat,
     pub keypad_layout: KeypadLayout,
     pub theme: ColorTheme,
+    pub keypad_visible: bool,
+    /// Height of one keypad row in logical pixels; the view limits its range.
+    pub key_height: f32,
     max_input_length: usize,
     max_expression_depth: usize,
 }
@@ -129,6 +132,8 @@ impl Default for Config {
             number_format: NumberFormat::default(),
             keypad_layout: KeypadLayout::default(),
             theme: ColorTheme::default(),
+            keypad_visible: true,
+            key_height: 36.0,
             max_input_length: 256,
             max_expression_depth: oxicalc_core::DEFAULT_MAX_DEPTH,
         }
@@ -175,6 +180,8 @@ mod tests {
             number_format: NumberFormat::Frac,
             keypad_layout: KeypadLayout::Full,
             theme: ColorTheme::Light,
+            keypad_visible: false,
+            key_height: 40.5,
             max_input_length: 512,
             max_expression_depth: 64,
         };

@@ -36,8 +36,13 @@ const fn typed(label: &'static str, text: &'static str) -> Key {
     key(label, text, Command::Type, KeyRole::Function)
 }
 
-const fn action(label: &'static str, command: Command) -> Key {
-    key(label, "", command, KeyRole::Function)
+const fn action(label: &'static str, command: Command, role: KeyRole) -> Key {
+    key(label, "", command, role)
+}
+
+/// A key that opens a panel or acts on the plot.
+const fn tool(label: &'static str, command: Command) -> Key {
+    action(label, command, KeyRole::Tool)
 }
 
 /// A key standing in for one on the keyboard, `span` shares wide.
@@ -52,46 +57,35 @@ fn named(label: &'static str, name: NamedKey, role: KeyRole, span: f32) -> KeySp
     }
 }
 
-const UTILITY: &[Key] = &[
-    action("SOLVER", Command::Solver),
-    action("POLY", Command::Poly),
-    action("STO", Command::Store),
-    action("RCL", Command::Recall),
-];
+const STORE: Key = action("STO", Command::Store, KeyRole::Memory);
+const RECALL: Key = action("RCL", Command::Recall, KeyRole::Memory);
 const STAT: &[Key] = &[
-    action("LIST", Command::Lists),
-    action("1-VAR", Command::OneVar),
-    action("REG", Command::Regression),
-    action("DIST", Command::Distribution),
+    tool("LIST", Command::Lists),
+    tool("1-VAR", Command::OneVar),
+    tool("REG", Command::Regression),
+    tool("DIST", Command::Distribution),
 ];
 const FINANCE: &[Key] = &[
-    action("TVM", Command::Tvm),
-    action("INTEREST", Command::Interest),
+    tool("TVM", Command::Tvm),
+    tool("INTEREST", Command::Interest),
 ];
 const MATRIX: &[Key] = &[
-    action("EDIT", Command::MatrixEdit),
-    action("MATH", Command::MatrixMath),
+    tool("EDIT", Command::MatrixEdit),
+    tool("MATH", Command::MatrixMath),
 ];
 const GRAPH: &[&[Key]] = &[
     &[
-        action("Y=", Command::GraphFunctions),
-        action("WINDOW", Command::GraphWindow),
-        action("TBLSET", Command::TableSetup),
-        action("TABLE", Command::Table),
+        tool("Y=", Command::GraphFunctions),
+        tool("WINDOW", Command::GraphWindow),
+        tool("TBLSET", Command::TableSetup),
+        tool("TABLE", Command::Table),
     ],
     &[
-        action("TRACE", Command::Trace),
-        action("ZOOM +", Command::ZoomIn),
-        action("ZOOM −", Command::ZoomOut),
-        action("RESET", Command::ZoomReset),
+        tool("TRACE", Command::Trace),
+        action("ZOOM +", Command::ZoomIn, KeyRole::Function),
+        action("ZOOM −", Command::ZoomOut, KeyRole::Function),
+        action("RESET", Command::ZoomReset, KeyRole::Function),
     ],
-];
-const GENERAL: &[Key] = &[
-    typed("ans", "ans"),
-    typed("π", "π"),
-    typed("√", "sqrt("),
-    operator("%", "%"),
-    typed("EE", "E"),
 ];
 const SCIENTIFIC: &[Key] = &[
     typed("sin", "sin("),
@@ -99,7 +93,7 @@ const SCIENTIFIC: &[Key] = &[
     typed("tan", "tan("),
     typed("ln", "ln("),
     typed("log", "log("),
-    typed("e", "e"),
+    typed("exp", "exp("),
 ];
 const FULL: &[&[Key]] = &[
     SCIENTIFIC,
@@ -107,14 +101,13 @@ const FULL: &[&[Key]] = &[
         typed("asin", "asin("),
         typed("acos", "acos("),
         typed("atan", "atan("),
-        typed("exp", "exp("),
         typed("10^", "10^("),
+        typed("ⁿ√", "nthroot("),
         operator("!", "!"),
     ],
     &[
         operator("nPr", "nPr"),
         operator("nCr", "nCr"),
-        typed("ⁿ√", "nthroot("),
         typed("abs", "abs("),
         typed("int", "int("),
         typed("round", "round("),
@@ -126,8 +119,11 @@ const EXTRA_SCIENTIFIC: &[Key] = &[
     operator("nCr", "nCr"),
     typed("ⁿ√", "nthroot("),
     typed("abs", "abs("),
-    typed(",", ","),
+    typed("round", "round("),
 ];
+
+/// Digit keys are narrower than the others, which have longer labels.
+const DIGIT_WIDTH: f32 = 0.8;
 
 /// Keys and the number of rows they fill.
 pub struct Keypad {
@@ -163,13 +159,12 @@ impl Keypad {
 
     /// The calculator's own keypad.
     pub fn calculator(mode: Mode, layout: KeypadLayout) -> Self {
-        let mut rows = vec![specs(UTILITY)];
-        match mode {
-            Mode::Stat => rows.push(specs(STAT)),
-            Mode::Finance => rows.push(specs(FINANCE)),
-            Mode::Matrix => rows.push(specs(MATRIX)),
-            Mode::Basic | Mode::Scientific | Mode::Graph => {}
-        }
+        let mut rows = match mode {
+            Mode::Stat => vec![specs(STAT)],
+            Mode::Finance => vec![specs(FINANCE)],
+            Mode::Matrix => vec![specs(MATRIX)],
+            Mode::Basic | Mode::Scientific | Mode::Graph => vec![],
+        };
         match (layout, mode) {
             (KeypadLayout::Full, _) => rows.extend(FULL.iter().map(|row| specs(row))),
             (KeypadLayout::Compact, Mode::Scientific) => {
@@ -177,8 +172,14 @@ impl Keypad {
             }
             _ => {}
         }
-        rows.push(specs(GENERAL));
-        rows.extend(core("ENTER"));
+        rows.extend(core());
+        rows.push(vec![
+            spec(&STORE),
+            spec(&RECALL),
+            wide(&tool("SOLVER", Command::Solver), 1.4),
+            wide(&tool("POLY", Command::Poly), 1.1),
+            enter("ENTER"),
+        ]);
         Self::new(rows)
     }
 
@@ -190,55 +191,43 @@ impl Keypad {
             rows[0][3].label = "PLOT".into();
         }
         rows.push(vec![
-            named("◀", NamedKey::LeftArrow, KeyRole::Function, 1.0),
-            named("▲", NamedKey::UpArrow, KeyRole::Function, 1.0),
-            named("▼", NamedKey::DownArrow, KeyRole::Function, 1.0),
-            named("▶", NamedKey::RightArrow, KeyRole::Function, 1.0),
-            spec(&action("STD", Command::ZoomStandard)),
+            arrow("◀", NamedKey::LeftArrow),
+            arrow("▲", NamedKey::UpArrow),
+            arrow("▼", NamedKey::DownArrow),
+            arrow("▶", NamedKey::RightArrow),
+            spec(&action("STD", Command::ZoomStandard, KeyRole::Function)),
         ]);
         Self::new(rows)
     }
 
     /// The keypad for filling in a panel, whose Enter key reads `action`.
     pub fn panel(action: &'static str) -> Self {
-        let mut general = specs(GENERAL);
-        general.extend(specs(&[typed("x", "x"), typed("=", "=")]));
-        let mut rows = vec![
-            general,
-            vec![
-                named("▲", NamedKey::UpArrow, KeyRole::Function, 1.0),
-                named("▼", NamedKey::DownArrow, KeyRole::Function, 1.0),
-                spec(&typed(",", ",")),
-                spec(&typed("space", " ")),
-            ],
-        ];
-        rows.extend(core(action));
+        let mut rows = core();
+        rows.push(vec![
+            arrow("▲", NamedKey::UpArrow),
+            arrow("▼", NamedKey::DownArrow),
+            spec(&typed("x", "x")),
+            spec(&typed("=", "=")),
+            wide(&typed("space", " "), 1.4),
+            enter(action),
+        ]);
         Self::new(rows)
     }
 
     /// The keypad for a panel whose rows are functions of x.
     pub fn functions(action: &'static str, layout: KeypadLayout) -> Self {
-        let mut general = specs(GENERAL);
-        general.push(spec(&typed("x", "x")));
         let mut rows: Vec<_> = match layout {
-            KeypadLayout::Full => {
-                general.push(spec(&typed(",", ",")));
-                FULL.iter().map(|row| specs(row)).collect()
-            }
+            KeypadLayout::Full => FULL.iter().map(|row| specs(row)).collect(),
             KeypadLayout::Compact => vec![specs(SCIENTIFIC), specs(EXTRA_SCIENTIFIC)],
         };
-        rows.push(general);
-        rows.extend(core(action));
-        // They join the last row: small windows have no room for another one.
-        let last = rows.len() - 1;
-        rows[last].splice(
-            0..0,
-            [
-                named("▲", NamedKey::UpArrow, KeyRole::Function, 1.0),
-                named("▼", NamedKey::DownArrow, KeyRole::Function, 1.0),
-                spec(&self::action("RCL", Command::Recall)),
-            ],
-        );
+        rows.extend(core());
+        rows.push(vec![
+            arrow("▲", NamedKey::UpArrow),
+            arrow("▼", NamedKey::DownArrow),
+            spec(&typed("x", "x")),
+            spec(&RECALL),
+            enter(action),
+        ]);
         Self::new(rows)
     }
 
@@ -261,7 +250,7 @@ impl Keypad {
         };
         let row = |letters: std::ops::RangeInclusive<char>| letters.map(letter).collect::<Vec<_>>();
         let mut last = row('y'..='z');
-        last.push(named("CANCEL", NamedKey::Escape, KeyRole::Function, 4.0));
+        last.push(named("CANCEL", NamedKey::Escape, KeyRole::Edit, 4.0));
         Self::new(vec![
             row('a'..='f'),
             row('g'..='l'),
@@ -273,48 +262,64 @@ impl Keypad {
 }
 
 /// Digits, arithmetic and editing: the same on every keypad.
-fn core(enter: &'static str) -> Vec<Vec<KeySpec>> {
-    let mut rows: Vec<Vec<KeySpec>> = [
-        [
-            digit("7"),
-            digit("8"),
-            digit("9"),
-            operator("÷", "/"),
-            operator("^", "^"),
-        ],
-        [
-            digit("4"),
-            digit("5"),
-            digit("6"),
-            operator("×", "*"),
-            typed("(", "("),
-        ],
-        [
-            digit("1"),
-            digit("2"),
-            digit("3"),
-            operator("−", "-"),
-            typed(")", ")"),
-        ],
+fn core() -> Vec<Vec<KeySpec>> {
+    let row = |digits: [Key; 3], others: [KeySpec; 4]| {
+        let digits = digits.iter().map(|key| wide(key, DIGIT_WIDTH));
+        digits.chain(others).collect()
+    };
+    let edit = KeyRole::Edit;
+    vec![
+        row(
+            [digit("7"), digit("8"), digit("9")],
+            [
+                spec(&operator("÷", "/")),
+                spec(&operator("^", "^")),
+                named("⌫", NamedKey::Backspace, edit, 1.0),
+                spec(&action("AC", Command::Clear, edit)),
+            ],
+        ),
+        row(
+            [digit("4"), digit("5"), digit("6")],
+            [
+                spec(&operator("×", "*")),
+                spec(&typed("(", "(")),
+                spec(&typed(")", ")")),
+                spec(&typed("√", "sqrt(")),
+            ],
+        ),
+        row(
+            [digit("1"), digit("2"), digit("3")],
+            [
+                spec(&operator("−", "-")),
+                spec(&operator("%", "%")),
+                spec(&typed("EE", "E")),
+                spec(&key("ans", "ans", Command::Type, KeyRole::Memory)),
+            ],
+        ),
         // (−) starts a negative number; − subtracts from the last result.
-        [
-            digit("0"),
-            digit("."),
-            typed("(−)", "-"),
-            operator("+", "+"),
-            action("AC", Command::Clear),
-        ],
+        row(
+            [
+                digit("0"),
+                digit("."),
+                key("(−)", "-", Command::Type, KeyRole::Digit),
+            ],
+            [
+                spec(&operator("+", "+")),
+                spec(&typed(",", ",")),
+                arrow("◀", NamedKey::LeftArrow),
+                arrow("▶", NamedKey::RightArrow),
+            ],
+        ),
     ]
-    .iter()
-    .map(|row| specs(row))
-    .collect();
-    rows.push(vec![
-        named("◀", NamedKey::LeftArrow, KeyRole::Function, 1.0),
-        named("▶", NamedKey::RightArrow, KeyRole::Function, 1.0),
-        named("⌫", NamedKey::Backspace, KeyRole::Function, 1.0),
-        named(enter, NamedKey::Return, KeyRole::Primary, 2.0),
-    ]);
-    rows
+}
+
+fn arrow(label: &'static str, name: NamedKey) -> KeySpec {
+    named(label, name, KeyRole::Navigation, 1.0)
+}
+
+/// The key that submits, wide enough for the panels' longest label.
+fn enter(label: &'static str) -> KeySpec {
+    named(label, NamedKey::Return, KeyRole::Primary, 2.4)
 }
 
 /// What a key of the keyboard does in graph mode. Escape, Enter and the
@@ -340,12 +345,17 @@ fn specs(keys: &[Key]) -> Vec<KeySpec> {
 }
 
 fn spec(key: &Key) -> KeySpec {
+    wide(key, 1.0)
+}
+
+/// `key`, `span` shares wide.
+fn wide(key: &Key, span: f32) -> KeySpec {
     KeySpec {
         label: key.label.into(),
         text: key.text.into(),
         command: key.command,
         role: key.role,
-        width: 1.0,
+        width: span,
         ..KeySpec::default()
     }
 }

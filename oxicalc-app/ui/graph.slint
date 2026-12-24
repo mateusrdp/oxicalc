@@ -46,7 +46,7 @@ component PlotView inherits Rectangle {
 
     accessible-role: image;
     accessible-label: "Plot";
-    background: Theme.surface.with-alpha(35%);
+    background: transparent;
     border-radius: Theme.radius;
     clip: true;
 
@@ -107,7 +107,7 @@ component PlotView inherits Rectangle {
         border-radius: 6px;
         border-width: 2px;
         border-color: Theme.text;
-        background: Theme.background;
+        background: Theme.canvas;
     }
 
     touch := TouchArea {
@@ -249,7 +249,7 @@ export component GraphView inherits Rectangle {
     callback tap(float, float);
     callback scroll(int, int);
 
-    background: Theme.background;
+    background: Theme.canvas;
 
     VerticalLayout {
         spacing: 4px;
