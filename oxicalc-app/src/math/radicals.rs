@@ -374,7 +374,13 @@ impl fmt::Display for Radical {
         if self.inside == Rational::ONE.into() || self.factor.is_zero() {
             return self.factor.fmt(f);
         }
-        let sign = if self.index == 2 { '√' } else { '∛' };
+        // Android's main font lacks ∛. A dot keeps the raised 3 from looking like
+        // the exponent of a factor before it.
+        let sign = match self.index {
+            2 => "√",
+            _ if self.factor.numerator().abs().is_one() => "³√",
+            _ => "·³√",
+        };
         let body = if self.inside.factor.is_zero() {
             format!("{sign}{}", self.inside)
         } else {
@@ -490,13 +496,14 @@ mod tests {
         while let Some(sign) = signs.next() {
             let name = match sign {
                 '√' => "sqrt(",
-                '∛' => "nthroot(3,",
+                '³' => "nthroot(3,",
                 _ => {
-                    expression.push(sign);
+                    expression.push(if sign == '·' { '*' } else { sign });
                     continue;
                 }
             };
             expression.push_str(name);
+            signs.next_if_eq(&'√');
             if signs.next_if_eq(&'(').is_none() {
                 while let Some(digit) = signs.next_if(char::is_ascii_digit) {
                     expression.push(digit);
@@ -537,17 +544,22 @@ mod tests {
                 &["2"],
                 "Cardano, Ars Magna, chapter 11: x³ + 6x = 20",
             ),
-            (&[1, 0, 0, -2], &["∛2"], "MathWorld, Delian Constant"),
-            (&[8, 0, 0, 3], &["-∛3/2"], "cube"),
-            (&[1, 0, -6, -6], &["∛4+∛2"], "cube: 4 + 2 + 3·∛8·(∛4 + ∛2)"),
+            (&[1, 0, 0, -2], &["³√2"], "MathWorld, Delian Constant"),
+            (&[8, 0, 0, 3], &["-³√3/2"], "cube"),
+            (
+                &[1, 0, -6, -6],
+                &["³√4+³√2"],
+                "cube: 4 + 2 + 3·2·(³√4 + ³√2)",
+            ),
+            (&[1, 0, 0, -54], &["3·³√2"], "cube"),
             (
                 &[1, 0, -1, -1],
-                &["∛(108+12√69)/6+∛(108-12√69)/6"],
+                &["³√(108+12√69)/6+³√(108-12√69)/6"],
                 "MathWorld, Plastic Constant",
             ),
             (
                 &[1, -1, -1, -1],
-                &["1/3+∛(19+3√33)/3+∛(19-3√33)/3"],
+                &["1/3+³√(19+3√33)/3+³√(19-3√33)/3"],
                 "MathWorld, Tribonacci Constant",
             ),
             (
