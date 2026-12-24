@@ -102,7 +102,8 @@ impl Model {
 
     /// Render a value in the configured notation.
     pub fn format(&self, value: f64) -> String {
-        format_result(value, self.config.notation, self.config.number_format)
+        let (notation, number_format) = self.config.display();
+        format_result(value, notation, number_format)
     }
 }
 

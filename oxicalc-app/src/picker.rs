@@ -156,6 +156,6 @@ mod tests {
         picker.step(15);
         assert_eq!(picker.choice(), Some("bp"));
         picker.step(1000);
-        assert_eq!(picker.choice(), Some("rad"));
+        assert_eq!(picker.choice(), Some("z999"));
     }
 }

@@ -98,18 +98,191 @@ impl Tvm {
             Some(self.pv + self.pmt * annuity(g, self.n) + self.fv * (-g * self.n).exp())
                 .filter(|v| v.is_finite())
         };
-        for direction in [1.0_f64, -1.0] {
-            let mut near = 0.0_f64;
-            let mut far = 1e-3 * direction;
-            while far.abs() <= MAX_GROWTH && balance(far).is_some() {
-                if let Some(root) = brent(&balance, near, far) {
-                    return Ok(100.0 * self.cpy * (root.x * self.ppy / self.cpy).exp_m1());
-                }
-                near = far;
-                far *= 2.0;
+        let growth = growth_near_zero(&balance).ok_or(MathError::NoSolution)?;
+        Ok(100.0 * self.cpy * (growth * self.ppy / self.cpy).exp_m1())
+    }
+}
+
+/// The log-growth closest to zero at which `balance` vanishes, trying gains
+/// before losses.
+fn growth_near_zero(balance: &dyn Fn(f64) -> Option<f64>) -> Option<f64> {
+    for direction in [1.0_f64, -1.0] {
+        let mut near = 0.0_f64;
+        let mut far = 1e-3 * direction;
+        while far.abs() <= MAX_GROWTH && balance(far).is_some() {
+            if let Some(root) = brent(balance, near, far) {
+                return Some(root.x);
             }
+            near = far;
+            far *= 2.0;
         }
-        Err(MathError::NoSolution)
+    }
+    None
+}
+
+/// Net present value of one flow per period, the first of them now. `rate` is
+/// a fraction per period.
+pub fn npv(rate: f64, flows: &[f64]) -> Result<f64, MathError> {
+    if rate <= -1.0 {
+        return Err(MathError::InvalidInput("RATE LOSES MORE THAN EVERYTHING"));
+    }
+    Ok(discounted(1.0 / (1.0 + rate), flows))
+}
+
+/// Sum of the flows, each multiplied by `factor` once per period of waiting.
+fn discounted(factor: f64, flows: &[f64]) -> f64 {
+    flows
+        .iter()
+        .rev()
+        .fold(0.0, |sum, flow| sum * factor + flow)
+}
+
+/// Internal rate of return per period as a fraction. Flows that change sign
+/// more than once can have several; this is the one closest to zero.
+pub fn irr(flows: &[f64]) -> Option<f64> {
+    let gains = flows.iter().any(|&flow| flow > 0.0);
+    let losses = flows.iter().any(|&flow| flow < 0.0);
+    if !(gains && losses) {
+        return None;
+    }
+    let balance = |g: f64| Some(discounted((-g).exp(), flows)).filter(|v| v.is_finite());
+    growth_near_zero(&balance).map(f64::exp_m1)
+}
+
+/// Periods until the undiscounted flows have paid back what came before, with
+/// a flow spread evenly over its period.
+pub fn payback(flows: &[f64]) -> Option<f64> {
+    let (&first, later) = flows.split_first()?;
+    if first >= 0.0 {
+        return None;
+    }
+    let mut total = first;
+    for (period, flow) in later.iter().enumerate() {
+        if total + flow >= 0.0 {
+            return Some(period as f64 - total / flow);
+        }
+        total += flow;
+    }
+    None
+}
+
+/// Longest schedule worked out, in rows.
+const MAX_ROWS: f64 = 1200.0;
+
+fn is_row_count(value: f64) -> bool {
+    value.fract() == 0.0 && (1.0..=MAX_ROWS).contains(&value)
+}
+
+/// A loan repaid in equal payments at the end of each period.
+pub struct Loan {
+    sheet: Tvm,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Repayment {
+    pub number: usize,
+    pub interest: f64,
+    pub principal: f64,
+    /// Still owed after the payment.
+    pub balance: f64,
+}
+
+impl Loan {
+    /// `rate` is the nominal annual rate in percent, compounded per payment.
+    pub fn new(amount: f64, rate: f64, payments: f64, per_year: f64) -> Result<Self, MathError> {
+        if !is_row_count(payments) {
+            return Err(MathError::InvalidInput("PAYMENTS MUST BE 1 TO 1200"));
+        }
+        let mut sheet = Tvm {
+            n: payments,
+            rate,
+            pv: amount,
+            pmt: 0.0,
+            fv: 0.0,
+            ppy: per_year,
+            cpy: per_year,
+        };
+        sheet.pmt = sheet.solve(TvmVariable::Pmt)?;
+        Ok(Self { sheet })
+    }
+
+    pub fn payment(&self) -> f64 {
+        -self.sheet.pmt
+    }
+
+    /// Owed after `payments` payments, from the closed form: adding up rounded
+    /// interest would drift over a long loan.
+    fn balance(&self, payments: usize) -> Result<f64, MathError> {
+        if payments as f64 == self.sheet.n {
+            return Ok(0.0);
+        }
+        let sheet = Tvm {
+            n: payments as f64,
+            ..self.sheet
+        };
+        sheet.solve(TvmVariable::Fv).map(|owed| -owed)
+    }
+
+    /// The payments `from` to `to`, both included.
+    pub fn schedule(&self, from: f64, to: f64) -> Result<Vec<Repayment>, MathError> {
+        if !(is_row_count(from) && is_row_count(to) && from <= to && to <= self.sheet.n) {
+            return Err(MathError::InvalidInput("NO SUCH PAYMENTS"));
+        }
+        let (from, to) = (from as usize, to as usize);
+        let mut before = self.balance(from - 1)?;
+        (from..=to)
+            .map(|number| {
+                let balance = self.balance(number)?;
+                let principal = before - balance;
+                before = balance;
+                Ok(Repayment {
+                    number,
+                    interest: self.payment() - principal,
+                    principal,
+                    balance,
+                })
+            })
+            .collect()
+    }
+}
+
+/// How an asset loses its value over the years.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Depreciation {
+    StraightLine,
+    /// `factor` times the straight-line rate on what is left; 2 is double
+    /// declining balance.
+    DecliningBalance {
+        factor: f64,
+    },
+    SumOfYears,
+}
+
+impl Depreciation {
+    /// The charge of every year. The book value never falls below `salvage`.
+    pub fn charges(self, cost: f64, salvage: f64, life: f64) -> Result<Vec<f64>, MathError> {
+        if !is_row_count(life) {
+            return Err(MathError::InvalidInput("LIFE MUST BE 1 TO 1200 YEARS"));
+        }
+        if !(0.0..=cost).contains(&salvage) {
+            return Err(MathError::InvalidInput("SALVAGE MUST BE 0 TO COST"));
+        }
+        if matches!(self, Self::DecliningBalance { factor } if factor.is_nan() || factor <= 0.0) {
+            return Err(MathError::InvalidInput("RATE MUST BE > 0"));
+        }
+        let loss = cost - salvage;
+        let mut book = cost;
+        Ok((0..life as usize)
+            .map(|year| match self {
+                Self::StraightLine => loss / life,
+                Self::SumOfYears => loss * (life - year as f64) / (life * (life + 1.0) / 2.0),
+                Self::DecliningBalance { factor } => {
+                    let charge = (book * factor / life).min(book - salvage);
+                    book -= charge;
+                    charge
+                }
+            })
+            .collect())
     }
 }
 
@@ -283,5 +456,66 @@ mod tests {
         close(compound_amount(1000.0, 0.05, 12.0, 3.0), 1161.4722313334678);
         close(continuous_amount(1000.0, 0.05, 10.0), 1648.7212707001281);
         close(continuous_amount(1000.0, 0.05, 3.0), 1161.834242728283);
+    }
+
+    #[track_caller]
+    fn cents(got: f64, want: f64) {
+        assert!((got - want).abs() < 0.005, "got {got}, want {want}");
+    }
+
+    /// Examples from Microsoft's documentation of Excel's NPV, which discounts
+    /// the first flow too, and IRR (published as −2.1 % and 8.7 %).
+    #[test]
+    fn cash_flows() {
+        let flows = [0.0, -10000.0, 3000.0, 4200.0, 6800.0];
+        cents(npv(0.1, &flows).unwrap(), 1188.44);
+        let mut flows = vec![-70000.0, 12000.0, 15000.0, 18000.0, 21000.0];
+        assert!((irr(&flows).unwrap() + 0.021).abs() < 5e-4);
+        flows.push(26000.0);
+        let rate = irr(&flows).unwrap();
+        assert!((rate - 0.087).abs() < 5e-4);
+        assert!(npv(rate, &flows).unwrap().abs() < 1e-8);
+        assert_eq!(payback(&flows), Some(4.0 + 4000.0 / 26000.0));
+        assert_eq!(irr(&[-1.0, -2.0]), None);
+        assert_eq!(payback(&[-3.0, 1.0]), None);
+        assert_eq!(payback(&[-3.0, 1.0, 2.0]), Some(2.0));
+        assert!(npv(-1.0, &flows).is_err());
+    }
+
+    /// Example from Microsoft's documentation of CUMIPMT and CUMPRINC:
+    /// 125 000 at 9 % over 30 years, the second year.
+    #[test]
+    fn repayments() {
+        let loan = Loan::new(125000.0, 9.0, 360.0, 12.0).unwrap();
+        let year = loan.schedule(13.0, 24.0).unwrap();
+        cents(year.iter().map(|row| row.interest).sum(), 11135.23);
+        cents(year.iter().map(|row| row.principal).sum(), 934.11);
+        let all = loan.schedule(1.0, 360.0).unwrap();
+        close(all[0].interest, 937.5);
+        assert_eq!(all[359].balance, 0.0);
+        let free = Loan::new(1200.0, 0.0, 12.0, 12.0).unwrap();
+        close(free.payment(), 100.0);
+        close(free.schedule(6.0, 6.0).unwrap()[0].balance, 600.0);
+        assert!(loan.schedule(5.0, 4.0).is_err());
+        assert!(Loan::new(1.0, 5.0, 2.5, 12.0).is_err());
+    }
+
+    /// Examples from Microsoft's documentation of SLN, SYD and DDB.
+    #[test]
+    fn depreciation() {
+        let line = Depreciation::StraightLine;
+        assert_eq!(line.charges(30000.0, 7500.0, 10.0).unwrap(), [2250.0; 10]);
+        let years = Depreciation::SumOfYears
+            .charges(30000.0, 7500.0, 10.0)
+            .unwrap();
+        cents(years[0], 4090.91);
+        cents(years[9], 409.09);
+        let double = Depreciation::DecliningBalance { factor: 2.0 };
+        let years = double.charges(2400.0, 300.0, 10.0).unwrap();
+        cents(years[0], 480.0);
+        cents(years[9], 22.12);
+        close(years.iter().sum(), 2100.0);
+        assert!(line.charges(100.0, 200.0, 5.0).is_err());
+        assert!(line.charges(100.0, 0.0, 0.0).is_err());
     }
 }

@@ -23,6 +23,10 @@ impl Variables {
         self.0.get(&Self::key(name)?).copied()
     }
 
+    pub fn remove(&mut self, name: char) {
+        self.0.remove(&name);
+    }
+
     /// Store `value` under `name`; false if the name is not a variable.
     pub fn set(&mut self, name: &str, value: f64) -> bool {
         Self::key(name)

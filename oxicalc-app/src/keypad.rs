@@ -2,7 +2,7 @@
 
 use slint::platform::Key as NamedKey;
 
-use crate::config::{KeypadLayout, Mode};
+use crate::config::{KeypadLayout, Mode, Topic};
 use crate::variables::Variables;
 use crate::{Command, KeyRole, KeySpec};
 
@@ -65,10 +65,26 @@ const STAT: &[Key] = &[
     tool("REG", Command::Regression),
     tool("DIST", Command::Distribution),
 ];
-const FINANCE: &[Key] = &[
-    tool("TVM", Command::Tvm),
-    tool("INTEREST", Command::Interest),
+const FINANCE: &[&[Key]] = &[
+    &[
+        tool("TVM", Command::Tvm),
+        tool("AMORT", Command::Amortization),
+        tool("INTEREST", Command::Interest),
+    ],
+    &[
+        tool("NPV IRR", Command::CashFlow),
+        tool("DEPREC", Command::Depreciation),
+        tool("PRICING", Command::Pricing),
+    ],
 ];
+/// The one-register memory of a pocket calculator.
+const MEMORY: &[Key] = &[
+    action("MC", Command::MemoryClear, KeyRole::Memory),
+    action("MR", Command::MemoryRecall, KeyRole::Memory),
+    action("M−", Command::MemorySubtract, KeyRole::Memory),
+    action("M+", Command::MemoryAdd, KeyRole::Memory),
+];
+const ANS: Key = key("ans", "ans", Command::Type, KeyRole::Memory);
 const MATRIX: &[Key] = &[
     tool("EDIT", Command::MatrixEdit),
     tool("MATH", Command::MatrixMath),
@@ -157,20 +173,43 @@ impl Keypad {
         }
     }
 
-    /// The calculator's own keypad.
-    pub fn calculator(mode: Mode, layout: KeypadLayout) -> Self {
-        let mut rows = match mode {
-            Mode::Stat => vec![specs(STAT)],
-            Mode::Finance => vec![specs(FINANCE)],
-            Mode::Matrix => vec![specs(MATRIX)],
-            Mode::Basic | Mode::Scientific | Mode::Graph => vec![],
+    /// Everyday arithmetic, without anything that needs explaining.
+    pub fn basic() -> Self {
+        let mut rows = vec![specs(MEMORY)];
+        rows.extend(plain_core(&operator("!", "!")));
+        rows.push(vec![
+            arrow("◀", NamedKey::LeftArrow),
+            arrow("▶", NamedKey::RightArrow),
+            spec(&ANS),
+            enter("ENTER"),
+        ]);
+        Self::new(rows)
+    }
+
+    pub fn finance() -> Self {
+        let mut rows: Vec<_> = FINANCE.iter().map(|row| specs(row)).collect();
+        rows.push(specs(MEMORY));
+        rows.extend(plain_core(&typed(",", ",")));
+        rows.push(vec![
+            arrow("◀", NamedKey::LeftArrow),
+            arrow("▶", NamedKey::RightArrow),
+            spec(&ANS),
+            wide(&typed("round", "round("), 1.2),
+            enter("ENTER"),
+        ]);
+        Self::new(rows)
+    }
+
+    /// The input line's keypad in scientific mode. Its calculator always has
+    /// every function; next to the other topics' tools, `layout` decides.
+    pub fn scientific(topic: Topic, layout: KeypadLayout) -> Self {
+        let mut rows = match topic {
+            Topic::Stat => vec![specs(STAT)],
+            Topic::Matrix => vec![specs(MATRIX)],
+            Topic::Calculate | Topic::Graph => vec![],
         };
-        match (layout, mode) {
-            (KeypadLayout::Full, _) => rows.extend(FULL.iter().map(|row| specs(row))),
-            (KeypadLayout::Compact, Mode::Scientific) => {
-                rows.extend([specs(SCIENTIFIC), specs(EXTRA_SCIENTIFIC)]);
-            }
-            _ => {}
+        if topic == Topic::Calculate || layout == KeypadLayout::Full {
+            rows.extend(FULL.iter().map(|row| specs(row)));
         }
         rows.extend(core());
         rows.push(vec![
@@ -201,7 +240,18 @@ impl Keypad {
     }
 
     /// The keypad for filling in a panel, whose Enter key reads `action`.
-    pub fn panel(action: &'static str) -> Self {
+    pub fn panel(action: &'static str, mode: Mode) -> Self {
+        if mode != Mode::Scientific {
+            let mut rows = plain_core(&typed(",", ","));
+            rows.push(vec![
+                arrow("▲", NamedKey::UpArrow),
+                arrow("▼", NamedKey::DownArrow),
+                spec(&ANS),
+                wide(&typed("space", " "), 1.4),
+                enter(action),
+            ]);
+            return Self::new(rows);
+        }
         let mut rows = core();
         rows.push(vec![
             arrow("▲", NamedKey::UpArrow),
@@ -261,15 +311,59 @@ impl Keypad {
     }
 }
 
-/// Digits, arithmetic and editing: the same on every keypad.
+/// Three digit keys followed by others.
+fn digit_row<const N: usize>(digits: [Key; 3], others: [KeySpec; N]) -> Vec<KeySpec> {
+    let digits = digits.iter().map(|key| wide(key, DIGIT_WIDTH));
+    digits.chain(others).collect()
+}
+
+/// Starts a negative number, while − subtracts from the last result.
+const NEGATIVE: Key = key("(−)", "-", Command::Type, KeyRole::Digit);
+
+/// Digits, arithmetic and editing for basic and finance mode, which differ in
+/// the `last` key.
+fn plain_core(last: &Key) -> Vec<Vec<KeySpec>> {
+    vec![
+        digit_row(
+            [digit("7"), digit("8"), digit("9")],
+            [
+                spec(&operator("÷", "/")),
+                named("⌫", NamedKey::Backspace, KeyRole::Edit, 1.0),
+                spec(&action("AC", Command::Clear, KeyRole::Edit)),
+            ],
+        ),
+        digit_row(
+            [digit("4"), digit("5"), digit("6")],
+            [
+                spec(&operator("×", "*")),
+                spec(&typed("(", "(")),
+                spec(&typed(")", ")")),
+            ],
+        ),
+        digit_row(
+            [digit("1"), digit("2"), digit("3")],
+            [
+                spec(&operator("−", "-")),
+                spec(&typed("√", "sqrt(")),
+                spec(&operator("^", "^")),
+            ],
+        ),
+        digit_row(
+            [digit("0"), digit("."), NEGATIVE],
+            [
+                spec(&operator("+", "+")),
+                spec(&operator("%", "%")),
+                spec(last),
+            ],
+        ),
+    ]
+}
+
+/// Digits, arithmetic and editing for scientific mode.
 fn core() -> Vec<Vec<KeySpec>> {
-    let row = |digits: [Key; 3], others: [KeySpec; 4]| {
-        let digits = digits.iter().map(|key| wide(key, DIGIT_WIDTH));
-        digits.chain(others).collect()
-    };
     let edit = KeyRole::Edit;
     vec![
-        row(
+        digit_row(
             [digit("7"), digit("8"), digit("9")],
             [
                 spec(&operator("÷", "/")),
@@ -278,7 +372,7 @@ fn core() -> Vec<Vec<KeySpec>> {
                 spec(&action("AC", Command::Clear, edit)),
             ],
         ),
-        row(
+        digit_row(
             [digit("4"), digit("5"), digit("6")],
             [
                 spec(&operator("×", "*")),
@@ -287,22 +381,17 @@ fn core() -> Vec<Vec<KeySpec>> {
                 spec(&typed("√", "sqrt(")),
             ],
         ),
-        row(
+        digit_row(
             [digit("1"), digit("2"), digit("3")],
             [
                 spec(&operator("−", "-")),
                 spec(&operator("%", "%")),
                 spec(&typed("EE", "E")),
-                spec(&key("ans", "ans", Command::Type, KeyRole::Memory)),
+                spec(&ANS),
             ],
         ),
-        // (−) starts a negative number; − subtracts from the last result.
-        row(
-            [
-                digit("0"),
-                digit("."),
-                key("(−)", "-", Command::Type, KeyRole::Digit),
-            ],
+        digit_row(
+            [digit("0"), digit("."), NEGATIVE],
             [
                 spec(&operator("+", "+")),
                 spec(&typed(",", ",")),
@@ -367,16 +456,19 @@ mod tests {
 
     fn every_keypad() -> Vec<Keypad> {
         let mut keypads = vec![
-            Keypad::panel("SOLVE"),
+            Keypad::basic(),
+            Keypad::finance(),
+            Keypad::panel("SOLVE", Mode::Finance),
+            Keypad::panel("SOLVE", Mode::Scientific),
             Keypad::functions("PLOT", KeypadLayout::Compact),
             Keypad::functions("PLOT", KeypadLayout::Full),
             Keypad::graph(false),
             Keypad::letters(None),
             Keypad::letters(Some(&Variables::default())),
         ];
-        for &mode in Mode::ALL {
+        for &topic in Topic::ALL {
             for &layout in KeypadLayout::ALL {
-                keypads.push(Keypad::calculator(mode, layout));
+                keypads.push(Keypad::scientific(topic, layout));
             }
         }
         keypads

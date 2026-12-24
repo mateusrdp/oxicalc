@@ -10,7 +10,7 @@ use std::rc::Rc;
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
-use crate::config::{ColorTheme, Cycle, KeypadLayout, Mode};
+use crate::config::{ColorTheme, Cycle, KeypadLayout, Mode, Topic};
 use crate::constants;
 use crate::format::err_message;
 use crate::graph::NAMES;
@@ -31,14 +31,19 @@ enum Prompt {
     Recall,
 }
 
+/// The variable behind M+ and MR, so scientific mode can use it too.
+const MEMORY: char = 'm';
+
 /// Constants skipped by Page Up and Page Down in the open list.
 const PICKER_PAGE: isize = 8;
 
 /// Everything the visible keypad depends on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KeypadView {
-    Calculator(Mode, KeypadLayout),
-    Panel(&'static str),
+    Basic,
+    Finance,
+    Scientific(Topic, KeypadLayout),
+    Panel(&'static str, Mode),
     Functions(&'static str, KeypadLayout),
     Graph { table_open: bool },
     Letters(Prompt),
@@ -99,8 +104,7 @@ impl App {
                 .model
                 .config
                 .update(|config| config.keypad_visible = !config.keypad_visible),
-            // The plot has no line to enter a constant in.
-            Command::Constants if !self.graphing() => {
+            Command::Constants if self.takes_constants() => {
                 self.prompt = None;
                 self.picker = Some(Picker::new(self.model.config.mode));
             }
@@ -109,7 +113,9 @@ impl App {
             Command::TableSetup => self.open(PanelKind::TableSetup),
             _ if self.graphing() => self.model.plot.run(command, &mut self.model.graph),
             Command::Enter if panel_open => self.submit_panel(),
-            Command::Enter => self.evaluate(ui),
+            Command::Enter => {
+                self.evaluate(ui);
+            }
             Command::Clear if panel_open => self.panels.edit(|form| form.clear()),
             Command::Clear => {
                 self.model.history.stop_recall();
@@ -143,6 +149,16 @@ impl App {
             Command::Distribution => self.open(PanelKind::Distribution),
             Command::Tvm => self.open(PanelKind::Tvm),
             Command::Interest => self.open(PanelKind::Interest),
+            Command::CashFlow => self.open(PanelKind::CashFlow),
+            Command::Amortization => self.open(PanelKind::Amortization),
+            Command::Depreciation => self.open(PanelKind::Depreciation),
+            Command::Pricing => self.open(PanelKind::Pricing),
+            Command::MemoryAdd if !panel_open => self.add_to_memory(ui, 1.0),
+            Command::MemorySubtract if !panel_open => self.add_to_memory(ui, -1.0),
+            Command::MemoryClear => self.model.variables.update(|v| v.remove(MEMORY)),
+            // Entered as key events, by `handle`.
+            Command::MemoryRecall => {}
+            Command::MemoryAdd | Command::MemorySubtract => {}
             Command::MatrixEdit => self.open(PanelKind::MatrixEdit),
             Command::MatrixMath => self.open(PanelKind::MatrixMath),
             Command::Letter if self.prompt == Some(Prompt::Store) => self.store(text),
@@ -187,9 +203,37 @@ impl App {
         true
     }
 
+    /// The canvas belongs to the plot, though a panel may cover it.
+    fn on_graph(&self) -> bool {
+        self.model.config.mode == Mode::Scientific && self.model.config.topic == Topic::Graph
+    }
+
     /// The plot or its table has the keyboard.
     fn graphing(&self) -> bool {
-        self.model.config.mode == Mode::Graph && self.panels.current().is_none()
+        self.on_graph() && self.panels.current().is_none()
+    }
+
+    /// Basic mode does without constants, and the plot has no line for them.
+    fn takes_constants(&self) -> bool {
+        self.model.config.mode != Mode::Basic && !self.graphing()
+    }
+
+    /// Add `sign` times the line's value, or the last result, to the memory.
+    fn add_to_memory(&mut self, ui: &AppWindow, sign: f64) {
+        if !ui.get_input().trim().is_empty() && !self.evaluate(ui) {
+            return;
+        }
+        let Some(value) = self.model.ans else { return };
+        let sum = self.memory().unwrap_or(0.0) + sign * value;
+        if sum.is_finite() {
+            self.model.variables.update(|variables| {
+                variables.set(&MEMORY.to_string(), sum);
+            });
+        }
+    }
+
+    fn memory(&self) -> Option<f64> {
+        self.model.variables.get(&MEMORY.to_string())
     }
 
     fn open(&mut self, kind: PanelKind) {
@@ -197,10 +241,11 @@ impl App {
         self.panels.open(kind, &self.model);
     }
 
-    fn evaluate(&mut self, ui: &AppWindow) {
+    /// Calculate the input line. True if that gave a new `ans`.
+    fn evaluate(&mut self, ui: &AppWindow) -> bool {
         let input = ui.get_input();
         if input.trim().is_empty() {
-            return;
+            return false;
         }
         self.card.clear();
         match self.model.evaluate(&input) {
@@ -212,12 +257,14 @@ impl App {
                     self.model.history.push(input.trim(), value);
                     set_input(ui, "");
                 }
+                value.is_finite()
             }
             Err(error) => {
                 self.result = (err_message(&error).to_string(), true);
                 if let Some(position) = error.position() {
                     ui.invoke_set_input(input, position as i32);
                 }
+                false
             }
         }
     }
@@ -267,30 +314,18 @@ impl App {
 
     /// The panel or command behind Ctrl+`key`, if the mode has one.
     fn shortcut(&self, key: &str) -> Option<Command> {
-        let mode = self.model.config.mode;
-        Some(match (key.to_ascii_lowercase().as_str(), mode) {
-            ("m", _) => Command::Settings,
-            ("y", Mode::Graph) => Command::GraphFunctions,
-            ("w", Mode::Graph) => Command::GraphWindow,
-            ("b", Mode::Graph) => Command::TableSetup,
-            ("t", Mode::Graph) => Command::Table,
-            ("h", _) => Command::Keypad,
-            ("k", Mode::Graph) => Command::Constants,
+        let key = key.to_ascii_lowercase();
+        let everywhere = match key.as_str() {
+            "m" => Some(Command::Settings),
+            "h" => Some(Command::Keypad),
+            _ => None,
+        };
+        everywhere.or_else(|| match self.model.config.mode {
+            Mode::Basic => memory_shortcut(&key),
+            Mode::Finance => finance_shortcut(&key),
             // The plot covers the line and the card that the others work with.
-            (_, Mode::Graph) => return None,
-            ("k", _) => Command::Constants,
-            ("e", _) => Command::Solver,
-            ("p", _) => Command::Poly,
-            ("s", _) => Command::Store,
-            ("l", Mode::Stat) => Command::Lists,
-            ("1", Mode::Stat) => Command::OneVar,
-            ("r", Mode::Stat) => Command::Regression,
-            ("d", Mode::Stat) => Command::Distribution,
-            ("t", Mode::Finance) => Command::Tvm,
-            ("i", Mode::Finance) => Command::Interest,
-            ("g", Mode::Matrix) => Command::MatrixEdit,
-            ("o", Mode::Matrix) => Command::MatrixMath,
-            _ => return None,
+            Mode::Scientific if self.on_graph() => graph_shortcut(&key),
+            Mode::Scientific => scientific_shortcut(&key),
         })
     }
 
@@ -298,6 +333,15 @@ impl App {
     fn show(&mut self, ui: &AppWindow) {
         let config = *self.model.config;
         ui.set_mode(config.mode.index() as i32);
+        ui.set_topic(config.topic.index() as i32);
+        ui.set_graphing(self.on_graph());
+        let memory = match config.mode {
+            Mode::Scientific => None,
+            Mode::Basic | Mode::Finance => self.memory(),
+        };
+        ui.set_memory(memory.map_or(SharedString::new(), |value| {
+            slint::format!("M = {}", self.model.format(value))
+        }));
         ui.set_angle(config.angle_unit.label().into());
         ui.set_number_format(config.number_format.label().into());
         ui.set_notation(config.notation.label().into());
@@ -343,7 +387,7 @@ impl App {
     /// for the lines or the table when it draws the next frame, however many
     /// changes came before it.
     fn show_graph(&mut self, ui: &AppWindow) {
-        if self.model.config.mode != Mode::Graph {
+        if !self.on_graph() {
             return;
         }
         self.model.update_plot();
@@ -427,7 +471,7 @@ impl App {
     }
 
     fn show_picker(&self, ui: &AppWindow) {
-        ui.set_constants_available(!self.graphing());
+        ui.set_constants_available(self.takes_constants());
         ui.set_constants_open(self.picker.is_some());
         let Some(picker) = &self.picker else { return };
         ui.set_constants_filter(picker.filter().into());
@@ -456,19 +500,25 @@ impl App {
             (None, Some(panel)) if panel.takes_functions() => {
                 KeypadView::Functions(panel.action(), config.keypad_layout)
             }
-            (None, Some(panel)) => KeypadView::Panel(panel.action()),
-            (None, None) if config.mode == Mode::Graph => KeypadView::Graph {
-                table_open: self.model.plot.table_open(),
+            (None, Some(panel)) => KeypadView::Panel(panel.action(), config.mode),
+            (None, None) => match config.mode {
+                Mode::Basic => KeypadView::Basic,
+                Mode::Finance => KeypadView::Finance,
+                Mode::Scientific if config.topic == Topic::Graph => KeypadView::Graph {
+                    table_open: self.model.plot.table_open(),
+                },
+                Mode::Scientific => KeypadView::Scientific(config.topic, config.keypad_layout),
             },
-            (None, None) => KeypadView::Calculator(config.mode, config.keypad_layout),
         };
         if self.shown_keypad == Some(view) {
             return;
         }
         self.shown_keypad = Some(view);
         let keypad = match view {
-            KeypadView::Calculator(mode, layout) => Keypad::calculator(mode, layout),
-            KeypadView::Panel(action) => Keypad::panel(action),
+            KeypadView::Basic => Keypad::basic(),
+            KeypadView::Finance => Keypad::finance(),
+            KeypadView::Scientific(topic, layout) => Keypad::scientific(topic, layout),
+            KeypadView::Panel(action, mode) => Keypad::panel(action, mode),
             KeypadView::Functions(action, layout) => Keypad::functions(action, layout),
             KeypadView::Graph { table_open } => Keypad::graph(table_open),
             KeypadView::Letters(Prompt::Store) => Keypad::letters(None),
@@ -503,6 +553,56 @@ fn sync<T: Clone + PartialEq + 'static>(
             Some(_) => {}
         }
     }
+}
+
+/// Recalling needs none: the memory is the variable `m`, which can be typed.
+fn memory_shortcut(key: &str) -> Option<Command> {
+    Some(match key {
+        "+" | "=" => Command::MemoryAdd,
+        "-" => Command::MemorySubtract,
+        "0" => Command::MemoryClear,
+        _ => return None,
+    })
+}
+
+fn finance_shortcut(key: &str) -> Option<Command> {
+    Some(match key {
+        "k" => Command::Constants,
+        "t" => Command::Tvm,
+        "l" => Command::Amortization,
+        "i" => Command::Interest,
+        "n" => Command::CashFlow,
+        "d" => Command::Depreciation,
+        "p" => Command::Pricing,
+        _ => return memory_shortcut(key),
+    })
+}
+
+fn graph_shortcut(key: &str) -> Option<Command> {
+    Some(match key {
+        "k" => Command::Constants,
+        "y" => Command::GraphFunctions,
+        "w" => Command::GraphWindow,
+        "b" => Command::TableSetup,
+        "t" => Command::Table,
+        _ => return None,
+    })
+}
+
+fn scientific_shortcut(key: &str) -> Option<Command> {
+    Some(match key {
+        "k" => Command::Constants,
+        "e" => Command::Solver,
+        "p" => Command::Poly,
+        "s" => Command::Store,
+        "l" => Command::Lists,
+        "1" => Command::OneVar,
+        "r" => Command::Regression,
+        "d" => Command::Distribution,
+        "g" => Command::MatrixEdit,
+        "o" => Command::MatrixMath,
+        _ => return None,
+    })
 }
 
 /// A constant's value with every digit it is known to.
@@ -567,6 +667,12 @@ fn handle(ui: &AppWindow, app: &RefCell<App>, command: Command, text: SharedStri
             app.borrow_mut().prompt = None;
             return insert(ui, app, &text);
         }
+        Command::MemoryRecall => {
+            if app.borrow().memory().is_none() {
+                return;
+            }
+            return insert(ui, app, &MEMORY.to_string());
+        }
         Command::Constant | Command::Enter if app.borrow().picker.is_some() => {
             // A click names the constant; Enter takes the selected one.
             let choice = match command {
@@ -627,9 +733,7 @@ fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
             let (Some(ui), Some(command)) = (weak.upgrade(), command) else {
                 return false;
             };
-            let mut app = app.borrow_mut();
-            app.run(&ui, command, "");
-            app.show(&ui);
+            handle(&ui, &app, command, "".into());
             true
         }
     });
@@ -638,6 +742,12 @@ fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
         app.picker = None;
         app.panels.close();
         app.change_config(|config| config.mode = Mode::ALL[index as usize]);
+    }));
+    ui.on_set_topic(on!(app, index: i32 => {
+        app.prompt = None;
+        app.picker = None;
+        app.panels.close();
+        app.change_config(|config| config.topic = Topic::ALL[index as usize]);
     }));
     ui.on_cycle_angle(on!(app => app.change_config(|config| {
         config.angle_unit = config.angle_unit.next();

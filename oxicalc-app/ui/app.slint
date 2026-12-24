@@ -155,7 +155,12 @@ export component AppWindow inherits Window {
     forward-focus: line;
 
     // Rust owns all state below; the view only displays it.
+    // 0 is basic, 1 scientific and 2 finance.
     in property <int> mode;
+    // What scientific mode shows: 0 to 3 in the order of its tabs.
+    in property <int> topic;
+    // The memory's content; empty when there is none to show.
+    in property <string> memory;
     in property <string> angle;
     in property <string> number-format;
     in property <string> notation;
@@ -203,11 +208,12 @@ export component AppWindow inherits Window {
     in property <bool> graph-is-error;
     in property <bool> table-open;
     in property <int> graph-revision;
-    property <bool> graphing: root.mode == 5;
+    in property <bool> graphing;
 
     out property <string> input <=> line.text;
 
     callback set-mode(int);
+    callback set-topic(int);
     callback cycle-angle;
     callback cycle-number-format;
     callback cycle-notation;
@@ -321,18 +327,47 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: Theme.gap;
 
-                for label[i] in ["BASIC", "SCI", "STAT", "FIN", "MAT", "GRAPH"]: Tile {
+                for label[i] in ["BASIC", "SCIENTIFIC", "FINANCE"]: Tile {
                     height: 32px;
-                    horizontal-stretch: 1;
+                    horizontal-stretch: 3;
                     label: label;
                     font-size: 12px;
+                    font-weight: i == root.mode ? 700 : 400;
                     base: i == root.mode ? Theme.accent : Theme.surface;
                     label-color: i == root.mode ? Theme.on-accent : Theme.muted;
                     clicked => { root.set-mode(i); }
                 }
+
+                Tile {
+                    height: 32px;
+                    horizontal-stretch: 2;
+                    label: "SETUP";
+                    font-size: 12px;
+                    base: transparent;
+                    border-width: 1px;
+                    border-color: Theme.outline;
+                    label-color: Theme.muted;
+                    clicked => { root.run(Command.settings, ""); }
+                }
             }
 
-            HorizontalLayout {
+            if root.mode == 1: HorizontalLayout {
+                spacing: Theme.gap;
+
+                for label[i] in ["CALC", "STAT", "MATRIX", "GRAPH"]: Tile {
+                    height: 28px;
+                    horizontal-stretch: 1;
+                    label: label;
+                    font-size: 12px;
+                    base: i == root.topic ? Theme.tinted(Theme.accent) : Theme.surface;
+                    label-color: i == root.topic ? Theme.accent : Theme.muted;
+                    border-width: i == root.topic ? 1px : 0px;
+                    border-color: Theme.accent;
+                    clicked => { root.set-topic(i); }
+                }
+            }
+
+            if root.mode == 1: HorizontalLayout {
                 spacing: Theme.gap;
 
                 Tile {
@@ -360,15 +395,6 @@ export component AppWindow inherits Window {
                     font-size: 12px;
                     label-color: Theme.muted;
                     clicked => { root.cycle-notation(); }
-                }
-
-                Tile {
-                    height: 26px;
-                    horizontal-stretch: 1;
-                    label: "SETUP";
-                    font-size: 12px;
-                    label-color: Theme.muted;
-                    clicked => { root.run(Command.settings, ""); }
                 }
             }
 
@@ -427,8 +453,18 @@ export component AppWindow inherits Window {
                         // In line with the results above.
                         padding-left: 8px;
                         padding-right: 8px;
+                        spacing: 8px;
+
+                        if root.memory != "": Text {
+                            text: root.memory;
+                            color: Theme.memory;
+                            font-family: Theme.font;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
 
                         Text {
+                            horizontal-stretch: 1;
                             text: root.result;
                             color: root.result-is-error ? Theme.error : Theme.text;
                             font-family: Theme.font;
@@ -530,7 +566,7 @@ export component AppWindow inherits Window {
                 height: 28px;
                 spacing: Theme.gap;
 
-                ConstantsBox {
+                if root.mode != 0: ConstantsBox {
                     horizontal-stretch: 2;
                     preferred-width: 0;
                     enabled: root.constants-available;

@@ -412,6 +412,7 @@ const RATES: Group = Group {
         constant("bp", "Basis point", 1e-4, ""),
         constant("tick", "Bond price tick, 1/32", 1.0 / 32.0, ""),
         constant("par", "Bond par value, per 100", 100.0, ""),
+        constant("e", "Euler’s number", E, ""),
         constant("r72", "Rule of 72, doubling time × rate %", 72.0, ""),
         constant(
             "r69",
@@ -493,7 +494,7 @@ const SCIENCE: &[&Group] = &[
     &ENGINEERING,
     &ASTRONOMY,
 ];
-const FINANCE: &[&Group] = &[&PERIODS, &RATES, &RISK, &MATH];
+const FINANCE: &[&Group] = &[&PERIODS, &RATES, &RISK];
 
 /// The groups offered in `mode`.
 pub fn groups(mode: Mode) -> &'static [&'static Group] {

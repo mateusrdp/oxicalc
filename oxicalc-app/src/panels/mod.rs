@@ -73,6 +73,10 @@ pub enum PanelKind {
     Distribution,
     Tvm,
     Interest,
+    CashFlow,
+    Amortization,
+    Depreciation,
+    Pricing,
     MatrixEdit,
     MatrixMath,
     Functions,
@@ -82,7 +86,7 @@ pub enum PanelKind {
 
 /// Every panel, plus which one is open and what went wrong in it.
 pub struct Panels {
-    panels: [(PanelKind, Box<dyn Panel>); 14],
+    panels: [(PanelKind, Box<dyn Panel>); 18],
     open: Option<usize>,
     error: String,
 }
@@ -101,6 +105,10 @@ impl Default for Panels {
                 (Distribution, Box::<stats::DistributionPanel>::default()),
                 (Tvm, Box::<finance::TvmPanel>::default()),
                 (Interest, Box::<finance::Interest>::default()),
+                (CashFlow, Box::<finance::CashFlow>::default()),
+                (Amortization, Box::<finance::Amortization>::default()),
+                (Depreciation, Box::<finance::DepreciationPanel>::default()),
+                (Pricing, Box::<finance::Pricing>::default()),
                 (MatrixEdit, Box::<matrix::Editor>::default()),
                 (MatrixMath, Box::<matrix::Operations>::default()),
                 (Functions, Box::<graph::FunctionEditor>::default()),
