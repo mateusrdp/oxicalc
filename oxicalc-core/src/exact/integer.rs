@@ -16,11 +16,18 @@ const CHUNK: u64 = 10_u64.pow(CHUNK_DIGITS as u32);
 pub struct Integer(Repr);
 
 /// `Big` is only used for what `Small` cannot hold, which makes equality
-/// structural.
+/// structural. It is boxed to keep values small: the evaluator holds several in
+/// every stack frame, and a long line takes a thousand frames.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Repr {
     Small(i64),
-    Big { negative: bool, limbs: Vec<u64> },
+    Big(Box<Big>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Big {
+    negative: bool,
+    limbs: Vec<u64>,
 }
 
 impl Integer {
@@ -36,7 +43,7 @@ impl Integer {
         };
         Self(match small {
             Some(value) => Repr::Small(value),
-            None => Repr::Big { negative, limbs },
+            None => Repr::Big(Box::new(Big { negative, limbs })),
         })
     }
 
@@ -55,7 +62,7 @@ impl Integer {
                 *room = value.unsigned_abs();
                 (*value < 0, std::slice::from_ref(room))
             }
-            Repr::Big { negative, limbs } => (*negative, limbs),
+            Repr::Big(big) => (big.negative, &big.limbs),
         }
     }
 
@@ -82,7 +89,7 @@ impl Integer {
     pub fn to_i64(&self) -> Option<i64> {
         match self.0 {
             Repr::Small(value) => Some(value),
-            Repr::Big { .. } => None,
+            Repr::Big(_) => None,
         }
     }
 
@@ -109,7 +116,7 @@ impl Integer {
     pub fn is_negative(&self) -> bool {
         match self.0 {
             Repr::Small(value) => value < 0,
-            Repr::Big { negative, .. } => negative,
+            Repr::Big(ref big) => big.negative,
         }
     }
 
@@ -400,7 +407,7 @@ impl fmt::Display for Integer {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (negative, mut limbs) = match &self.0 {
             Repr::Small(value) => return value.fmt(f),
-            Repr::Big { negative, limbs } => (*negative, limbs.clone()),
+            Repr::Big(big) => (big.negative, big.limbs.clone()),
         };
         let mut chunks = Vec::new();
         while !limbs.is_empty() {
