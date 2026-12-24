@@ -46,6 +46,45 @@ component HistoryRow inherits Rectangle {
     touch := TouchArea { }
 }
 
+// The last panel's output. It takes the height of its text, and scrolls when the
+// window has less to give or a grid is wider than it.
+component ResultCard inherits Rectangle {
+    in property <string> text;
+    in property <bool> grid;
+
+    border-radius: Theme.radius;
+    background: Theme.surface;
+    vertical-stretch: 0;
+    preferred-height: content.preferred-height;
+    min-height: min(content.preferred-height, 80px);
+    max-height: content.preferred-height;
+
+    // A new result is shown from its start.
+    changed text => {
+        scroll.content-x = 0px;
+        scroll.content-y = 0px;
+    }
+
+    scroll := Flickable {
+        content-width: root.grid ? max(self.width, content.preferred-width) : self.width;
+        content-height: content.preferred-height;
+
+        // A layout, so that wrapped text gets the height its width calls for.
+        content := VerticalLayout {
+            width: scroll.content-width;
+            padding: 10px;
+
+            Text {
+                text: root.text;
+                color: Theme.text;
+                font-family: Theme.font;
+                font-size: 15px;
+                wrap: root.grid ? no-wrap : word-wrap;
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "OxiCalc";
     preferred-width: 420px;
@@ -67,6 +106,8 @@ export component AppWindow inherits Window {
     in property <bool> has-ans;
     // Multi-line output of the last panel; empty hides the card.
     in property <string> card;
+    // The card holds aligned columns: it scrolls instead of wrapping.
+    in property <bool> card-is-grid;
     // Shown above the keypad while it asks for a variable letter.
     in property <string> prompt;
     in property <[KeySpec]> keys;
@@ -164,7 +205,7 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: Theme.gap;
 
-                for label[i] in ["BASIC", "SCI", "STAT", "FIN"]: Tile {
+                for label[i] in ["BASIC", "SCI", "STAT", "FIN", "MAT"]: Tile {
                     height: 32px;
                     horizontal-stretch: 1;
                     label: label;
@@ -239,21 +280,9 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    if root.card != "": Rectangle {
-                        border-radius: Theme.radius;
-                        background: Theme.surface;
-
-                        VerticalLayout {
-                            padding: 10px;
-
-                            Text {
-                                text: root.card;
-                                color: Theme.text;
-                                font-family: Theme.font;
-                                font-size: 15px;
-                                wrap: word-wrap;
-                            }
-                        }
+                    if root.card != "": ResultCard {
+                        text: root.card;
+                        grid: root.card-is-grid;
                     }
 
                     if root.card == "": Text {

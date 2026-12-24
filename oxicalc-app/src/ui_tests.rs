@@ -10,6 +10,7 @@ use crate::app::App;
 use crate::config::{AngleUnit, Config, KeypadLayout, Mode, NumberFormat};
 use crate::history::History;
 use crate::lists::Lists;
+use crate::matrices::Matrices;
 use crate::model::Model;
 use crate::storage::Stored;
 use crate::variables::Variables;
@@ -44,6 +45,7 @@ impl Calculator {
                 config: Stored::in_memory(config),
                 variables: Stored::in_memory(Variables::default()),
                 lists: Stored::in_memory(lists),
+                matrices: Stored::in_memory(Matrices::default()),
                 history: History::default(),
                 ans: None,
             },

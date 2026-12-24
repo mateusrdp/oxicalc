@@ -42,6 +42,7 @@ options! {
         Scientific = "SCIENTIFIC",
         Stat = "STAT",
         Finance = "FINANCE",
+        Matrix = "MATRIX",
     }
 }
 
@@ -212,7 +213,7 @@ mod tests {
 
     #[test]
     fn cycling_wraps() {
-        assert_eq!(Mode::Finance.next(), Mode::Basic);
+        assert_eq!(Mode::Matrix.next(), Mode::Basic);
         assert_eq!(Notation::Normal.next(), Notation::Sci);
         assert_eq!(Mode::Stat.index(), 2);
     }

@@ -39,6 +39,8 @@ pub struct App {
     /// Text and error flag of the result line.
     result: (String, bool),
     card: String,
+    /// The card holds aligned columns, which scroll instead of wrapping.
+    card_is_grid: bool,
     shown_keypad: Option<KeypadView>,
     history_rows: Rc<VecModel<HistoryItem>>,
     form_rows: Rc<VecModel<FormRow>>,
@@ -53,6 +55,7 @@ impl App {
             prompt: None,
             result: Default::default(),
             card: String::new(),
+            card_is_grid: false,
             shown_keypad: None,
             history_rows: Rc::default(),
             form_rows: Rc::default(),
@@ -103,6 +106,8 @@ impl App {
             Command::Distribution => self.open(PanelKind::Distribution),
             Command::Tvm => self.open(PanelKind::Tvm),
             Command::Interest => self.open(PanelKind::Interest),
+            Command::MatrixEdit => self.open(PanelKind::MatrixEdit),
+            Command::MatrixMath => self.open(PanelKind::MatrixMath),
             Command::Letter if self.prompt == Some(Prompt::Store) => self.store(text),
             // Entered as key events, by `handle`.
             Command::Letter | Command::Type | Command::Operator => {}
@@ -140,9 +145,17 @@ impl App {
     }
 
     fn submit_panel(&mut self) {
-        if let Some(Outcome::Result { card, value }) = self.panels.enter(&mut self.model) {
-            self.card = card;
-            self.model.ans = value.or(self.model.ans);
+        match self.panels.enter(&mut self.model) {
+            Some(Outcome::Result { card, value }) => {
+                self.card = card;
+                self.card_is_grid = false;
+                self.model.ans = value.or(self.model.ans);
+            }
+            Some(Outcome::Grid(card)) => {
+                self.card = card;
+                self.card_is_grid = true;
+            }
+            Some(Outcome::Close) | None => {}
         }
     }
 
@@ -188,6 +201,8 @@ impl App {
             ("d", Mode::Stat) => Command::Distribution,
             ("t", Mode::Finance) => Command::Tvm,
             ("i", Mode::Finance) => Command::Interest,
+            ("g", Mode::Matrix) => Command::MatrixEdit,
+            ("o", Mode::Matrix) => Command::MatrixMath,
             _ => return None,
         })
     }
@@ -209,6 +224,7 @@ impl App {
         ui.set_result_is_error(self.result.1);
         ui.set_has_ans(self.model.ans.is_some());
         ui.set_card(self.card.as_str().into());
+        ui.set_card_is_grid(self.card_is_grid);
         ui.set_prompt(
             match self.prompt {
                 None => "",

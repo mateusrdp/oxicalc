@@ -2,6 +2,7 @@
 //! a result card behind.
 
 mod finance;
+mod matrix;
 mod poly;
 mod settings;
 mod solver;
@@ -10,7 +11,7 @@ mod stats;
 use crate::form::Form;
 use crate::model::Model;
 
-/// What a successful submit leads to. Both close the panel.
+/// What a successful submit leads to. All of them close the panel.
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     Close,
@@ -19,6 +20,8 @@ pub enum Outcome {
         card: String,
         value: Option<f64>,
     },
+    /// Show a card of aligned columns, which must not be wrapped.
+    Grid(String),
 }
 
 /// A form with a purpose. Panels live as long as the app, so their entries
@@ -60,11 +63,13 @@ pub enum PanelKind {
     Distribution,
     Tvm,
     Interest,
+    MatrixEdit,
+    MatrixMath,
 }
 
 /// Every panel, plus which one is open and what went wrong in it.
 pub struct Panels {
-    panels: [(PanelKind, Box<dyn Panel>); 9],
+    panels: [(PanelKind, Box<dyn Panel>); 11],
     open: Option<usize>,
     error: String,
 }
@@ -83,6 +88,8 @@ impl Default for Panels {
                 (Distribution, Box::<stats::DistributionPanel>::default()),
                 (Tvm, Box::<finance::TvmPanel>::default()),
                 (Interest, Box::<finance::Interest>::default()),
+                (MatrixEdit, Box::<matrix::Editor>::default()),
+                (MatrixMath, Box::<matrix::Operations>::default()),
             ],
             open: None,
             error: String::new(),

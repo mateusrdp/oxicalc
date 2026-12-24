@@ -704,10 +704,11 @@ routes elementary functions through software.
 
 - Determinant, inverse and division share **one LU factorization** with partial
   pivoting. Inverse is `I ÷ B`.
-- **Singular** means a pivot no larger than the rounding error of the
-  subtractions that produced it, `n·ε·(|L|·|U|)ₖₖ`. This does not depend on how
-  rows or columns are scaled. The determinant of such a matrix is 0; inverse and
-  division report `ERR: SINGULAR`.
+- **Singular** means the condition number `‖|B⁻¹|·|B|‖∞` reaches `1/(n·ε)`, or
+  a pivot is exactly zero. Testing the pivots against their rounding error was
+  tried and rejected: it missed up to 3 % of random rank-deficient matrices.
+  Row scaling does not change this condition number. The determinant of a
+  singular matrix is 0; inverse and division report `ERR: SINGULAR`.
 - **RREF** uses Gauss–Jordan elimination with partial pivoting. Entries no larger
   than `max(m, n)·ε·‖A‖∞` count as zero, the default of MATLAB's `rref`. It is
   relative to the whole matrix, so a row that is tiny next to the others reads
