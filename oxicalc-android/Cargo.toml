@@ -1,0 +1,19 @@
+[package]
+name = "oxicalc-android"
+description = "OxiCalc's entry point on Android."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+# Android's NativeActivity loads the app as a shared library.
+[lib]
+name = "oxicalc"
+crate-type = ["cdylib"]
+
+# For other systems the crate is empty and needs nothing.
+[target.'cfg(target_os = "android")'.dependencies]
+oxicalc-app = { path = "../oxicalc-app" }
+slint = { workspace = true, features = ["backend-android-activity-06"] }
