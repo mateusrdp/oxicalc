@@ -204,23 +204,24 @@ overlays, and the ambiguous regression stages.
 Explicitly OUT: parametric, polar, sequences, inequalities, multiple
 styles, 3D. None was needed.
 
-## v0.7 — Desktop packaging + distribution  (moderate, DevOps-heavy)
+## v0.7 — Desktop packaging + distribution  (moderate, DevOps-heavy) — done (D-053 to D-055, journal 009)
 
 Packaging, fully self-hosted, **no third-party services**:
 
-- [ ] **.deb** + apt repo: CI builds .deb, signs with a key stored in repo
+- [x] **.deb** + apt repo: CI builds .deb, signs with a key stored in repo
       secrets, publishes a static apt repo (Packages + Release files) to
       GitHub Pages. One-time keygen documented in `docs/PACKAGING.md`
-- [ ] **.rpm** + dnf repo: `createrepo_c` in CI, static repo on the same
+- [x] **.rpm** + dnf repo: `createrepo_c` in CI, static repo on the same
       Pages site
-- [ ] **Flatpak**: build bundle in CI; publish a static flatpak repo on
+- [x] **Flatpak**: build bundle in CI; publish a static flatpak repo on
       Pages (custom remote, no flathub)
-- [ ] **AppImage**: built and attached to releases
-- [ ] GitHub Action **"Release"**: manual `workflow_dispatch` (optionally on
-      tag push to main) that takes whatever is on main, builds ALL artifacts
-      (deb, rpm, flatpak bundle+repo, AppImage), publishes them (Pages +
-      GitHub Release), and updates repo metadata. One button for the user
-- [ ] F-Droid prep: verify Slint license acceptability; document F-Droid
+- [x] **AppImage**: built and attached to releases
+- [x] GitHub Action **"Release"**: manual `workflow_dispatch` that
+      takes whatever is on main, builds ALL artifacts (deb, rpm, flatpak
+      bundle+repo, AppImage), publishes them (Pages + GitHub Release), and
+      updates repo metadata. One button for the user. It creates the tag, so
+      there is no trigger on tags
+- [x] F-Droid prep: verify Slint license acceptability; document F-Droid
       build metadata requirements in `docs/PACKAGING.md` for later
 
 ## v0.8 — Mobile: Android + iOS  (hard)
