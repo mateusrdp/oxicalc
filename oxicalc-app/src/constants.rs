@@ -7,7 +7,7 @@
 //! and the exact pound and inch for engineering; IAU 2012/2015 resolutions and
 //! WGS 84 for astronomy. Market rates are left out, because they change.
 
-use std::f64::consts::{E, LN_2, LN_10, PI, SQRT_2, TAU};
+use std::f64::consts::{E, EULER_GAMMA, GOLDEN_RATIO, LN_2, LN_10, PI, SQRT_2, TAU};
 
 use crate::config::Mode;
 
@@ -61,13 +61,8 @@ const MATH: Group = Group {
         constant("pi", "Pi, π", PI, ""),
         constant("e", "Euler’s number", E, ""),
         constant("tau", "Full turn, 2π", TAU, ""),
-        constant("phi", "Golden ratio, φ", 1.618033988749895, ""),
-        constant(
-            "gamma",
-            "Euler–Mascheroni constant, γ",
-            0.5772156649015329,
-            "",
-        ),
+        constant("phi", "Golden ratio, φ", GOLDEN_RATIO, ""),
+        constant("gamma", "Euler–Mascheroni constant, γ", EULER_GAMMA, ""),
         constant("sqrt2", "Square root of 2", SQRT_2, ""),
         constant("sqrt3", "Square root of 3", 1.7320508075688772, ""),
         constant("ln2", "Natural logarithm of 2", LN_2, ""),
