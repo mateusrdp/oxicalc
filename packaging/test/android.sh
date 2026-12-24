@@ -33,9 +33,17 @@ exec 3< <(exec emulator -avd oxicalc -no-window -no-audio -no-boot-anim -no-snap
     tee target/emulator.log)
 timeout 300 grep -q -i 'boot completed' <&3 || { cat target/emulator.log; fail "the emulator did not start"; }
 cat <&3 >/dev/null &
-# The test reads and writes the app's private files.
-adb wait-for-device root
-adb wait-for-device
+# The test reads and writes the app's private files. Right after booting, the
+# connection can still drop, and becoming root restarts it, so ask until it holds.
+is_root() {
+    timeout 20 adb wait-for-device root && timeout 20 adb wait-for-device &&
+        [[ $(timeout 20 adb shell id -u) == 0 ]]
+}
+for attempt in {1..10}; do
+    is_root && break
+    ((attempt < 10)) || fail "no root access to the emulator"
+    sleep 2
+done
 adb install "$apk"
 # Until everything started by booting is done, the home screen can still come up
 # over the app.
