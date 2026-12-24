@@ -23,19 +23,24 @@ pub fn format_number(value: &Number, notation: Notation, number_format: NumberFo
     format_result(nearest, notation, NumberFormat::Float)
 }
 
+/// Longest exact entry of a matrix shown, in characters. Two columns of them fit next
+/// to each other on a small phone.
+const LONGEST_ENTRY: usize = 20;
+
+/// [`format_number`] for a table. An exact entry that would make its column hard to
+/// read is an approximation there, and marked as one.
+pub fn format_entry(value: &Number, notation: Notation, number_format: NumberFormat) -> String {
+    let text = format_number(value, notation, number_format);
+    if text.chars().count() <= LONGEST_ENTRY {
+        return text;
+    }
+    format!("≈{}", format_number(value, notation, NumberFormat::Float))
+}
+
 /// About how many digits an exact number is written with. Counting bits spares long
 /// numbers a conversion that would be thrown away.
 fn decimal_digits(value: &Number) -> usize {
-    let bits = match value {
-        Number::Exact(x) | Number::Pi(x) => x.numerator().bits() + x.denominator().bits(),
-        Number::Root(x) => {
-            let terms = x.terms().iter();
-            let bits = terms.map(|term| term.coefficient.bits() + term.radicand.bits());
-            bits.sum::<usize>() + x.denominator().bits()
-        }
-        Number::Float(_) => 0,
-    };
-    (bits as f64 * std::f64::consts::LOG10_2) as usize
+    (value.bits() as f64 * std::f64::consts::LOG10_2) as usize
 }
 
 /// [`sci_parts`] of an exact value outside the range of `f64`.

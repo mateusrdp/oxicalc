@@ -117,8 +117,9 @@ pub struct Form {
     fresh: bool,
 }
 
-/// Longest text a field accepts, in bytes.
-const MAX_TEXT: usize = 2048;
+/// Longest text a field accepts, in bytes. A matrix row with the longest exact
+/// entries has to stay below it, or it could not be edited.
+const MAX_TEXT: usize = 8192;
 
 impl Form {
     pub fn new(fields: Vec<Field>) -> Self {

@@ -80,6 +80,20 @@ impl Number {
         }
     }
 
+    /// Bits of all parts of an exact number together, which is what its length in
+    /// writing follows; 0 for a float.
+    pub fn bits(&self) -> usize {
+        match self {
+            Self::Exact(x) | Self::Pi(x) => x.numerator().bits() + x.denominator().bits(),
+            Self::Root(x) => {
+                let terms = x.terms().iter();
+                let bits = terms.map(|term| term.coefficient.bits() + term.radicand.bits());
+                bits.sum::<usize>() + x.denominator().bits()
+            }
+            Self::Float(_) => 0,
+        }
+    }
+
     /// The binary logarithm of the magnitude, give or take 2, also where the number
     /// is beyond the range of `f64`. Meaningless for zero.
     pub fn log2(&self) -> i64 {

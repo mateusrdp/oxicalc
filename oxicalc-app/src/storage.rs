@@ -4,8 +4,9 @@ use std::fmt;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use oxicalc_core::{ExactDomain, Number, Settings, evaluate};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 /// A value mirrored to a file. Reading goes through `Deref`; the only way to
 /// change it is [`Stored::update`], so memory and disk cannot drift apart.
@@ -115,6 +116,40 @@ pub fn config_dir() -> Option<PathBuf> {
         absolute("XDG_CONFIG_HOME").or_else(|| absolute("HOME").map(|home| home.join(".config")))
     };
     base.map(|base| base.join("oxicalc"))
+}
+
+/// A number in a file. Up to v0.8 all of them were floats, and in matrices up to v0.9.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Entry {
+    Whole(i64),
+    Float(f64),
+    /// Any other exact number, such as `"2/3"`, `"√2/2"` or `"π/6"`.
+    Exact(String),
+}
+
+impl From<Number> for Entry {
+    fn from(value: Number) -> Self {
+        let whole = match &value {
+            Number::Float(value) => return Self::Float(*value),
+            Number::Exact(value) => value.to_integer().and_then(|n| n.to_i64()),
+            Number::Root(_) | Number::Pi(_) => None,
+        };
+        whole.map_or_else(|| Self::Exact(value.to_string()), Self::Whole)
+    }
+}
+
+impl TryFrom<Entry> for Number {
+    type Error = String;
+
+    fn try_from(entry: Entry) -> Result<Self, String> {
+        Ok(match entry {
+            Entry::Whole(value) => Self::Exact(value.into()),
+            Entry::Float(value) => Self::Float(value),
+            Entry::Exact(text) => evaluate::<ExactDomain>(&text, Settings::default(), &|_| None)
+                .map_err(|error| format!("{text:?}: {error}"))?,
+        })
+    }
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ use oxicalc_core::{BinaryOp, Domain as _, ExactDomain, Number};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
+use crate::card::{Card, Content};
 use crate::config::{ColorTheme, Cycle, KeypadLayout, Mode, Topic};
 use crate::constants;
 use crate::format::err_message;
@@ -59,9 +60,7 @@ pub struct App {
     picker: Option<Picker>,
     /// Text and error flag of the result line.
     result: (String, bool),
-    card: String,
-    /// The table under the card's text; empty for a plain card.
-    card_columns: Vec<SharedString>,
+    card: Card,
     shown_keypad: Option<KeypadView>,
     history_rows: Rc<VecModel<HistoryItem>>,
     form_rows: Rc<VecModel<FormRow>>,
@@ -78,8 +77,7 @@ impl App {
             prompt: None,
             picker: None,
             result: Default::default(),
-            card: String::new(),
-            card_columns: Vec::new(),
+            card: Card::default(),
             shown_keypad: None,
             history_rows: Rc::default(),
             form_rows: Rc::default(),
@@ -122,7 +120,7 @@ impl App {
             Command::Clear => {
                 self.model.history.stop_recall();
                 self.result = Default::default();
-                self.card.clear();
+                self.card.set(Content::Empty);
                 set_input(ui, "");
             }
             Command::Older if panel_open => self.panels.edit(|form| form.step(-1)),
@@ -257,7 +255,7 @@ impl App {
         if input.trim().is_empty() {
             return false;
         }
-        self.card.clear();
+        self.card.set(Content::Empty);
         match self.model.evaluate(&input) {
             Ok(value) => {
                 let finite = value.is_finite();
@@ -283,15 +281,20 @@ impl App {
     fn submit_panel(&mut self) {
         match self.panels.enter(&mut self.model) {
             Some(Outcome::Result { card, value }) => {
-                self.card = card;
-                self.card_columns.clear();
+                self.card.set(Content::Text(card));
                 if value.is_some() {
                     self.model.ans = value;
                 }
             }
+            Some(Outcome::Value { name, value }) => {
+                self.model.ans = Some(value.clone());
+                self.card.set(Content::Value { name, value });
+            }
             Some(Outcome::Grid { heading, columns }) => {
-                self.card = heading;
-                self.card_columns = columns.into_iter().map(Into::into).collect();
+                self.card.set(Content::Grid { heading, columns });
+            }
+            Some(Outcome::Matrix { heading, matrix }) => {
+                self.card.set(Content::Matrix { heading, matrix });
             }
             Some(Outcome::Close) | None => {}
         }
@@ -302,7 +305,7 @@ impl App {
             return;
         };
         self.prompt = None;
-        self.card.clear();
+        self.card.set(Content::Empty);
         self.result = match &self.model.ans {
             Some(value) => {
                 self.model.variables.update(|variables| {
@@ -370,8 +373,13 @@ impl App {
         ui.set_result(self.result.0.as_str().into());
         ui.set_result_is_error(self.result.1);
         ui.set_has_ans(self.model.ans.is_some());
-        ui.set_card(self.card.as_str().into());
-        sync(&self.column_rows, self.card_columns.iter().cloned());
+        let (notation, number_format) = config.display();
+        self.card.set_display(notation, number_format);
+        ui.set_card(self.card.text().into());
+        sync(
+            &self.column_rows,
+            self.card.columns().iter().map(SharedString::from),
+        );
         ui.set_prompt(
             match self.prompt {
                 None => "",
@@ -380,7 +388,6 @@ impl App {
             }
             .into(),
         );
-        let (notation, number_format) = config.display();
         self.model.history.set_display(notation, number_format);
         sync(
             &self.history_rows,

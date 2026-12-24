@@ -1,6 +1,8 @@
 //! Matrix mode: an editor with one text row per matrix row, and the operations.
 
-use super::{Outcome, Panel, has_form, labelled, number_list};
+use oxicalc_core::Number;
+
+use super::{Outcome, Panel, has_form, items, labelled};
 use crate::form::{Field, Form};
 use crate::format::exact;
 use crate::math::matrix::{self, MAX_SIZE, Matrix, MatrixError};
@@ -33,7 +35,7 @@ impl Draft {
                 columns: m.ncols(),
                 rows: m
                     .row_iter()
-                    .map(|row| row.iter().map(|&v| exact(v)).collect::<Vec<_>>().join(", "))
+                    .map(|row| row.iter().map(entry_text).collect::<Vec<_>>().join(", "))
                     .collect(),
             },
             None => Self {
@@ -43,20 +45,41 @@ impl Draft {
         }
     }
 
-    fn parse(&self, model: &Model) -> Result<Matrix, String> {
-        let mut values = Vec::with_capacity(self.rows.len() * self.columns);
-        for (label, text) in ROW_LABELS.into_iter().zip(&self.rows) {
-            let row = labelled(label, number_list(text, model))?;
+    /// The matrix as typed. An entry that still reads like the `stored` one is that
+    /// one: a float must not become exact because another entry was edited.
+    fn parse(&self, stored: Option<&Matrix>, model: &Model) -> Result<Matrix, String> {
+        let mut entries = Vec::with_capacity(self.rows.len() * self.columns);
+        for (i, text) in self.rows.iter().enumerate() {
+            let entry = |(j, text): (usize, &str)| {
+                let known = stored.and_then(|m| m.get((i, j)));
+                match known.filter(|known| entry_text(known) == text) {
+                    Some(known) => Ok(known.clone()),
+                    None => model.value(text).map(matrix::entry),
+                }
+            };
+            let row = items(text).enumerate().map(entry);
+            let row: Vec<Number> = labelled(ROW_LABELS[i], row.collect())?;
             if row.len() != self.columns {
-                return Err(format!("{label}: ERR: NEEDS {} VALUES", self.columns));
+                return Err(format!(
+                    "{}: ERR: NEEDS {} VALUES",
+                    ROW_LABELS[i], self.columns
+                ));
             }
-            values.extend(row);
+            entries.extend(row);
         }
-        Ok(Matrix::from_row_slice(
+        Ok(Matrix::from_row_iterator(
             self.rows.len(),
             self.columns,
-            &values,
+            entries,
         ))
+    }
+}
+
+/// Text that evaluates back to the entry.
+fn entry_text(entry: &Number) -> String {
+    match entry {
+        Number::Float(value) => exact(*value),
+        value => value.to_string(),
     }
 }
 
@@ -157,7 +180,7 @@ impl Panel for Editor {
             .enumerate()
             .filter_map(|(index, draft)| Some((index, draft.as_ref()?)))
             .map(|(index, draft)| {
-                let matrix = draft.parse(model);
+                let matrix = draft.parse(model.matrices.get(index), model);
                 Ok((index, matrix.map_err(|e| format!("{} {e}", NAMES[index]))?))
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -276,17 +299,6 @@ fn explain(error: MatrixError, operands: &[(&Matrix, &str)]) -> String {
     format!("{error} ({})", sizes.join(", "))
 }
 
-/// The entries column by column, one per line. The view aligns each column, so
-/// the grid does not depend on the font being monospace.
-fn columns(m: &Matrix, model: &Model) -> Vec<String> {
-    m.column_iter()
-        .map(|column| {
-            let cells: Vec<String> = column.iter().map(|&v| model.format(v)).collect();
-            cells.join("\n")
-        })
-        .collect()
-}
-
 impl Panel for Operations {
     has_form!();
 
@@ -321,9 +333,9 @@ impl Panel for Operations {
             Determinant => {
                 let operand = self.operand(model, 1)?;
                 let value = matrix::determinant(operand.0).map_err(|e| explain(e, &[operand]))?;
-                return Ok(Outcome::Result {
-                    card: format!("det {} = {}", operand.1, model.format(value)),
-                    value: Some(value.into()),
+                return Ok(Outcome::Value {
+                    name: format!("det {}", operand.1),
+                    value,
                 });
             }
             Transpose | Inverse | Rref => {
@@ -356,13 +368,15 @@ impl Panel for Operations {
             result.nrows(),
             result.ncols()
         );
-        let columns = columns(&result, model);
         model.matrices.update(|matrices| {
             if let Some(index) = target {
                 matrices.set(index, result.clone());
             }
-            matrices.set(ANS, result);
+            matrices.set(ANS, result.clone());
         });
-        Ok(Outcome::Grid { heading, columns })
+        Ok(Outcome::Matrix {
+            heading,
+            matrix: result,
+        })
     }
 }
