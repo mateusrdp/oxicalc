@@ -307,6 +307,8 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   `librsvg2-common` is installed ("Format not recognized").
 - `flatpak build-import-bundle --gpg-sign` prints three GLib CRITICAL lines with
   flatpak 1.14. The commit is signed all the same.
+- Fedora's dnf5 skips a repository whose signature is bad and still exits with 0
+  (dnf4 fails). To test signatures, try to install from it.
 - Run Xvfb outside the container and mount `/tmp/.X11-unix`. With Xvfb inside, its
   own dependencies hide what the package forgot to ask for.
 - `Xvfb -displayfd` and `xev -root -event substructure` announce the server and the

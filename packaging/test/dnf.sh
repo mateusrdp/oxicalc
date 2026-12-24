@@ -20,8 +20,11 @@ tampered=$(mktemp -d)
 cp -r "$site/rpm" "$tampered"
 echo '<!-- changed -->' >> "$tampered/rpm/repodata/repomd.xml"
 use "$tampered"
-if dnf -y --repo=oxicalc makecache; then
-    echo "dnf.sh: dnf accepted a changed repository" >&2
+# Try to install rather than to refresh: Fedora's dnf skips a repository with a bad
+# signature and reports success. The other repositories stay on, so that missing
+# dependencies cannot be the reason for the failure.
+if dnf install -y --setopt=install_weak_deps=False oxicalc; then
+    echo "dnf.sh: dnf installed from a changed repository" >&2
     exit 1
 fi
 
