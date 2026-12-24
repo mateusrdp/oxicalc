@@ -353,6 +353,8 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
 - `am start -W` returns before the window takes taps, and the home screen can still come
   up over it after booting: `am wait-for-broadcast-idle`, then tap something harmless
   until the app reacts.
+- `adb root` can fail with `closed` or `device offline` right after the emulator has
+  booted. Repeat it until `adb shell id -u` prints 0.
 - On user-debug emulator images `adb root` opens the app's private files, so a test can
   read a result instead of comparing pictures.
 - XCUITest finds Slint's elements by `accessible-label` (`app.buttons["7"]`). There is no
