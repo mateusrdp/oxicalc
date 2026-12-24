@@ -72,6 +72,25 @@ impl<V> Expr<V> {
         }
     }
 
+    /// Replace every variable that `value` knows by its value, so evaluating
+    /// the tree many times does not look the name up again.
+    pub fn bind(&mut self, value: &dyn Fn(&str) -> Option<V>) {
+        match self {
+            Self::Value(_) => {}
+            Self::Variable { name, .. } => {
+                if let Some(value) = value(name) {
+                    *self = Self::Value(value);
+                }
+            }
+            Self::Unary { operand, .. } => operand.bind(value),
+            Self::Binary { lhs, rhs, .. } => {
+                lhs.bind(value);
+                rhs.bind(value);
+            }
+            Self::Call { args, .. } => args.iter_mut().for_each(|arg| arg.bind(value)),
+        }
+    }
+
     /// Fail on the first variable that `known` does not accept.
     pub fn check_variables(&self, known: &dyn Fn(&str) -> bool) -> Result<(), CalcError> {
         match self {
@@ -436,6 +455,13 @@ mod tests {
         }
         assert_eq!(error("2npr"), CalcError::UnexpectedEnd);
         assert_eq!(error("  "), CalcError::EmptyExpression);
+    }
+
+    #[test]
+    fn bind_replaces_only_known_variables() {
+        let mut expr = parse::<FloatDomain>("a*sin(x+a)-max(a,-b)", DEFAULT_MAX_DEPTH).unwrap();
+        expr.bind(&|name| (name == "a").then_some(2.0));
+        assert_eq!(show(&expr), "(Sub (Mul 2 (Sin (Add x 2))) (Max 2 (Neg b)))");
     }
 
     #[test]
