@@ -387,11 +387,42 @@ fn polynomial_roots() {
     let calc = Calculator::in_mode(Mode::Scientific);
     calc.control("p");
     calc.enter("1, 0 -1/4");
-    assert_eq!(calc.card(), "x₁ = -0.5\nx₂ = 0.5");
+    assert_eq!(
+        calc.card(),
+        "x₁ = -0.5\nx₂ = 0.5\nFactored: 1/4(2x-1)(2x+1)"
+    );
+    let solve = |coefficients: &str| {
+        calc.control("p");
+        calc.click("AC");
+        calc.enter(coefficients);
+        calc.card()
+    };
+    assert_eq!(
+        solve("1 0 1"),
+        "No real roots\nIrreducible over the rationals"
+    );
+    assert_eq!(
+        solve("1 -1 -1"),
+        "x₁ ≈ -0.6180339887\nx₂ ≈ 1.618033989\nIrreducible over the rationals"
+    );
+    // Irrational coefficients leave only the numerical method.
+    assert_eq!(solve("1 0 -π^2"), "x₁ ≈ -3.141592654\nx₂ ≈ 3.141592654");
+    assert_eq!(solve("0 3 -1"), "x₁ = 0.3333333333");
+    calc.enter("ans*3");
+    assert_eq!(calc.result(), "1", "a single root is kept exact");
+}
+
+#[test]
+fn polynomial_roots_in_exact_form() {
+    let mut stored = config(Mode::Scientific);
+    stored.number_format = NumberFormat::Frac;
+    let calc = Calculator::new(stored);
     calc.control("p");
-    calc.click("AC");
-    calc.enter("1 0 1");
-    assert_eq!(calc.card(), "No real roots");
+    calc.enter("1 1/2 -3 -3/2");
+    assert_eq!(
+        calc.card(),
+        "x₁ = -√3 ≈ -1.732050808\nx₂ = -1/2\nx₃ = √3 ≈ 1.732050808\nFactored: 1/2(2x+1)(x²-3)"
+    );
 }
 
 #[test]

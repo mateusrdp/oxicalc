@@ -3,9 +3,14 @@
 
 pub mod curve;
 pub mod distributions;
+pub mod factor;
 pub mod finance;
 pub mod matrix;
+mod modular;
 pub mod poly;
+pub mod polynomial;
+pub mod radicals;
+
 pub mod regression;
 mod roots;
 pub mod solver;
