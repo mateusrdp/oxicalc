@@ -1,5 +1,7 @@
 use super::{Outcome, Panel, has_form, labelled};
-use crate::config::{AngleUnit, ColorTheme, Cycle, KeypadLayout, Mode, Notation, NumberFormat};
+use crate::config::{
+    AngleUnit, ColorTheme, Cycle, KeypadLayout, Mode, Notation, NumberFormat, Topic,
+};
 use crate::form::{Field, Form};
 use crate::model::Model;
 
@@ -39,6 +41,7 @@ impl Panel for Settings {
         let config = &model.config;
         self.form = Form::new(vec![
             choice("Mode", config.mode),
+            choice("Scientific topic", config.topic),
             choice("Angle", config.angle_unit),
             choice("Numbers", config.number_format),
             choice("Notation", config.notation),
@@ -53,11 +56,12 @@ impl Panel for Settings {
         let form = &self.form;
         model.config.update(|config| {
             config.mode = Mode::ALL[form.chosen(0)];
-            config.angle_unit = AngleUnit::ALL[form.chosen(1)];
-            config.number_format = NumberFormat::ALL[form.chosen(2)];
-            config.notation = Notation::ALL[form.chosen(3)];
-            config.keypad_layout = KeypadLayout::ALL[form.chosen(4)];
-            config.theme = ColorTheme::ALL[form.chosen(5)];
+            config.topic = Topic::ALL[form.chosen(1)];
+            config.angle_unit = AngleUnit::ALL[form.chosen(2)];
+            config.number_format = NumberFormat::ALL[form.chosen(3)];
+            config.notation = Notation::ALL[form.chosen(4)];
+            config.keypad_layout = KeypadLayout::ALL[form.chosen(5)];
+            config.theme = ColorTheme::ALL[form.chosen(6)];
         });
     }
 
@@ -69,7 +73,7 @@ impl Panel for Settings {
                 whole.map_err(|_| "ERR: WHOLE NUMBER NEEDED".into()),
             )
         };
-        let (length, depth) = (limit(6)?, limit(7)?);
+        let (length, depth) = (limit(7)?, limit(8)?);
         model
             .config
             .update(|config| config.set_limits(length, depth));

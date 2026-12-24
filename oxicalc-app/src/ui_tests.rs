@@ -7,7 +7,7 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model as _, SharedString};
 
 use crate::app::App;
-use crate::config::{AngleUnit, Config, KeypadLayout, Mode, NumberFormat};
+use crate::config::{AngleUnit, Config, KeypadLayout, Mode, NumberFormat, Topic};
 use crate::graph::Graph;
 use crate::history::History;
 use crate::lists::Lists;
@@ -21,6 +21,12 @@ use crate::{AppWindow, FormRow};
 fn config(mode: Mode) -> Config {
     let mut config = Config::default();
     config.mode = mode;
+    config
+}
+
+fn topic_config(topic: Topic) -> Config {
+    let mut config = config(Mode::Scientific);
+    config.topic = topic;
     config
 }
 
@@ -62,6 +68,11 @@ impl Calculator {
 
     fn in_mode(mode: Mode) -> Self {
         Self::new(config(mode))
+    }
+
+    /// In scientific mode, showing `topic`.
+    fn on_topic(topic: Topic) -> Self {
+        Self::new(topic_config(topic))
     }
 
     fn press(&self, key: impl Into<SharedString>) {
@@ -173,7 +184,7 @@ fn clicking_an_empty_area_keeps_the_keyboard_working() {
 
 #[test]
 fn keypad_calculation_matches_the_keyboard() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.click("9 ÷ 4 ENTER");
     assert_eq!(calc.result(), "2.25");
     calc.click("( 7 − 2 ) × 3 ENTER");
@@ -272,25 +283,25 @@ fn history_recall_by_arrows_and_click() {
 
 #[test]
 fn header_switches_modes_and_formats() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.enter("1/4");
     calc.click("DECIMAL");
     assert_eq!(calc.result(), "1/4");
     assert_eq!(calc.ui.get_history().row_data(0).unwrap().result, "1/4");
     calc.click("FRACTION NORMAL");
     assert_eq!(calc.result(), "2.5E-1");
-    calc.click("SCI DEG");
+    calc.click("DEG");
     calc.click("sin 3 0 ENTER");
     assert_eq!(calc.result(), "-9.880316241E-1");
-    calc.click("STAT LIST");
+    calc.click("CALC STAT LIST");
     assert_eq!(calc.ui.get_panel_title(), "LISTS");
-    calc.click("FIN");
+    calc.click("FINANCE");
     assert!(!calc.ui.get_panel_open(), "changing mode closes the panel");
 }
 
 #[test]
 fn variables_store_and_recall() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.click("STO q");
     assert_eq!(calc.result(), "ERR: NOTHING TO STORE");
     calc.enter("6*7");
@@ -315,10 +326,10 @@ fn variables_store_and_recall() {
 
 #[test]
 fn setup_applies_choices_at_once_and_limits_on_done() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::on_topic(Topic::Stat);
     calc.control("m");
     let keys = calc.ui.get_keys().row_count();
-    for _ in 0..4 {
+    for _ in 0..5 {
         calc.press(Key::DownArrow);
     }
     calc.press(Key::RightArrow);
@@ -334,7 +345,7 @@ fn setup_applies_choices_at_once_and_limits_on_done() {
 
 #[test]
 fn solver_finds_a_root_and_offers_it_as_ans() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.click("SOLVER x ^ 2 = 2 SOLVE");
     assert!(calc.card().contains("x = 1.414213562"), "{}", calc.card());
     calc.enter("ans^2");
@@ -353,7 +364,7 @@ fn solver_finds_a_root_and_offers_it_as_ans() {
 
 #[test]
 fn solver_respects_the_limits() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.control("e");
     calc.keys("x^2=4");
     for text in ["0-1", "-9", "1"] {
@@ -370,7 +381,7 @@ fn solver_respects_the_limits() {
 
 #[test]
 fn polynomial_roots() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.control("p");
     calc.enter("1, 0 -1/4");
     assert_eq!(calc.card(), "x₁ = -0.5\nx₂ = 0.5");
@@ -382,7 +393,7 @@ fn polynomial_roots() {
 
 #[test]
 fn lists_feed_statistics_and_regression() {
-    let calc = Calculator::in_mode(Mode::Stat);
+    let calc = Calculator::on_topic(Topic::Stat);
     calc.click("LIST 1 , 2 , 3 ▼");
     calc.keys("2 4 2*3");
     calc.click("SAVE 1-VAR CALCULATE");
@@ -400,7 +411,7 @@ fn lists_feed_statistics_and_regression() {
 fn an_invalid_list_is_named_and_nothing_is_saved() {
     let mut lists = Lists::default();
     lists.set(0, vec![1.0, 2.5]);
-    let calc = Calculator::with_lists(config(Mode::Stat), lists);
+    let calc = Calculator::with_lists(topic_config(Topic::Stat), lists);
     calc.control("l");
     assert_eq!(calc.row_value("L1"), "1, 2.5");
     calc.press(Key::DownArrow);
@@ -419,7 +430,7 @@ fn logarithmic_fit_labels_match_its_equation() {
     let e = std::f64::consts::E;
     lists.set(0, vec![1.0, e, e * e]);
     lists.set(1, vec![1.0, 3.0, 5.0]);
-    let calc = Calculator::with_lists(config(Mode::Stat), lists);
+    let calc = Calculator::with_lists(topic_config(Topic::Stat), lists);
     calc.control("r");
     calc.press(Key::LeftArrow);
     calc.press(Key::Return);
@@ -430,7 +441,7 @@ fn logarithmic_fit_labels_match_its_equation() {
 
 #[test]
 fn distribution_rows_follow_the_distribution() {
-    let calc = Calculator::in_mode(Mode::Stat);
+    let calc = Calculator::on_topic(Topic::Stat);
     calc.control("d");
     calc.press(Key::DownArrow);
     calc.press(Key::RightArrow);
@@ -490,12 +501,12 @@ fn shortcuts_belong_to_their_mode() {
 
 #[test]
 fn stored_preferences_are_shown_at_startup() {
-    let mut stored = config(Mode::Finance);
+    let mut stored = config(Mode::Scientific);
     stored.angle_unit = AngleUnit::Rad;
     stored.number_format = NumberFormat::Frac;
     stored.keypad_layout = KeypadLayout::Full;
     let calc = Calculator::new(stored);
-    assert_eq!(calc.ui.get_mode(), 3);
+    assert_eq!(calc.ui.get_mode(), 1);
     assert_eq!(calc.ui.get_angle(), "RAD");
     calc.click("asin 1 ENTER");
     assert_eq!(calc.result(), "573204/364913", "π/2 as a fraction");
@@ -503,7 +514,7 @@ fn stored_preferences_are_shown_at_startup() {
 
 /// A matrix mode calculator with [A] and [B] typed into the editor.
 fn with_matrices(a: &[&str], b: &[&str]) -> Calculator {
-    let calc = Calculator::in_mode(Mode::Matrix);
+    let calc = Calculator::on_topic(Topic::Matrix);
     calc.click("EDIT");
     calc.enter_matrix(a);
     calc.first_row();
@@ -576,7 +587,7 @@ fn matrices_typed_in_the_editor_are_multiplied() {
 
 #[test]
 fn matrices_are_entered_with_the_mouse_alone() {
-    let calc = Calculator::in_mode(Mode::Matrix);
+    let calc = Calculator::on_topic(Topic::Matrix);
     calc.click("EDIT");
     // A click on a choice moves it on: 2 rows → 3 → … → 10 → 1.
     for rows in 2..=10 {
@@ -662,7 +673,7 @@ fn matrix_errors_keep_the_panel_open_and_say_why() {
 
 #[test]
 fn the_editor_keeps_edits_until_all_are_valid() {
-    let calc = Calculator::in_mode(Mode::Matrix);
+    let calc = Calculator::on_topic(Topic::Matrix);
     calc.control("g");
     calc.enter_matrix(&["1, 2", "3"]);
     calc.first_row();
@@ -707,7 +718,7 @@ fn identity_and_rref() {
 
 /// A graph mode calculator with these typed into the Y= editor.
 fn with_functions(functions: &[&str]) -> Calculator {
-    let calc = Calculator::in_mode(Mode::Graph);
+    let calc = Calculator::on_topic(Topic::Graph);
     calc.control("y");
     for (index, function) in functions.iter().enumerate() {
         if index > 0 {
@@ -790,7 +801,7 @@ impl Calculator {
 
 #[test]
 fn functions_are_typed_and_traced_with_the_mouse_alone() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.click("GRAPH Y= x ^ 2 ▼ sin x ) PLOT");
     assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
     assert_eq!(calc.drawn(), [0, 1]);
@@ -830,7 +841,7 @@ fn functions_are_switched_on_and_off() {
 
 #[test]
 fn mistakes_in_functions_are_named_in_the_editor() {
-    let calc = Calculator::in_mode(Mode::Graph);
+    let calc = Calculator::on_topic(Topic::Graph);
     assert_eq!(calc.readout().0, "No function is switched on");
     calc.control("y");
     calc.keys("x");
@@ -844,7 +855,7 @@ fn mistakes_in_functions_are_named_in_the_editor() {
 
 #[test]
 fn functions_follow_variables_and_the_angle_unit() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.enter("2");
     calc.click("STO a GRAPH Y=");
     // RCL asks for a letter while the panel stays open.
@@ -857,7 +868,7 @@ fn functions_follow_variables_and_the_angle_unit() {
     assert_eq!(calc.readout().1, "x = 0.1   y = 0.003490656732");
     calc.click("DEG");
     assert_eq!(calc.readout().1, "x = 0.1   y = 0.1996668333");
-    calc.click("BASIC");
+    calc.click("CALC");
     calc.enter("3");
     calc.click("STO a GRAPH");
     assert_eq!(calc.readout().1, "x = 0.1   y = 0.2995002499");
@@ -961,7 +972,7 @@ fn the_table_is_set_up_and_scrolled() {
 
 #[test]
 fn graph_mode_leaves_the_calculator_alone() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.enter("6*7");
     calc.keys("1+1");
     calc.click("GRAPH");
@@ -971,7 +982,7 @@ fn graph_mode_leaves_the_calculator_alone() {
     calc.control("s");
     assert!(!calc.ui.get_panel_open() && calc.ui.get_prompt().is_empty());
     assert_eq!(calc.ui.get_graph_revision(), revision, "nothing is redrawn");
-    calc.click("BASIC");
+    calc.click("CALC");
     assert_eq!((calc.input(), calc.result()), ("1+1".into(), "42".into()));
 }
 
@@ -1031,7 +1042,7 @@ fn constants_are_searched_with_the_keyboard() {
 
 #[test]
 fn constants_go_into_the_selected_panel_row() {
-    let calc = Calculator::new(Config::default());
+    let calc = Calculator::in_mode(Mode::Scientific);
     calc.control("e");
     calc.keys("x=2*");
     calc.click("Constants pi");
@@ -1044,8 +1055,8 @@ fn constants_go_into_the_selected_panel_row() {
 
 #[test]
 fn variables_are_recalled_into_a_panel_from_the_keyboard() {
-    let calc = Calculator::in_mode(Mode::Graph);
-    calc.click("BASIC");
+    let calc = Calculator::on_topic(Topic::Graph);
+    calc.click("CALC");
     calc.enter("2");
     calc.click("STO a GRAPH Y= RCL");
     calc.keys("a");
@@ -1059,18 +1070,18 @@ fn each_mode_offers_its_constants() {
     let science = calc.constants();
     assert!(science.contains(&"kB".into()) && !science.contains(&"bp".into()));
     calc.press(Key::Escape);
-    calc.click("FIN Constants");
+    calc.click("FINANCE Constants");
     let finance = calc.constants();
     assert!(finance.contains(&"bp".into()) && !finance.contains(&"kB".into()));
     calc.press(Key::Escape);
-    calc.click("GRAPH");
+    calc.click("SCIENTIFIC GRAPH");
     calc.control("k");
     assert!(!calc.ui.get_constants_open(), "the plot takes no text");
 }
 
 #[test]
 fn the_keypad_folds_away_for_the_canvas() {
-    let calc = Calculator::in_mode(Mode::Graph);
+    let calc = Calculator::on_topic(Topic::Graph);
     let before = calc.height("Plot");
     calc.click("Keypad");
     assert!(!calc.ui.get_keypad_open());
@@ -1078,14 +1089,14 @@ fn the_keypad_folds_away_for_the_canvas() {
     calc.control("h");
     assert_eq!(calc.height("Plot"), before);
     // The calculator still works from the keyboard without it.
-    calc.click("BASIC Keypad");
+    calc.click("CALC Keypad");
     calc.enter("1+1");
     assert_eq!(calc.result(), "2");
 }
 
 #[test]
 fn the_canvas_is_resized_by_dragging() {
-    let calc = Calculator::in_mode(Mode::Graph);
+    let calc = Calculator::on_topic(Topic::Graph);
     let before = calc.height("Plot");
     calc.resize_keypad(-30.0);
     let smaller = calc.height("Plot");
@@ -1120,4 +1131,150 @@ fn the_history_scrolls_by_page_and_wheel() {
     let before = row("27+0 = 27");
     calc.scroll(LogicalPosition::new(200.0, 200.0), 60.0);
     assert_eq!(row("27+0 = 27"), before + 60.0);
+}
+
+impl Calculator {
+    /// Whether the window shows something labelled `label`.
+    fn offers(&self, label: &str) -> bool {
+        ElementHandle::find_by_accessible_label(&self.ui, label).count() > 0
+    }
+}
+
+#[test]
+fn basic_mode_has_only_everyday_keys() {
+    let calc = Calculator::new(Config::default());
+    for label in ["sin", "SOLVER", "TVM", "Constants", "DEG", "GRAPH", "EE"] {
+        assert!(!calc.offers(label), "{label}");
+    }
+    calc.click("( 5 ! − 2 0 ) ÷ 4 ENTER");
+    assert_eq!(calc.result(), "25");
+    calc.click("5 0 % ENTER");
+    assert_eq!(calc.result(), "0.5");
+    calc.control("e");
+    calc.control("t");
+    calc.control("k");
+    assert!(!calc.ui.get_panel_open() && !calc.ui.get_constants_open());
+}
+
+#[test]
+fn the_memory_adds_up_results() {
+    let calc = Calculator::new(Config::default());
+    calc.click("MR");
+    assert_eq!(calc.input(), "", "nothing is stored yet");
+    // An unfinished line is calculated first.
+    calc.click("2 × 3 M+");
+    assert_eq!((calc.result(), calc.input()), ("6".into(), String::new()));
+    calc.enter("10");
+    calc.click("M+ M+ 1 M−");
+    assert_eq!(calc.ui.get_memory(), "M = 25");
+    calc.click("MR × 2 ENTER");
+    assert_eq!(calc.result(), "50");
+    calc.keys("2+");
+    calc.control("+");
+    assert_eq!(calc.ui.get_memory(), "M = 25", "a mistake adds nothing");
+    calc.press(Key::Escape);
+    calc.enter("m");
+    assert_eq!(calc.result(), "25");
+    calc.click("MC");
+    assert_eq!(calc.ui.get_memory(), "");
+}
+
+#[test]
+fn only_scientific_mode_shows_fractions() {
+    let mut stored = config(Mode::Scientific);
+    stored.number_format = NumberFormat::Frac;
+    let calc = Calculator::new(stored);
+    calc.enter("1/4");
+    assert_eq!(calc.result(), "1/4");
+    calc.click("BASIC");
+    assert_eq!(calc.result(), "0.25");
+}
+
+#[test]
+fn scientific_mode_has_every_topic_and_no_finance() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    for label in ["asin", "nCr", "SOLVER", "POLY", "MATRIX", "GRAPH", "STAT"] {
+        assert!(calc.offers(label), "{label}");
+    }
+    assert!(!calc.offers("TVM"));
+    // Shortcuts reach the tools of other topics.
+    calc.control("g");
+    assert!(calc.ui.get_panel_open());
+}
+
+#[test]
+fn finance_mode_has_only_finance() {
+    let calc = Calculator::in_mode(Mode::Finance);
+    for label in ["sin", "SOLVER", "GRAPH", "DEG", "!"] {
+        assert!(!calc.offers(label), "{label}");
+    }
+    calc.click_labelled("NPV IRR");
+    calc.enter("10");
+    calc.enter("-1000");
+    calc.enter("500, 500, 500");
+    assert_eq!(
+        calc.card(),
+        "NPV = 243.43\nIRR = 23.37519285 %\nPayback = 2 periods"
+    );
+}
+
+#[test]
+fn a_loan_is_paid_off_in_a_table() {
+    let calc = Calculator::in_mode(Mode::Finance);
+    calc.control("l");
+    for value in ["1000", "12", "3"] {
+        calc.keys(value);
+        calc.press(Key::DownArrow);
+    }
+    calc.press(Key::Return);
+    assert_eq!(
+        calc.card(),
+        "Payment = 340.02\nInterest = 20.07\nPrincipal = 1000.00"
+    );
+    assert_eq!(
+        calc.table(),
+        "No. Interest Principal Balance\n1 10.00 330.02 669.98\n\
+         2 6.70 333.32 336.66\n3 3.37 336.66 0.00"
+    );
+}
+
+#[test]
+fn an_asset_is_depreciated_and_a_price_is_set() {
+    let calc = Calculator::in_mode(Mode::Finance);
+    calc.click("DEPREC");
+    calc.press(Key::RightArrow);
+    for value in ["1000", "100", "3"] {
+        calc.press(Key::DownArrow);
+        calc.keys(value);
+    }
+    calc.press(Key::Return);
+    assert_eq!(calc.card(), "Declining bal.");
+    assert!(
+        calc.table()
+            .ends_with("1 666.67 666.67 333.33\n2 222.22 888.89 111.11\n3 11.11 900.00 100.00"),
+        "{}",
+        calc.table()
+    );
+    calc.click("PRICING");
+    calc.press(Key::RightArrow);
+    calc.press(Key::DownArrow);
+    calc.keys("80");
+    calc.press(Key::DownArrow);
+    calc.enter("20");
+    assert_eq!(
+        calc.card(),
+        "Price = 100.00\nProfit = 20.00\nMargin = 20 %\nMarkup = 25 %"
+    );
+    calc.enter("ans");
+    assert_eq!(calc.result(), "100");
+    calc.control("p");
+    for _ in 0..3 {
+        calc.press(Key::RightArrow);
+    }
+    for value in ["121", "21"] {
+        calc.press(Key::DownArrow);
+        calc.keys(value);
+    }
+    calc.press(Key::Return);
+    assert_eq!(calc.card(), "Net = 100.00\nTax = 21.00");
 }

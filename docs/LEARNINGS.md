@@ -327,3 +327,5 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   straight to the focused `TextInput`. Text meant for a panel has to be written to
   the form directly (`insert` in `app.rs`).
 - Elements scrolled out of a `Flickable` are not found by accessible label.
+- A shortcut cannot enter text by sending key events: Control is still held, and the
+  `TextInput` ignores the event.

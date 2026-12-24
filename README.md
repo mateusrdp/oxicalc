@@ -4,9 +4,8 @@ A native calculator app driven by keyboard and mouse/touch alike, with
 the TI-84 series as feature inspiration, written in Rust with
 [Slint](https://slint.rs).
 
-**Status:** pre-alpha. v0.1–v0.7 are done: basic, scientific, statistics,
-finance, matrix and graph modes, an equation solver, polynomial roots, and
-packages for Linux. Mobile (v0.8) is next. See [ROADMAP.md](ROADMAP.md).
+**Status:** pre-alpha. v0.1–v0.7 are done: basic, scientific and finance modes,
+and packages for Linux. Mobile (v0.8) is next. See [ROADMAP.md](ROADMAP.md).
 
 ## Installing
 
@@ -18,6 +17,13 @@ page and in [docs/PACKAGING.md](docs/PACKAGING.md#installing).
 
 ## Using it
 
+- **Basic** (the default): everyday arithmetic, percent, powers, roots, factorial
+  and a memory.
+- **Scientific**: functions, fractions, number formats, all constants, equation
+  solver, polynomial roots, statistics, matrices and graphs.
+- **Finance**: time value of money, amortization, interest, NPV and IRR,
+  depreciation, margins, markups and tax, with finance constants.
+
 Everything works from the keyboard and from the on-screen keypad.
 
 | Keys | Action |
@@ -26,15 +32,17 @@ Everything works from the keyboard and from the on-screen keypad.
 | Up, Down | Earlier and later expressions, or panel rows |
 | Left, Right | Move the caret, or change a panel's choice |
 | Ctrl+M | Setup: mode, formats, keypad, theme, limits |
-| Ctrl+E, Ctrl+P | Equation solver, polynomial roots |
-| Ctrl+K | Constants: type to search, Enter to insert |
+| Ctrl+K | Constants: type to search, Enter to insert (not in basic mode) |
 | Ctrl+H | Fold the keypad away, or bring it back |
 | Page Up, Page Down | Scroll the history |
-| Ctrl+S, then a letter | Store the last result in a variable |
-| Ctrl+L, Ctrl+1, Ctrl+R, Ctrl+D | Statistics: lists, 1-Var, regression, distributions |
-| Ctrl+T, Ctrl+I | Finance: TVM, interest |
-| Ctrl+G, Ctrl+O | Matrices: edit, operations |
+| Ctrl++, Ctrl+−, Ctrl+0 | Basic, finance: add to memory, subtract, clear. Type `m` to recall |
+| Ctrl+E, Ctrl+P | Scientific: equation solver, polynomial roots |
+| Ctrl+S, then a letter | Scientific: store the last result in a variable |
+| Ctrl+L, Ctrl+1, Ctrl+R, Ctrl+D | Scientific: lists, 1-Var, regression, distributions |
+| Ctrl+G, Ctrl+O | Scientific: edit matrices, matrix operations |
 | Ctrl+Y, Ctrl+W, Ctrl+B, Ctrl+T | Graph: functions, window, table setup, table |
+| Ctrl+T, Ctrl+L, Ctrl+I | Finance: TVM, amortization, interest |
+| Ctrl+N, Ctrl+D, Ctrl+P | Finance: NPV and IRR, depreciation, pricing and tax |
 | T, +, −, 0, S | Graph: trace, zoom in, zoom out, reset, standard window |
 | Arrows | Graph: pan, move the trace cursor, or scroll the table |
 
@@ -42,7 +50,7 @@ Everything works from the keyboard and from the on-screen keypad.
 - Parentheses still open at the end close themselves: `sin(30` works.
 - Constants are written in braces, such as `2{c}` or `{h}{c}/{kB}`; upper and lower
   case differ. Finance mode lists day counts, payment periods, bond and risk
-  constants. Every other mode lists mathematics, physics and engineering.
+  constants, scientific mode mathematics, physics and engineering.
 - Drag the line above the keypad to resize the display; all the way down folds the
   keypad away.
 - Panel fields take expressions, such as `30*12` or `ans/2`.

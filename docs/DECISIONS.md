@@ -843,7 +843,7 @@ F-Droid needs the GPL option instead; see `docs/PACKAGING.md`.
 - Values are CODATA 2022, ISO 2533, IAU and WGS 84. Those that follow from exact
   constants are formulas. Interest and exchange rates are left out: they change.
 - **One combo box holds them all**, so π and e are no longer on the keypad. Finance
-  mode lists finance and mathematics, all other modes the scientific groups. A
+  mode lists the finance groups, scientific mode the others. A
   constant is known in every mode, so old expressions keep working.
 - The list is our own: the one in std-widgets has no groups or search and follows
   the desktop's colours instead of the app's theme. It builds only visible rows.
@@ -857,3 +857,32 @@ F-Droid needs the GPL option instead; see `docs/PACKAGING.md`.
   two rows fewer in the calculator modes and the panels.
 - Each group of keys has its colour (`KeyRole`). Tints keep label contrast at 4.5:1
   or more in both themes.
+
+## D-058 — Three modes: basic, scientific, finance (accepted, 2026-12-24)
+
+Owner's request. Replaces the six mode tabs of D-051 and before.
+
+- **Basic** is the default and has everyday arithmetic only: no functions, constants
+  or number formats.
+- **Scientific** holds everything for science and engineering. Statistics, matrices
+  and graphs are its topics (`Topic`), next to the calculator, which now always shows
+  every function key. Shortcuts of all topics work in all of them but the graph,
+  where the plot has the keyboard. Settings with an old mode name open it.
+- **Finance** has no scientific tools. Basic and finance always write plain decimals,
+  because the switches for fractions and exponents are in scientific mode.
+- A mode decides what is offered, not what can be typed: `sin(30)` still works in
+  basic mode, so the history stays usable everywhere.
+- **The memory is the variable `m`** (M+, M−, MR, MC). It needs no store of its own,
+  survives a restart and can be used in scientific mode.
+
+## D-059 — Finance tools for accounting (accepted, 2026-12-24)
+
+- Added: amortization schedule, NPV/IRR/payback, depreciation (straight line,
+  declining balance, sum of years), margin, markup and tax. Tested against the
+  published examples of Excel's NPV, IRR, CUMIPMT, CUMPRINC, SLN, SYD and DDB.
+- The first flow of NPV happens now and is not discounted, unlike in Excel.
+- Declining balance stops at the salvage value and does not switch to straight line.
+- Amounts are shown to the cent but not rounded in between, so a schedule can differ
+  by a cent from a bank's that rounds every payment.
+- Flows that change sign more than once can have several IRRs; the one closest to
+  zero is shown.

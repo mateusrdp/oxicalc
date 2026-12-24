@@ -39,9 +39,19 @@ options! {
     Mode {
         #[default]
         Basic = "BASIC",
+        /// Up to v0.7 its topics were modes of their own.
+        #[serde(alias = "stat", alias = "matrix", alias = "graph")]
         Scientific = "SCIENTIFIC",
-        Stat = "STAT",
         Finance = "FINANCE",
+    }
+}
+
+options! {
+    /// What scientific mode is showing.
+    Topic {
+        #[default]
+        Calculate = "CALC",
+        Stat = "STAT",
         Matrix = "MATRIX",
         Graph = "GRAPH",
     }
@@ -111,6 +121,7 @@ pub const INPUT_LENGTH_LIMIT: usize = 1024;
 #[serde(default)]
 pub struct Config {
     pub mode: Mode,
+    pub topic: Topic,
     pub angle_unit: AngleUnit,
     pub notation: Notation,
     pub number_format: NumberFormat,
@@ -127,6 +138,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             mode: Mode::default(),
+            topic: Topic::default(),
             angle_unit: AngleUnit::default(),
             notation: Notation::default(),
             number_format: NumberFormat::default(),
@@ -159,6 +171,15 @@ impl Config {
         self.max_expression_depth = expression_depth;
     }
 
+    /// How results are written. Fractions and exponents belong to scientific
+    /// mode; the others always show plain decimals.
+    pub fn display(&self) -> (Notation, NumberFormat) {
+        match self.mode {
+            Mode::Scientific => (self.notation, self.number_format),
+            Mode::Basic | Mode::Finance => (Notation::Normal, NumberFormat::Float),
+        }
+    }
+
     pub fn evaluation(&self) -> oxicalc_core::Settings {
         oxicalc_core::Settings {
             angle: self.angle_unit.into(),
@@ -175,6 +196,7 @@ mod tests {
     fn round_trips_through_toml() {
         let config = Config {
             mode: Mode::Finance,
+            topic: Topic::Matrix,
             angle_unit: AngleUnit::Rad,
             notation: Notation::Eng,
             number_format: NumberFormat::Frac,
@@ -204,6 +226,10 @@ mod tests {
         assert_eq!(config.keypad_layout, KeypadLayout::Full);
         assert_eq!(config.mode, Mode::Scientific);
         assert_eq!(config.max_input_length(), 100);
+        for mode in ["stat", "matrix", "graph"] {
+            let config = toml::from_str::<Config>(&format!("mode = \"{mode}\"")).unwrap();
+            assert_eq!(config.mode, Mode::Scientific);
+        }
     }
 
     #[test]
@@ -221,8 +247,8 @@ mod tests {
 
     #[test]
     fn cycling_wraps() {
-        assert_eq!(Mode::Graph.next(), Mode::Basic);
+        assert_eq!(Mode::Finance.next(), Mode::Basic);
         assert_eq!(Notation::Normal.next(), Notation::Sci);
-        assert_eq!(Mode::Stat.index(), 2);
+        assert_eq!(Topic::Matrix.index(), 2);
     }
 }
