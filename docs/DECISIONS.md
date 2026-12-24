@@ -813,8 +813,8 @@ One sample per pixel column, plus bisection where neighbours need a closer look:
   flatpak version accepts. It has no passphrase, which would be stored right next
   to it, and does not expire, because users would have to fetch it again.
 - **The key is a secret of the `github-pages` environment**, not of the
-  repository. GitHub gives that environment to the default branch only, so no
-  other branch or pull request can read it.
+  repository. The setup limits that environment to `main`, so no other branch
+  or pull request can read it.
 - **The apt and Flatpak files embed the public key**, so adding a repository is one
   step. Both package managers check it on every update; dnf checks the index and
   the package.
