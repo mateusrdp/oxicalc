@@ -14,6 +14,12 @@ component Row inherits Rectangle {
     in property <bool> selected;
     callback clicked <=> touch.clicked;
     callback cycle(int);
+    // The row was selected and should be visible.
+    callback reveal;
+
+    changed selected => {
+        if (self.selected) { root.reveal(); }
+    }
 
     accessible-role: list-item;
     accessible-label: data.label + ": " + data.value;
@@ -106,7 +112,7 @@ export component PanelView inherits Rectangle {
             }
         }
 
-        Flickable {
+        scroll := Flickable {
             vertical-stretch: 1;
             content-height: list.preferred-height;
 
@@ -122,6 +128,13 @@ export component PanelView inherits Rectangle {
                         if (row.choice) { root.cycle(i, 1); } else { root.select(i); }
                     }
                     cycle(delta) => { root.cycle(i, delta); }
+                    reveal => {
+                        if (self.y + scroll.content-y < 0) {
+                            scroll.content-y = -self.y;
+                        } else if (self.y + self.height + scroll.content-y > scroll.height) {
+                            scroll.content-y = scroll.height - self.y - self.height;
+                        }
+                    }
                 }
             }
         }

@@ -217,7 +217,8 @@ export component AppWindow inherits Window {
 
             Rectangle {
                 vertical-stretch: 1;
-                min-height: 150px;
+                // A panel gets more room; the keypad's keys shrink first.
+                min-height: root.panel-open ? 260px : 150px;
 
                 VerticalLayout {
                     spacing: 8px;
