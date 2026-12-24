@@ -323,7 +323,7 @@ impl Panel for Operations {
                 let value = matrix::determinant(operand.0).map_err(|e| explain(e, &[operand]))?;
                 return Ok(Outcome::Result {
                     card: format!("det {} = {}", operand.1, model.format(value)),
-                    value: Some(value),
+                    value: Some(value.into()),
                 });
             }
             Transpose | Inverse | Rref => {

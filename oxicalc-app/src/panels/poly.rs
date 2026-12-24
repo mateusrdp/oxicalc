@@ -51,7 +51,7 @@ impl Panel for Poly {
         Ok(Outcome::Result {
             card,
             value: match found.roots[..] {
-                [root] => Some(root),
+                [root] => Some(root.into()),
                 _ => None,
             },
         })

@@ -395,6 +395,48 @@ fn polynomial_roots() {
 }
 
 #[test]
+fn exact_results_are_shown_and_kept() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    calc.click("EXACT 1 ÷ 3 + 1 ÷ 6 ENTER");
+    assert_eq!(calc.result(), "1/2");
+    calc.click("π ÷ 6 ENTER STO q EXACT");
+    assert_eq!(calc.result(), "0.5235987756", "the key switches back");
+    calc.control("f");
+    calc.click("DEG asin 1 ÷ 2 ENTER");
+    assert_eq!(calc.result(), "π/6");
+    calc.enter("sin(q)");
+    assert_eq!(calc.result(), "1/2");
+    calc.enter("sqrt(2)");
+    assert_eq!(calc.result(), "1.414213562", "not a fraction, so a decimal");
+    calc.enter("30!");
+    assert_eq!(calc.result(), "265252859812191058636308480000000");
+    // The header's switch and the history follow the key.
+    calc.click("EXACT");
+    assert!(calc.offers("DECIMAL"));
+    assert_eq!(calc.ui.get_history().row_data(0).unwrap().result, "0.5");
+}
+
+#[test]
+fn a_long_exact_result_is_complete_in_the_history() {
+    let mut stored = config(Mode::Scientific);
+    stored.number_format = NumberFormat::Frac;
+    let calc = Calculator::new(stored);
+    calc.enter("1/3");
+    let height = |calc: &Calculator| {
+        let row = ElementQuery::from_root(&calc.ui)
+            .match_type_name("HistoryRow")
+            .find_all();
+        row.last().unwrap().size().height
+    };
+    let one_line = height(&calc);
+    calc.enter("100!");
+    assert!(
+        height(&calc) > one_line + 40.0,
+        "158 digits need several lines"
+    );
+}
+
+#[test]
 fn lists_feed_statistics_and_regression() {
     let calc = Calculator::on_topic(Topic::Stat);
     calc.click("LIST 1 , 2 , 3 ▼");
@@ -512,7 +554,7 @@ fn stored_preferences_are_shown_at_startup() {
     assert_eq!(calc.ui.get_mode(), 1);
     assert_eq!(calc.ui.get_angle(), "RAD");
     calc.click("asin 1 ENTER");
-    assert_eq!(calc.result(), "573204/364913", "π/2 as a fraction");
+    assert_eq!(calc.result(), "π/2");
 }
 
 /// A matrix mode calculator with [A] and [B] typed into the editor.
@@ -1180,6 +1222,13 @@ fn the_memory_adds_up_results() {
     assert_eq!(calc.result(), "25");
     calc.click("MC");
     assert_eq!(calc.ui.get_memory(), "");
+    // Ten dimes are a dollar, which floats miss by 1E-16.
+    calc.enter("0.1");
+    for _ in 0..10 {
+        calc.click("M+");
+    }
+    calc.enter("m-1");
+    assert_eq!(calc.result(), "0");
 }
 
 #[test]

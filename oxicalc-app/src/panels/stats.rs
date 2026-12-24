@@ -237,7 +237,7 @@ impl Panel for DistributionPanel {
                 echo(given),
                 model.format(value)
             ),
-            value: Some(value),
+            value: Some(value.into()),
         })
     }
 }

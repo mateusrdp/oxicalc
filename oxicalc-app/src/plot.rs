@@ -3,7 +3,7 @@
 
 use std::fmt::Write as _;
 
-use oxicalc_core::{AngleUnit, Expr, FloatDomain, Settings};
+use oxicalc_core::{AngleUnit, Expr, FloatDomain, Number, Settings};
 
 use crate::Command;
 use crate::format::exact;
@@ -58,7 +58,7 @@ impl Curve {
 }
 
 /// Everything the curves were made from.
-pub type Sources = (Functions, Settings, Variables, Option<f64>);
+pub type Sources = (Functions, Settings, Variables, Option<Number>);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Trace {

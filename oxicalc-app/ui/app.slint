@@ -43,6 +43,8 @@ component HistoryRow inherits Rectangle {
             font-family: Theme.font;
             font-size: 15px;
             horizontal-alignment: right;
+            // An exact result can have hundreds of digits.
+            wrap: char-wrap;
         }
     }
 
@@ -521,7 +523,9 @@ export component AppWindow inherits Window {
                                 text: root.result;
                                 color: root.result-is-error ? Theme.error : Theme.text;
                                 font-family: Theme.font;
-                                font-size: root.result-is-error ? 18px : 32px;
+                                // Exact results can be longer than any decimal. What does not
+                                // fit even so is complete in the history.
+                                font-size: root.result-is-error || self.text.character-count > 17 ? 18px : 32px;
                                 horizontal-alignment: right;
                                 vertical-alignment: center;
                                 min-height: 40px;

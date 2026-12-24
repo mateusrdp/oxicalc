@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use oxicalc_core::{CalcError, Expr, FloatDomain, parse};
+use oxicalc_core::{CalcError, ExactDomain, Expr, FloatDomain, Number, parse};
 
 use crate::config::Config;
 use crate::constants;
-use crate::format::{err_message, format_result};
+use crate::format::{err_message, format_number, format_result};
 use crate::graph::Graph;
 use crate::history::History;
 use crate::lists::Lists;
@@ -24,7 +24,7 @@ pub struct Model {
     pub plot: Plot,
     pub history: History,
     /// The last finite result, which expressions refer to as `ans`.
-    pub ans: Option<f64>,
+    pub ans: Option<Number>,
 }
 
 impl Model {
@@ -44,18 +44,18 @@ impl Model {
     }
 
     /// Evaluate with the current settings, `ans` and the stored variables.
-    pub fn evaluate(&self, expression: &str) -> Result<f64, CalcError> {
-        oxicalc_core::evaluate::<oxicalc_core::FloatDomain>(
-            expression,
-            self.config.evaluation(),
-            &|name| self.value_of(name),
-        )
+    pub fn evaluate(&self, expression: &str) -> Result<Number, CalcError> {
+        oxicalc_core::evaluate::<ExactDomain>(expression, self.config.evaluation(), &|name| {
+            self.value_of(name)
+        })
     }
 
-    /// Parse a function of x. Everything else it refers to is filled in now.
+    /// Parse a function of x. Everything else it refers to is filled in now. It is
+    /// meant to be evaluated thousands of times, which only floats are fit for.
     pub fn function(&self, expression: &str) -> Result<Expr<f64>, CalcError> {
         let mut function = parse::<FloatDomain>(expression, self.config.max_expression_depth())?;
-        function.bind(&|name| (name != "x").then(|| self.value_of(name)).flatten());
+        let value = |name: &str| self.value_of(name).map(|value| value.to_f64());
+        function.bind(&|name| (name != "x").then(|| value(name)).flatten());
         function.check_variables(&|name| name == "x")?;
         Ok(function)
     }
@@ -68,7 +68,7 @@ impl Model {
             functions.clone(),
             settings,
             self.variables.clone(),
-            self.ans,
+            self.ans.clone(),
         );
         if self.plot.is_made_from(&sources) {
             return;
@@ -86,26 +86,42 @@ impl Model {
         self.plot.set_curves(curves, sources);
     }
 
-    fn value_of(&self, name: &str) -> Option<f64> {
+    fn value_of(&self, name: &str) -> Option<Number> {
         if name == "ans" {
-            return self.ans;
+            return self.ans.clone();
         }
         match name.strip_prefix('{').and_then(|n| n.strip_suffix('}')) {
-            Some(constant) => constants::value(constant),
-            None => self.variables.get(name),
+            Some(constant) => constants::value(constant).map(Number::Float),
+            None => self.variables.get(name).cloned(),
         }
     }
 
-    /// Evaluate a form field, which must come out as a finite number.
+    /// Evaluate a form field, which must come out as a number in the range of
+    /// floats. Exact ones can exceed it.
+    pub fn value(&self, expression: &str) -> Result<Number, String> {
+        let value = self
+            .evaluate(expression)
+            .map_err(|error| err_message(&error).to_string())?;
+        let nearest = value.to_f64();
+        if nearest.is_finite() {
+            Ok(value)
+        } else {
+            Err(self.format(nearest))
+        }
+    }
+
+    /// [`Model::value`] for numerical methods.
     pub fn number(&self, expression: &str) -> Result<f64, String> {
-        match self.evaluate(expression) {
-            Ok(value) if value.is_finite() => Ok(value),
-            Ok(value) => Err(self.format(value)),
-            Err(error) => Err(err_message(&error).to_string()),
-        }
+        self.value(expression).map(|value| value.to_f64())
     }
 
-    /// Render a value in the configured notation.
+    /// Render the value of an expression in the configured notation.
+    pub fn format_number(&self, value: &Number) -> String {
+        let (notation, number_format) = self.config.display();
+        format_number(value, notation, number_format)
+    }
+
+    /// Render the result of a numerical method in the configured notation.
     pub fn format(&self, value: f64) -> String {
         let (notation, number_format) = self.config.display();
         format_result(value, notation, number_format)
@@ -128,7 +144,7 @@ mod tests {
             graph: Stored::in_memory(Graph::default()),
             plot: Plot::default(),
             history: History::default(),
-            ans: Some(2.0),
+            ans: Some(2.0.into()),
         }
     }
 
@@ -136,9 +152,9 @@ mod tests {
     fn names_resolve_to_ans_and_variables() {
         let mut model = model();
         model.variables.update(|v| {
-            v.set("x", 5.0);
+            v.set("x", 5.0.into());
         });
-        assert_eq!(model.evaluate("Ans*X"), Ok(10.0));
+        assert_eq!(model.number("Ans*X"), Ok(10.0));
         assert_eq!(model.number("y"), Err("ERR: UNDEFINED".into()));
         assert_eq!(model.number("1E300*1E300"), Err("ERR: OVERFLOW".into()));
     }
@@ -147,11 +163,11 @@ mod tests {
     fn constants_need_braces_and_multiply_what_is_next_to_them() {
         let mut model = model();
         model.variables.update(|v| {
-            v.set("c", 5.0);
+            v.set("c", 5.0.into());
         });
-        assert_eq!(model.evaluate("2{c}"), Ok(599_584_916.0));
-        assert_eq!(model.evaluate("{c}c/{c}"), Ok(5.0));
-        assert_eq!(model.evaluate("{d360}/{monthly}"), Ok(30.0));
+        assert_eq!(model.number("2{c}"), Ok(599_584_916.0));
+        assert_eq!(model.number("{c}c/{c}"), Ok(5.0));
+        assert_eq!(model.number("{d360}/{monthly}"), Ok(30.0));
         assert_eq!(model.number("{C}"), Err("ERR: UNDEFINED".into()));
     }
 
@@ -159,8 +175,8 @@ mod tests {
     fn functions_keep_x_free_and_fill_in_the_rest() {
         let mut model = model();
         model.variables.update(|v| {
-            v.set("x", 5.0);
-            v.set("a", 3.0);
+            v.set("x", 5.0.into());
+            v.set("a", 3.0.into());
         });
         let function = model.function("a*X+ans").unwrap();
         let at = |x| function.eval::<FloatDomain>(oxicalc_core::AngleUnit::Rad, &|_| Some(x));
@@ -173,9 +189,9 @@ mod tests {
     fn longest_inputs_fit_the_stack() {
         let model = model();
         let sum = format!("1{}", "+1".repeat(INPUT_LENGTH_LIMIT / 2 - 1));
-        assert_eq!(model.evaluate(&sum), Ok((INPUT_LENGTH_LIMIT / 2) as f64));
+        assert_eq!(model.number(&sum), Ok((INPUT_LENGTH_LIMIT / 2) as f64));
         let postfix = format!("1{}", "%".repeat(INPUT_LENGTH_LIMIT - 1));
-        assert_eq!(model.evaluate(&postfix), Ok(0.0));
+        assert_eq!(model.number(&postfix), Ok(0.0));
         let nested = "sin(".repeat(INPUT_LENGTH_LIMIT / 4);
         assert!(model.evaluate(&nested).is_err());
     }
