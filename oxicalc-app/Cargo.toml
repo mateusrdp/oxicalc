@@ -10,6 +10,17 @@ authors.workspace = true
 
 [dependencies]
 slint = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
+# Statistical distributions (D-025, D-044).
+statrs = { version = "0.18", default-features = false }
+libm = "0.2"
+# Matrix storage and LU factorization (D-037, D-047).
+nalgebra = { version = "0.35", default-features = false, features = ["std"] }
+oxicalc-core = { path = "../oxicalc-core" }
 
 [build-dependencies]
 slint-build = { workspace = true }
+
+[dev-dependencies]
+i-slint-backend-testing = { workspace = true }

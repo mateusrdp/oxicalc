@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OxiCalc</title>
+<link rel="icon" href="icon.svg">
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 1rem/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+  pre { padding: .75rem 1rem; overflow-x: auto; border: 1px solid #8886; border-radius: 6px; }
+  code { overflow-wrap: anywhere; }
+  .logo { width: 6rem; }
+  .badge { height: 6rem; border-radius: 3rem; }
+</style>
+
+<img class="logo" src="icon.svg" alt="">
+<h1>OxiCalc @VERSION@</h1>
+<p>A scientific and graphing calculator for Linux on x86-64.
+  <a href="https://github.com/mateusrdp/oxicalc">Source code</a> ·
+  <a href="https://github.com/mateusrdp/oxicalc/releases">All downloads</a></p>
+
+<h2>Debian 12, Ubuntu 22.04 and newer</h2>
+<pre>sudo wget -O /etc/apt/sources.list.d/oxicalc.sources @URL@/oxicalc.sources
+sudo apt update
+sudo apt install oxicalc</pre>
+
+<h2>Fedora</h2>
+<pre>sudo curl -o /etc/yum.repos.d/oxicalc.repo @URL@/oxicalc.repo
+sudo dnf install oxicalc</pre>
+
+<h2>Flatpak</h2>
+<pre>flatpak install @URL@/oxicalc.flatpakref</pre>
+<p>The runtime that the app shares with others comes from Flathub.</p>
+
+<h2>AppImage</h2>
+<p>Download it from the <a href="https://github.com/mateusrdp/oxicalc/releases/latest">latest
+  release</a>, make it executable and start it. It does not update itself.</p>
+
+<h2>Signing key</h2>
+<p>Everything here is signed with <a href="oxicalc.asc">this key</a>:<br>
+  <code>@FINGERPRINT@</code></p>
+
+<p><a href="https://slint.dev"><img class="badge" alt="Made with Slint"
+  src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png"></a></p>
+</html>

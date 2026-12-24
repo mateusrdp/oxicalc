@@ -1,0 +1,50 @@
+import { Palette } from "std-widgets.slint";
+
+export enum ThemeChoice { system, dark, light }
+
+// Colours for both schemes.
+export global Theme {
+    in property <ThemeChoice> choice;
+    // Desktops that do not report a scheme get the dark one.
+    property <bool> dark: choice == ThemeChoice.dark
+        || (choice == ThemeChoice.system && Palette.color-scheme != ColorScheme.light);
+    out property <color> background: dark ? #1e1e2e : #eff1f5;
+    out property <color> surface: dark ? #313244 : #dce0e8;
+    out property <color> hover: dark ? #45475a : #ccd0da;
+    out property <color> pressed: dark ? #585b70 : #bcc0cc;
+    out property <color> text: dark ? #cdd6f4 : #303346;
+    out property <color> muted: dark ? #a6adc8 : #5c5f77;
+    out property <color> accent: dark ? #89b4fa : #1e56d6;
+    out property <color> on-accent: dark ? #11111b : #ffffff;
+
+    // Groups of keys, told apart by a tint that keeps the label readable
+    // (contrast of at least 4.5:1).
+    out property <color> operator: dark ? #fab387 : #a83a08;
+    out property <color> function: dark ? #94e2d5 : #0f6b70;
+    out property <color> memory: dark ? #cba6f7 : #7c2fe0;
+    out property <color> navigation: dark ? #74c7ec : #0369a1;
+    out property <color> edit: dark ? #f38ba8 : #c00f38;
+    out property <color> tool: dark ? #a6e3a1 : #2a6f1d;
+    out property <color> constant: dark ? #f9e2af : #735600;
+    out property <color> digit: dark ? #45475a : #ffffff;
+    public pure function tinted(tint: color) -> color {
+        return dark ? surface.mix(tint, 90%) : #ffffff.mix(tint, 86%);
+    }
+
+    // The display that history, results and panels appear on.
+    out property <color> canvas: dark ? #181825 : #ffffff;
+    out property <color> outline: dark ? #313244 : #ccd0da;
+    out property <color> error: dark ? #f38ba8 : #c00f38;
+
+    // Graph functions Y1 to Y10, readable as lines and as text.
+    property <[color]> curves: dark
+        ? [#89b4fa, #f38ba8, #a6e3a1, #fab387, #cba6f7, #94e2d5, #f9e2af, #f5c2e7, #74c7ec, #b4befe]
+        : [#1e56d6, #c00f38, #2f7d20, #b83c0b, #7c2fe0, #0f6b70, #806000, #b0307f, #0369a1, #4f46b8];
+    public pure function curve(slot: int) -> color {
+        return curves[slot];
+    }
+
+    out property <string> font: "monospace";
+    out property <length> gap: 4px;
+    out property <length> radius: 6px;
+}

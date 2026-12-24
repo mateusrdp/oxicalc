@@ -1,0 +1,40 @@
+import { Theme } from "theme.slint";
+
+// Shows how far a Flickable is scrolled, and moves it when dragged. The one in
+// std-widgets follows the desktop's colour scheme, not the app's theme setting.
+// It covers the Flickable, but only its right edge takes clicks.
+export component ScrollBar inherits Rectangle {
+    // The Flickable's `content-y`: zero at the top, negative further down.
+    in-out property <length> offset;
+    in property <length> content-height;
+
+    property <length> hidden-height: content-height - root.height;
+    property <length> travel: root.height - thumb.height;
+
+    width: 100%;
+    height: 100%;
+    visible: hidden-height > 0.5px;
+
+    thumb := Rectangle {
+        x: parent.width - self.width - 1px;
+        y: -root.offset / root.hidden-height * root.travel;
+        width: touch.has-hover || touch.pressed ? 7px : 4px;
+        height: max(24px, root.height * (root.height / max(root.content-height, 1px)));
+        border-radius: self.width / 2;
+        background: touch.has-hover || touch.pressed ? Theme.muted : Theme.pressed;
+    }
+
+    touch := TouchArea {
+        x: parent.width - self.width;
+        width: 10px;
+        property <length> grabbed-offset;
+
+        changed pressed => {
+            if (self.pressed) { self.grabbed-offset = root.offset; }
+        }
+        moved => {
+            root.offset = clamp(self.grabbed-offset - (self.mouse-y - self.pressed-y) / root.travel * root.hidden-height,
+                -root.hidden-height, 0px);
+        }
+    }
+}

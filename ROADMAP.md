@@ -1,34 +1,259 @@
 # Roadmap
 
-One milestone per session. Every milestone ends with green quality gates
-(`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`,
-`cargo test --all`), golden-file tests where math is involved, and a journal
-entry. `main` is tagged only at milestone completion.
+Feature reference: **TI-84 Plus CE** — the TI-84 is inspiration and
+reference for the **feature set** (mode system, MathPrint-style notation,
+ANS/memory behavior), not the interaction model. Do not clone the
+50-button layout literally.
 
-## v0.1 — Core engine + Basic mode  ← current milestone
+Interaction model (D-036): **keyboard and mouse/touch in parallel.**
+OxiCalc is not keyboard-driven: every operation is reachable by keyboard
+shortcut and by on-screen GUI control (numbers and operations). The GUI
+input layer is v0.4; it is critical for the mobile milestone.
 
-Scope:
+Product priorities, in order: **(1) performance, (2) portability,
+(3) UI polish.** Every milestone keeps input-to-render instant and core
+logic free of Linux-only or desktop-only assumptions.
 
-- [ ] `oxicalc-core`: tokenizer
-- [ ] `oxicalc-core`: hand-rolled Pratt parser (zero deps — D-007)
-- [ ] `oxicalc-core`: evaluator generic over a numeric domain trait (D-008),
-      float backend first
-- [ ] Operators: `+`, `-`, `*`, `/`, `^`, `%`; unary minus; parentheses;
-      decimal literals
-- [ ] Constants: `pi`, `e`
-- [ ] TI-84 percent semantics
-- [ ] `oxicalc-app`: Basic mode UI — input line, result, history
-- [ ] Keyboard-driven interaction (no mouse-driven UI)
-- [ ] Config persistence: mode field, angle-unit field (round-trip tested)
-- [ ] Golden-file math tests
+## Milestone rules
 
-Explicitly out of scope for v0.1:
+- Implement **exactly one milestone per working session**. Do not start the
+  next until the user explicitly says so.
+- Every milestone ends with `cargo fmt --all --check`,
+  `cargo clippy --all-targets -- -D warnings`, `cargo test --all` green;
+  commit in small steps; merge to `develop` via PR.
+- **Math correctness guardrail:** every milestone ships golden-file tests —
+  known-good expected outputs verified against TI-84 behavior, Wolfram, or
+  published tables. Never accept "looks right" for math.
+- `main` receives a milestone only when complete, followed by tag `vX.Y.Z`.
+- Context is scarce: read only `AGENTS.md`, this file, the milestone
+  section, and the specific files needed. Search/grep instead of dumping
+  whole files or trees into context.
 
-- Advanced functions (trig, logs, stats)
-- Graphing
-- Mouse-driven UI
+Order is fixed. Reorderings to date: v0.3's finance piece was pulled
+earlier on request, and the GUI input layer moved ahead of matrix mode
+(D-036, 2026-12-21).
 
-## v0.2 and beyond — TBD
+---
 
-Later milestones will be detailed with the product owner at the end of the
-v0.1 session and recorded here with checkboxes before implementation begins.
+## v0.1 — Core engine + Basic mode  (difficulty: easy) — done (merged, PR #1)
+
+- [x] Cargo workspace (`oxicalc-core`, `oxicalc-app`), Slint wired up
+      (done in session 01 scaffold)
+- [x] Core: tokenizer + Pratt parser + evaluator over a numeric-domain
+      trait; float backend (D-007, D-008)
+- [x] Operations: `+ - * / ^ %`, unary minus, parentheses, decimals
+- [x] Constants: `pi`, `e`. Percent semantics matching TI-84 (D-010)
+- [x] App: Basic mode UI — input line, result display, keyboard-driven,
+      history scrollback (ANS recall). Degenerate-simple: one screen
+- [x] Settings persistence (config file): mode field (only "basic" for
+      now), angle-unit field (unused until v0.2 but stored)
+- [x] Golden tests for the engine; unit tests for config round-trip
+
+Out of scope: any advanced function, any graphing, mouse-driven UI.
+
+## v0.2 — Scientific mode + notation polish  (easy–moderate) — done (session 03)
+
+- [x] Scientific mode: sin/cos/tan (DEG/RAD toggle, TI-84 semantics incl.
+      trig of multiples of pi), asin/acos/atan, ln/log, exp, sqrt/nth root,
+      factorial, abs, round/int, min/max, nPr/nCr, 10^x, e^x
+- [x] Fraction/decimal display toggle; scientific/engineering notation
+      formats (NORMAL/SCI/ENG like the TI-84)
+- [x] Memory: ANS, STO/RCL to named variables, 27-letter-style variable
+      storage (simplified: a–Z single letters fine)
+- [x] Mode menu with persistence of the selected mode
+- [x] `1E5`-style scientific-notation input (tokenizer + parser)
+- [x] Implicit multiplication (`2π`, `2(3+4)`, `3 sin(30)`)
+
+Review pass (session 03, post-milestone): whole-branch review findings
+fixed TDD — **C1** `ncr` hang on huge operands (symmetry reduction, golden
+pin), **I1** non-finite `Ok` results never commit to ANS/history/STO/input
+(D-024, headless UI test via `i-slint-backend-testing`, D-023), **M-1**
+unreachable postfix guard documented. UI verified on a private Xvfb display
+(recipe in `docs/LEARNINGS.md`); the on-device pass remains with the user.
+
+Carry-overs from v0.1 (session 02) — addressed in v0.2 (session 03); the
+on-device visual/keyboard pass itself remains with the user (UI debt in
+`docs/journal/003-v0.2-scientific.md`):
+
+- ANS already resolves through the evaluator's single-variable hook
+  (`evaluate_with_vars`); STO/RCL should generalize that hook into a named
+  variable map rather than add a second mechanism.
+- Angle unit is stored in config (`deg`/`rad`, D-009) but unused until the
+  trig functions land; the DEG/RAD toggle consumes it then.
+- `format_result` already auto-falls back to scientific notation at
+  |v| >= 1e10 or |v| < 1e-9; NORMAL/SCI/ENG display modes formalize this
+  instead of replacing it.
+- The v0.1 UI is keyboard-only and was verified by build only (no
+  slint-viewer in the dev environment); budget an on-device keyboard and
+  visual pass here.
+- Input/depth limits are configurable via the TOML file (D-013); a
+  settings UI surface for them belongs with the v0.2 mode-menu work.
+
+Confirmed v0.2 scope (user decision, session 02): `1E5`-style
+scientific-notation input and implicit multiplication (`2π`, `2(3+4)`)
+are both IN v0.2.
+
+## v0.3 — Statistics + numeric solver + Finance mode  (moderate) — done (session 04, PR #3 merged)
+
+Learned in v0.2 that apply here:
+
+- The mode-menu overlay (Task 10) and scientific keypad strip (Task 11) are
+  the patterns to extend for Statistics/Finance modes and their function
+  strips; `MENU_ROWS` is a constant if more rows are needed.
+- Golden-table infrastructure (`golden_table_v2` + cited-source rows) is the
+  template for published statistics/finance table tests.
+- `statrs` for distributions is a new dependency: justify in
+  `docs/DEPENDENCIES.md` + `docs/DECISIONS.md` first (v0.1/v0.2 policy).
+- Named variables (a–Z, `variables.toml`) exist; decide whether stat lists
+  reuse them or get their own storage before designing the list editor.
+
+- [x] Numeric solver: solve f(x)=g(x) for x (Newton/secant/bisection hybrid
+      with TI-84-like Solver UX; bounds are a hard constraint, D-034)
+- [x] Polynomials: real roots only, no degree cap; sign-change scan +
+      bisection/Newton; "roots may be approximate" note when inconclusive
+      (DC-6, D-035)
+- [x] Statistics mode: enter/edit lists (L1–L6, `lists.toml`, D-026), 1-var
+      stats (mean, median, Sx/σx, min/max, sum), Lin/Quad/Exp/Ln regressions,
+      normal/binomial/Poisson/t via `statrs` (D-025)
+- [x] **Finance mode:** TVM solver (N, I%, PV, PMT, FV — solve any one),
+      simple/compound/continuous interest quick tools. Pure arithmetic,
+      no new deps
+- [x] Golden tests from published statistics/finance tables (cited sources;
+      anchor-fidelity rule for last-ULP deviations)
+- [x] Full-matrix Xvfb verification: all 4 modes + solver + list editor +
+      TVM + interest + poly overlays render and compute (session 04,
+      journal 004)
+
+Deferred from v0.3 (recorded, user-approved): see journal 004 debt list —
+sci-strip row clipped at preferred 620px height (v0.2 origin) and the
+polish carry-overs now listed under v0.5 (moved by D-036).
+
+## v0.4 — On-screen GUI input layer + mouse support  (moderate) — done (session 05, PR #4)
+
+The interaction-model change (D-036): OxiCalc stops being keyboard-driven.
+Design spec first (`docs/superpowers/specs/`), then implement.
+
+- [x] On-screen numeric/operation keypad (digits, `+ - * / ^ ( )`, ENTER,
+      backspace, mode-relevant function keys), clickable in every mode;
+      keyboard shortcuts keep working — no regression
+      (Compact + Full layouts, mode-adaptive; Tasks 1–5, 7)
+- [x] Mouse/touch pass over existing surfaces: input line, mode menu,
+      keypad strips, stat/finance/solver/poly overlays — verify every
+      control is clickable and fix gaps; history interaction by click
+      (menu rows + CLOSE, four overlay CharPads, STO letter picker,
+      history rows with drag pan + click-to-recall; Tasks 6, 8–10)
+- [x] Touch-ready hit targets and spacing (full mobile UX stays in the
+      mobile milestone)
+- [x] Contract tests for the new input paths + Xvfb matrix re-verification
+      including mouse injection (265 tests; 79/79 mouse-only Xvfb checks,
+      journal 005)
+
+Learned in v0.4 that apply to v0.5:
+
+- The shared `CharPad` component (display glyph / fired ASCII sentinel
+  dispatch) is the reusable pattern for any new symbol-entry surface —
+  matrix dimension entry and element editing should reuse it, not fork it.
+- Click-vs-drag on scrollable surfaces needs the <5px both-axes gate +
+  Flickable interception (Task 10); matrix editor scrolling inherits this.
+- Xvfb XTEST mouse-injection driver recipe is in `docs/LEARNINGS.md`
+  (2026-12-22 entry); reuse it for matrix-mode verification.
+- Menu-numeric-row editing now has an on-screen digit pad (D-041); matrix
+  dimensions (rows/cols 1–99?) may want the same treatment — decide from
+  source, not guess.
+
+Deferred from v0.4 (recorded, user-approved 2026-12-22): REG X/Y stage
+display, post-poly-SOLVE keypad clip, Stat OK overlay behavior — all moved
+to the v0.5 polish carry-overs list below.
+
+## v0.5 — Matrix mode  (moderate) — done (D-047 to D-049, journal 007)
+
+Moved behind the GUI input layer by D-036 (2026-12-21).
+
+- [x] Matrix editor (dimensioned entry), `+ - * /`, transpose, determinant,
+      inverse, RREF, identity — dual-input UI per D-036
+- [x] `nalgebra` for matrix arithmetic (D-037): app-level dependency
+      following the `statrs` precedent; `oxicalc-core` stays
+      dependency-free. Justify in `docs/DEPENDENCIES.md` +
+      `docs/DECISIONS.md` before touching manifests
+- [x] Complex numbers only if already free from earlier milestones;
+      otherwise skip (skipped: they were not)
+
+How it fits the code (since the v0.4 review, D-045):
+
+- Each matrix feature is a `Panel` in `oxicalc-app/src/panels`, with its
+  arithmetic in `src/math/matrix.rs`. Storage is a `Stored<Matrices>`.
+- The editor has one text row per matrix row (`1, 2, 3`), read by
+  `number_list`.
+- Determinant, inverse and division share one LU factorization; a singular
+  matrix is reported as `ERR: SINGULAR`.
+
+The polish carry-overs from v0.2–v0.4 are done (review, journal 006):
+keypad clipping at 620px and after a polynomial solve, history notation, the
+dead clamp, the `69!` and `1E5+1` goldens, the `÷` key, the duplicated
+overlays, and the ambiguous regression stages.
+
+## v0.6 — Basic graphing  (moderate–hard) — done (D-050 to D-052, journal 008)
+
+- [x] Y= style editor: up to 10 function slots (TI-84 style), enable/disable
+- [x] Plot: rectangular functions only. Pan (drag), zoom in/out/reset,
+      standard window
+- [x] Trace: cursor with coordinate readout
+- [x] Table view: x/table generated from active functions with configurable
+      TblStart/ΔTbl
+
+Explicitly OUT: parametric, polar, sequences, inequalities, multiple
+styles, 3D. None was needed.
+
+## v0.7 — Desktop packaging + distribution  (moderate, DevOps-heavy) — done (D-053 to D-055, journal 009)
+
+Packaging, fully self-hosted, **no third-party services**:
+
+- [x] **.deb** + apt repo: CI builds .deb, signs with a key stored in repo
+      secrets, publishes a static apt repo (Packages + Release files) to
+      GitHub Pages. One-time keygen documented in `docs/PACKAGING.md`
+- [x] **.rpm** + dnf repo: `createrepo_c` in CI, static repo on the same
+      Pages site
+- [x] **Flatpak**: build bundle in CI; publish a static flatpak repo on
+      Pages (custom remote, no flathub)
+- [x] **AppImage**: built and attached to releases
+- [x] GitHub Action **"Release"**: manual `workflow_dispatch` that
+      takes whatever is on main, builds ALL artifacts (deb, rpm, flatpak
+      bundle+repo, AppImage), publishes them (Pages + GitHub Release), and
+      updates repo metadata. One button for the user. It creates the tag, so
+      there is no trigger on tags
+- [x] F-Droid prep: verify Slint license acceptability; document F-Droid
+      build metadata requirements in `docs/PACKAGING.md` for later
+
+## GUI pass (requested, between milestones) — done (D-056, D-057, journal 010)
+
+- [x] Compact, colour-coded keypad that folds away
+- [x] Resizable, scrollable canvas
+- [x] One combo box for all constants, by mode
+- [x] Three modes: basic, scientific, finance (D-058), with accounting tools (D-059,
+      journal 011)
+
+## v0.8 — Mobile: Android + iOS  (hard)
+
+- [ ] Android: Slint Android shell, build signed (debug/self-signed) APK in
+      CI, publish APK to the release. This is the F-Droid candidate path
+- [ ] iOS: Slint iOS shell as an Xcode project; CI build (unsigned .app /
+      simulator artifact). Be honest in docs: App Store distribution needs
+      an Apple developer account (third party) — out of scope by design;
+      the project just must *build* and be ready to sideload/test
+- [ ] Mobile-specific UX pass: on-screen GUI (v0.4) tuned for touch — hit
+      targets, keyboard handling, screen size adaptation. Performance check
+      on a low-end device profile
+
+## v0.9 — Exact arithmetic + algebraic solving  (hard) — last, by design
+
+- [ ] Enable the exact domain: rational backend via `rug`/`num-rational`
+      (exact integers, arbitrary precision), unit-aware exact fractions
+- [ ] Display exact results (a/b, with π kept symbolic where trivial)
+- [ ] Algebraic solving upgraded to exact where feasible (quadratic/cubic/
+      quartic closed forms, exact factorization of polynomials with rational
+      coefficients). Full CAS is explicitly OUT of scope
+- [ ] This milestone validates the v0.1 domain-trait design; if it requires
+      core rewrites, that is a design bug — document and fix the design
+
+> Note: numbered v0.9 after the D-036 reordering (the kickoff §3 "v0.9"
+> reference now matches; §5's v0.8 label is superseded).

@@ -1,0 +1,146 @@
+import { Theme } from "theme.slint";
+
+// The groups of keys, each in its own colour.
+export enum KeyRole { digit, operator, function, memory, navigation, edit, tool, primary, disabled }
+
+// What pressing a key does. `type` and `operator` enter the key's text.
+export enum Command {
+    type,
+    operator,
+    backspace,
+    clear,
+    enter,
+    older,
+    newer,
+    close,
+    store,
+    recall,
+    letter,
+    keypad,
+    constants,
+    constant,
+    settings,
+    solver,
+    poly,
+    lists,
+    one-var,
+    regression,
+    distribution,
+    tvm,
+    interest,
+    cash-flow,
+    amortization,
+    depreciation,
+    pricing,
+    memory-add,
+    memory-subtract,
+    memory-recall,
+    memory-clear,
+    matrix-edit,
+    matrix-math,
+    graph-functions,
+    graph-window,
+    table-setup,
+    table,
+    trace,
+    zoom-in,
+    zoom-out,
+    zoom-reset,
+    zoom-standard,
+    page-up,
+    page-down,
+    left,
+    right,
+}
+
+// `x` and `width` are fractions of the keypad's width.
+export struct KeySpec {
+    label: string,
+    text: string,
+    command: Command,
+    role: KeyRole,
+    row: int,
+    x: float,
+    width: float,
+}
+
+// A labelled touch target. Not a `Button`: those take keyboard focus.
+export component Tile inherits Rectangle {
+    in property <string> label;
+    in property <length> font-size: 16px;
+    in property <color> label-color: Theme.text;
+    in property <color> base: Theme.surface;
+    in property <int> font-weight: 400;
+    in property <bool> enabled: true;
+    callback clicked <=> touch.clicked;
+
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { touch.clicked(); }
+
+    // Tiles in a layout share its width equally, whatever their labels.
+    min-width: 0;
+    preferred-width: 0;
+    border-radius: Theme.radius;
+    background: !enabled ? transparent
+        : touch.pressed ? Theme.pressed
+        : touch.has-hover ? base.mix(Theme.pressed, 60%)
+        : base;
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.label;
+        color: root.enabled ? root.label-color : Theme.muted.with-alpha(50%);
+        font-family: Theme.font;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea { enabled: root.enabled; }
+}
+
+component KeyTile inherits Tile {
+    in property <KeyRole> role;
+    property <color> tint: role == KeyRole.operator ? Theme.operator
+        : role == KeyRole.function ? Theme.function
+        : role == KeyRole.memory ? Theme.memory
+        : role == KeyRole.navigation ? Theme.navigation
+        : role == KeyRole.edit ? Theme.edit
+        : role == KeyRole.tool ? Theme.tool
+        : Theme.text;
+
+    enabled: role != KeyRole.disabled;
+    base: role == KeyRole.primary ? Theme.accent
+        : role == KeyRole.digit ? Theme.digit
+        : Theme.tinted(tint);
+    label-color: role == KeyRole.primary ? Theme.on-accent : tint;
+    // Words need the smaller size to fit; digits and signs stay large.
+    font-size: role == KeyRole.digit ? 17px : self.label.character-count > 1 ? 13px : 16px;
+    font-weight: role == KeyRole.digit || role == KeyRole.primary ? 700 : 400;
+    border-width: self.enabled ? 1px : 0px;
+    border-color: role == KeyRole.digit ? Theme.outline : tint.with-alpha(30%);
+}
+
+// Keys are placed by fraction rather than in a GridLayout, so rows with
+// different key counts share the same edges.
+export component Keypad inherits Rectangle {
+    in property <[KeySpec]> keys;
+    in property <int> rows: 1;
+    callback pressed(KeySpec);
+
+    property <length> pitch: (root.height + Theme.gap) / max(1, root.rows);
+
+    for key in root.keys: KeyTile {
+        x: key.x * (root.width + Theme.gap);
+        y: key.row * root.pitch;
+        width: key.width * (root.width + Theme.gap) - Theme.gap;
+        height: root.pitch - Theme.gap;
+        label: key.label;
+        role: key.role;
+        clicked => { root.pressed(key); }
+    }
+}

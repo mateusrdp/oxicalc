@@ -1,0 +1,96 @@
+name: Release
+
+# One button: builds and tests every package from main, publishes the
+# repositories on GitHub Pages and the files as a GitHub Release.
+# Setup and use: docs/PACKAGING.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  # Everything that can be missing is checked before the long build.
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: read
+    # Holds the signing key, which only main may use.
+    environment: github-pages
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases are built from main, not from $GITHUB_REF_NAME."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the signing key
+        run: packaging/import-key.sh
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      - name: Check GitHub Pages
+        run: |
+          if [[ $(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type) != workflow ]]; then
+            echo "::error::GitHub Pages must be enabled with GitHub Actions as its source. See docs/PACKAGING.md."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Check that the version is new
+        run: |
+          tag=v$(cargo pkgid -p oxicalc-app | sed 's/.*[#@]//')
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::$tag is already released. Raise the version in Cargo.toml."
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  packages:
+    needs: check
+    uses: ./.github/workflows/packages.yml
+
+  publish:
+    name: publish
+    needs: packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: target/packages
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends apt-utils createrepo-c flatpak ostree rpm
+      - name: Import the signing key
+        run: packaging/import-key.sh
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      - name: Sign and lay out the site
+        run: packaging/site.sh
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: target/site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      # Last, because the check above takes an existing release as done.
+      - name: Create the release
+        run: |
+          tag=v$(cargo pkgid -p oxicalc-app | sed 's/.*[#@]//')
+          gh release create "$tag" target/packages/*.* target/packages/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "OxiCalc ${tag#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

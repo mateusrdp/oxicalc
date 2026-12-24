@@ -1,16 +1,664 @@
-// Placeholder window for the repository scaffold.
-// The Basic-mode UI (input line, result, history) replaces this in v0.1.
+import { Theme, ThemeChoice } from "theme.slint";
+import { Command, Keypad, KeyRole, KeySpec, Tile } from "keypad.slint";
+import { FormRow, PanelView } from "panel.slint";
+import { ConstantRow, ConstantsBox, ConstantsList } from "constants.slint";
+import { ScrollBar } from "scroll.slint";
+import { GraphScene, GraphView, PlotLine, TableColumn, Tick } from "graph.slint";
+
+export { Command, ConstantRow, FormRow, GraphScene, PlotLine, TableColumn, Tick, KeyRole, KeySpec, Theme, ThemeChoice }
+
+export struct HistoryItem {
+    expression: string,
+    result: string,
+}
+
+component HistoryRow inherits Rectangle {
+    in property <HistoryItem> item;
+    callback clicked <=> touch.clicked;
+
+    accessible-role: button;
+    accessible-label: item.expression + " = " + item.result;
+    accessible-action-default => { touch.clicked(); }
+
+    border-radius: Theme.radius;
+    background: touch.pressed ? Theme.hover : touch.has-hover ? Theme.surface : transparent;
+
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+
+        Text {
+            text: root.item.expression;
+            color: Theme.muted;
+            font-family: Theme.font;
+            font-size: 13px;
+            wrap: char-wrap;
+        }
+
+        Text {
+            text: root.item.result;
+            color: Theme.text;
+            font-family: Theme.font;
+            font-size: 15px;
+            horizontal-alignment: right;
+        }
+    }
+
+    touch := TouchArea { }
+}
+
+// The last panel's output. It takes the height of its text, and scrolls when the
+// window has less to give or a table is wider than it.
+component ResultCard inherits Rectangle {
+    in property <string> text;
+    in property <[string]> columns;
+
+    border-radius: Theme.radius;
+    background: Theme.surface;
+    vertical-stretch: 0;
+    preferred-height: content.preferred-height;
+    min-height: min(content.preferred-height, 80px);
+    max-height: content.preferred-height;
+
+    // A new result is shown from its start.
+    changed text => {
+        scroll.content-x = 0px;
+        scroll.content-y = 0px;
+    }
+
+    scroll := Flickable {
+        // Only a table widens the content; text wraps.
+        content-width: max(self.width, table.preferred-width + 20px);
+        content-height: content.preferred-height;
+
+        // A layout, so that wrapped text gets the height its width calls for.
+        content := VerticalLayout {
+            width: scroll.content-width;
+            padding: 10px;
+
+            Text {
+                text: root.text;
+                color: Theme.text;
+                font-family: Theme.font;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+
+            table := HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+
+                for column in root.columns: Text {
+                    text: column;
+                    color: Theme.text;
+                    font-family: Theme.font;
+                    font-size: 15px;
+                    horizontal-alignment: right;
+                }
+            }
+        }
+    }
+
+    ScrollBar {
+        offset <=> scroll.content-y;
+        content-height: scroll.content-height;
+    }
+}
+
+// The line between the canvas and the keypad: dragging it resizes both.
+component Splitter inherits Rectangle {
+    // Called with the distance from where the drag started.
+    callback drag-started;
+    callback dragged(length);
+    callback drag-ended;
+
+    Rectangle {
+        width: 44px;
+        height: 4px;
+        border-radius: 2px;
+        background: touch.has-hover || touch.pressed ? Theme.muted : Theme.pressed;
+    }
+
+    touch := TouchArea {
+        // The splitter moves with the pointer, so distances are measured in the
+        // window.
+        property <length> pointer-y: root.absolute-position.y + self.mouse-y;
+        property <length> start-y;
+
+        accessible-role: slider;
+        accessible-label: "Resize keypad";
+        mouse-cursor: ns-resize;
+        pointer-event(event) => {
+            if (event.button != PointerEventButton.left) {
+                return;
+            }
+            if (event.kind == PointerEventKind.down) {
+                self.start-y = self.pointer-y;
+                root.drag-started();
+            } else if (event.kind == PointerEventKind.up) {
+                root.drag-ended();
+            }
+        }
+        moved => { root.dragged(self.pointer-y - self.start-y); }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "OxiCalc";
-    width: 400px;
-    height: 300px;
-    background: #1e1e2e;
+    preferred-width: 420px;
+    preferred-height: 820px;
+    min-width: 320px;
+    background: Theme.background;
+    // Typing works from the start, without clicking the input line first.
+    forward-focus: line;
 
-    Text {
-        text: "OxiCalc — scaffold";
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        color: #cdd6f4;
-        font-size: 20px;
+    // Rust owns all state below; the view only displays it.
+    // 0 is basic, 1 scientific and 2 finance.
+    in property <int> mode;
+    // What scientific mode shows: 0 to 3 in the order of its tabs.
+    in property <int> topic;
+    // The memory's content; empty when there is none to show.
+    in property <string> memory;
+    in property <string> angle;
+    in property <string> number-format;
+    in property <string> notation;
+    in property <[HistoryItem]> history;
+    in property <string> result;
+    in property <bool> result-is-error;
+    // There is a last result for `ans` to refer to.
+    in property <bool> has-ans;
+    // Multi-line output of the last panel; empty hides the card.
+    in property <string> card;
+    // A table under the card's text: each entry is one column, a value per line.
+    in property <[string]> card-columns;
+    // Shown above the keypad while it asks for a variable letter.
+    in property <string> prompt;
+    in property <[KeySpec]> keys;
+    in property <int> key-rows;
+    in property <int> max-input-length: 256;
+
+    in property <bool> keypad-open: true;
+    // Height of a keypad row, gap included. Follows the splitter while it is
+    // dragged; Rust hears about it at the end.
+    in-out property <float> key-height: 36;
+    property <length> least-key-height: 28px;
+    property <length> greatest-key-height: 60px;
+
+    // The constants combo box.
+    in property <bool> constants-available;
+    in property <bool> constants-open;
+    in property <[ConstantRow]> constants;
+    in property <int> constants-selected;
+    in property <string> constants-filter;
+
+    in property <bool> panel-open;
+    in property <string> panel-title;
+    in property <[FormRow]> panel-rows;
+    in property <int> panel-selected;
+    in property <string> panel-hint;
+    in property <string> panel-error;
+
+    // Graph mode: two lines of text, the function they are about (or -1), and a
+    // number that changes whenever the plot or the table must be drawn again.
+    in property <string> graph-title;
+    in property <string> graph-detail;
+    in property <int> graph-slot;
+    in property <bool> graph-is-error;
+    in property <bool> table-open;
+    in property <int> graph-revision;
+    in property <bool> graphing;
+
+    out property <string> input <=> line.text;
+
+    callback set-mode(int);
+    callback set-topic(int);
+    callback cycle-angle;
+    callback cycle-number-format;
+    callback cycle-notation;
+    callback run(Command, string);
+    // Separate from `run` because pressing a key can lead to `run`, and a
+    // callback cannot be entered again while it is running.
+    callback key-pressed(string, Command);
+    callback recall-history(int);
+    // Ctrl+letter; returns whether it is a shortcut in the current mode.
+    callback shortcut(string) -> bool;
+    callback panel-type(string);
+    callback panel-select(int);
+    callback panel-cycle(int, int);
+    callback set-key-height(float);
+    callback input-changed;
+    callback graph-key(string);
+    // Gestures on the plot, in fractions of its size.
+    callback graph-drag(float, float);
+    callback graph-zoom(float, float, float);
+    callback graph-tap(float, float);
+    // By whole rows and columns.
+    callback table-scroll(int, int);
+    // What to draw, asked for when it is drawn. The first argument is the
+    // revision, which makes the result out of date when it changes.
+    pure callback graph-scene(int, float, float) -> GraphScene;
+    pure callback graph-table(int, int) -> [TableColumn];
+
+    public function set-input(text: string, caret: int) {
+        line.text = text;
+        line.accepted-text = text;
+        line.set-selection-offsets(caret, caret);
     }
+
+    FocusScope {
+        // Clicking an empty area must not take the focus from the input line.
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+
+        // Sees every key before the input line. Keys pressed on the keypad
+        // arrive here too, as synthesised events.
+        capture-key-pressed(event) => {
+            if (event.modifiers.control) {
+                return root.shortcut(event.text) ? accept : reject;
+            }
+            if (event.text == Key.Escape) {
+                root.run(root.constants-open || root.panel-open || root.prompt != "" ? Command.close : Command.clear, "");
+                return accept;
+            }
+            if (root.prompt != "") {
+                root.run(Command.letter, event.text);
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.run(Command.enter, "");
+                return accept;
+            }
+            if (event.text == Key.UpArrow || (root.panel-open && event.text == Key.Backtab)) {
+                root.run(Command.older, "");
+                return accept;
+            }
+            if (event.text == Key.DownArrow || (root.panel-open && event.text == Key.Tab)) {
+                root.run(Command.newer, "");
+                return accept;
+            }
+            if (root.constants-open) {
+                if (event.text == Key.PageUp) {
+                    root.run(Command.page-up, "");
+                } else if (event.text == Key.PageDown) {
+                    root.run(Command.page-down, "");
+                } else if (event.text == Key.Backspace) {
+                    root.run(Command.backspace, "");
+                } else {
+                    root.panel-type(event.text);
+                }
+                return accept;
+            }
+            if (root.panel-open) {
+                if (event.text == Key.LeftArrow) {
+                    root.panel-cycle(root.panel-selected, -1);
+                } else if (event.text == Key.RightArrow) {
+                    root.panel-cycle(root.panel-selected, 1);
+                } else if (event.text == Key.Backspace) {
+                    root.run(Command.backspace, "");
+                } else {
+                    root.panel-type(event.text);
+                }
+                return accept;
+            }
+            if (root.graphing) {
+                root.graph-key(event.text);
+                return accept;
+            }
+            if (event.text == Key.PageUp || event.text == Key.PageDown) {
+                scroll.scroll-by(event.text == Key.PageUp ? scroll.height : -scroll.height);
+                return accept;
+            }
+            // An operator on an empty line continues from the last result.
+            // Minus is left alone: it starts a negative number.
+            if (root.has-ans && line.text == "" && (event.text == "+" || event.text == "*" || event.text == "/"
+                    || event.text == "^" || event.text == "%" || event.text == "!")) {
+                root.run(Command.operator, event.text);
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: Theme.gap;
+
+                for label[i] in ["BASIC", "SCIENTIFIC", "FINANCE"]: Tile {
+                    height: 32px;
+                    horizontal-stretch: 3;
+                    label: label;
+                    font-size: 12px;
+                    font-weight: i == root.mode ? 700 : 400;
+                    base: i == root.mode ? Theme.accent : Theme.surface;
+                    label-color: i == root.mode ? Theme.on-accent : Theme.muted;
+                    clicked => { root.set-mode(i); }
+                }
+
+                Tile {
+                    height: 32px;
+                    horizontal-stretch: 2;
+                    label: "SETUP";
+                    font-size: 12px;
+                    base: transparent;
+                    border-width: 1px;
+                    border-color: Theme.outline;
+                    label-color: Theme.muted;
+                    clicked => { root.run(Command.settings, ""); }
+                }
+            }
+
+            if root.mode == 1: HorizontalLayout {
+                spacing: Theme.gap;
+
+                for label[i] in ["CALC", "STAT", "MATRIX", "GRAPH"]: Tile {
+                    height: 28px;
+                    horizontal-stretch: 1;
+                    label: label;
+                    font-size: 12px;
+                    base: i == root.topic ? Theme.tinted(Theme.accent) : Theme.surface;
+                    label-color: i == root.topic ? Theme.accent : Theme.muted;
+                    border-width: i == root.topic ? 1px : 0px;
+                    border-color: Theme.accent;
+                    clicked => { root.set-topic(i); }
+                }
+            }
+
+            if root.mode == 1: HorizontalLayout {
+                spacing: Theme.gap;
+
+                Tile {
+                    height: 26px;
+                    horizontal-stretch: 1;
+                    label: root.angle;
+                    font-size: 12px;
+                    label-color: Theme.muted;
+                    clicked => { root.cycle-angle(); }
+                }
+
+                Tile {
+                    height: 26px;
+                    horizontal-stretch: 1;
+                    label: root.number-format;
+                    font-size: 12px;
+                    label-color: Theme.muted;
+                    clicked => { root.cycle-number-format(); }
+                }
+
+                Tile {
+                    height: 26px;
+                    horizontal-stretch: 1;
+                    label: root.notation;
+                    font-size: 12px;
+                    label-color: Theme.muted;
+                    clicked => { root.cycle-notation(); }
+                }
+            }
+
+            canvas := Rectangle {
+                property <length> margin: 8px;
+
+                vertical-stretch: 1;
+                // A panel gets more room; the keypad's keys shrink first.
+                min-height: root.panel-open ? 216px : 150px;
+                preferred-height: self.min-height;
+                border-radius: Theme.radius + 2px;
+                border-width: 1px;
+                border-color: Theme.outline;
+                background: Theme.canvas;
+
+                VerticalLayout {
+                    padding: canvas.margin;
+                    spacing: 8px;
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                        min-height: 0;
+
+                        scroll := Flickable {
+                            function scroll-by(distance: length) {
+                                self.content-y = clamp(self.content-y + distance, self.height - self.content-height, 0px);
+                            }
+
+                            width: 100%;
+                            height: 100%;
+                            content-height: max(self.height, rows.preferred-height);
+
+                            rows := VerticalLayout {
+                                // Entries sit at the bottom, next to the input.
+                                alignment: end;
+
+                                for item[i] in root.history: HistoryRow {
+                                    item: item;
+                                    clicked => { root.recall-history(i); }
+                                }
+                            }
+                        }
+
+                        ScrollBar {
+                            offset <=> scroll.content-y;
+                            content-height: scroll.content-height;
+                        }
+                    }
+
+                    if root.card != "": ResultCard {
+                        text: root.card;
+                        columns: root.card-columns;
+                    }
+
+                    if root.card == "": HorizontalLayout {
+                        // In line with the results above.
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 8px;
+
+                        if root.memory != "": Text {
+                            text: root.memory;
+                            color: Theme.memory;
+                            font-family: Theme.font;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.result;
+                            color: root.result-is-error ? Theme.error : Theme.text;
+                            font-family: Theme.font;
+                            font-size: root.result-is-error ? 18px : 32px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            min-height: 40px;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 44px;
+                        border-radius: Theme.radius;
+                        background: Theme.surface;
+                        clip: true;
+
+                        line := TextInput {
+                            property <length> margin: 10px;
+                            // The last text within the length limit.
+                            in-out property <string> accepted-text;
+
+                            x: margin;
+                            width: max(parent.width - 2 * margin, self.preferred-width);
+                            height: 100%;
+                            vertical-alignment: center;
+                            color: Theme.text;
+                            selection-background-color: Theme.accent;
+                            selection-foreground-color: Theme.on-accent;
+                            font-family: Theme.font;
+                            font-size: 20px;
+                            accessible-label: "Expression";
+
+                            edited => {
+                                // Typing and pasting past the limit are undone.
+                                if (self.text.character-count > root.max-input-length) {
+                                    self.text = self.accepted-text;
+                                } else {
+                                    self.accepted-text = self.text;
+                                    root.input-changed();
+                                }
+                            }
+                            cursor-position-changed(cursor) => {
+                                if (cursor.x + self.x < margin) {
+                                    self.x = margin - cursor.x;
+                                } else if (cursor.x + self.x > parent.width - margin - self.text-cursor-width) {
+                                    self.x = parent.width - margin - self.text-cursor-width - cursor.x;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // These cover the calculator instead of replacing it, so the input
+                // line keeps its text and the keyboard focus.
+                if root.graphing: GraphView {
+                    x: canvas.margin;
+                    y: canvas.margin;
+                    width: parent.width - 2 * canvas.margin;
+                    height: parent.height - 2 * canvas.margin;
+                    title: root.graph-title;
+                    detail: root.graph-detail;
+                    slot: root.graph-slot;
+                    is-error: root.graph-is-error;
+                    table-open: root.table-open;
+                    revision: root.graph-revision;
+                    scene(revision, width, height) => { return root.graph-scene(revision, width, height); }
+                    table(revision, rows) => { return root.graph-table(revision, rows); }
+                    drag(right, down) => { root.graph-drag(right, down); }
+                    zoom(right, down, factor) => { root.graph-zoom(right, down, factor); }
+                    tap(right, down) => { root.graph-tap(right, down); }
+                    scroll(rows, columns) => { root.table-scroll(rows, columns); }
+                }
+
+                if root.panel-open: PanelView {
+                    x: canvas.margin;
+                    y: canvas.margin;
+                    width: parent.width - 2 * canvas.margin;
+                    height: parent.height - 2 * canvas.margin;
+                    title: root.panel-title;
+                    rows: root.panel-rows;
+                    selected: root.panel-selected;
+                    hint: root.panel-hint;
+                    error: root.panel-error;
+                    close => { root.run(Command.close, ""); }
+                    select(row) => { root.panel-select(row); }
+                    cycle(row, delta) => { root.panel-cycle(row, delta); }
+                }
+            }
+
+            if root.prompt != "": Text {
+                text: root.prompt;
+                color: Theme.accent;
+                font-family: Theme.font;
+                font-size: 13px;
+            }
+
+            bar := HorizontalLayout {
+                height: 28px;
+                spacing: Theme.gap;
+
+                if root.mode != 0: ConstantsBox {
+                    horizontal-stretch: 2;
+                    preferred-width: 0;
+                    enabled: root.constants-available;
+                    clicked => { root.run(Command.constants, ""); }
+                }
+
+                Splitter {
+                    property <length> start-height;
+
+                    horizontal-stretch: 2;
+                    preferred-width: 0;
+                    drag-started => { self.start-height = keypad.height; }
+                    dragged(down) => {
+                        // The lower half of the smallest keypad's height is
+                        // where the drag closes it.
+                        if (root.keypad-open != (self.start-height - down > keypad.least-height / 2)) {
+                            root.run(Command.keypad, "");
+                        }
+                        // A closed keypad reopens at the height it had.
+                        if (root.keypad-open) {
+                            root.key-height = clamp((self.start-height - down + Theme.gap) / root.key-rows,
+                                root.least-key-height, root.greatest-key-height) / 1px;
+                        }
+                    }
+                    drag-ended => {
+                        if (root.keypad-open) { root.set-key-height(root.key-height); }
+                    }
+                }
+
+                Tile {
+                    width: 62px;
+                    label: root.keypad-open ? "KEYS ▾" : "KEYS ▴";
+                    accessible-label: "Keypad";
+                    accessible-checkable: true;
+                    accessible-checked: root.keypad-open;
+                    font-size: 12px;
+                    label-color: Theme.navigation;
+                    base: Theme.tinted(Theme.navigation);
+                    clicked => { root.run(Command.keypad, ""); }
+                }
+            }
+
+            keypad := Rectangle {
+                property <length> least-height: root.key-rows * root.least-key-height - Theme.gap;
+
+                vertical-stretch: 0;
+                min-height: root.keypad-open ? self.least-height : 0px;
+                // The stored height can be anything: the file is the user's to edit.
+                preferred-height: root.keypad-open
+                    ? root.key-rows * clamp(root.key-height * 1px, root.least-key-height, root.greatest-key-height) - Theme.gap
+                    : 0px;
+                max-height: self.preferred-height;
+
+                if root.keypad-open: Keypad {
+                    width: 100%;
+                    height: 100%;
+                    keys: root.keys;
+                    rows: root.key-rows;
+                    pressed(key) => {
+                        // Keys that enter text act on the focused element.
+                        line.focus();
+                        root.key-pressed(key.text, key.command);
+                    }
+                }
+            }
+        }
+    }
+
+    // Over everything else: clicking anywhere outside the list closes it.
+    if root.constants-open: TouchArea {
+        clicked => { root.run(Command.close, ""); }
+
+        ConstantsList {
+            // Opens upwards, where the room is.
+            property <length> bottom: canvas.absolute-position.y + canvas.height + 4px;
+
+            x: 14px;
+            y: self.bottom - self.height;
+            width: root.width - 28px;
+            height: min(self.bottom - 14px, 460px);
+            rows: root.constants;
+            selected: root.constants-selected;
+            filter: root.constants-filter;
+            pick(name) => {
+                line.focus();
+                root.run(Command.constant, name);
+            }
+        }
+    }
+
+    // The newest entry stays in view when entries are added or the space for
+    // them changes.
+    property <length> overflow: scroll.content-height - scroll.height;
+    changed overflow => { scroll.content-y = min(0px, -self.overflow); }
 }
