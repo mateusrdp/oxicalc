@@ -719,3 +719,58 @@ routes elementary functions through software.
 - An ill-conditioned but regular matrix is computed without a warning.
 - A result that is not finite is `ERR: OVERFLOW`; `inf` and `NaN` are never
   shown or stored.
+
+## D-050 — Plots are drawn with Slint's `Path` (accepted, 2026-12-24)
+
+Ten curves panned over 60 frames, release build, milliseconds per frame for
+sampling + preparing + rendering. The GPU renderer (femtovg, Slint's default) ran
+on Mesa's CPU driver, so a real GPU only gets faster; "software" is Slint's
+fallback renderer.
+
+| Method | Renderer | 400×500 | 1200×700 | 1800×900 |
+|---|---|---|---|---|
+| `Path`, one point per pixel | femtovg | 4.7 | 10.3 | 16.1 |
+| `Path`, simplified to 0.1 px | femtovg | 2.8 | 2.6 | 2.9 |
+| `Path`, simplified to 0.1 px | software | 2.9 | 9.6 | 11.5 |
+| `tiny-skia` into an image | femtovg | 5.5 | 13.2 | 17.5 |
+| own rasterizer into an image | femtovg | 2.3 | 5.9 | 10.3 |
+| own rasterizer into an image | software | 2.0 | 5.2 | 9.4 |
+
+- **`Path` with simplified points** is chosen: fastest on the default renderer as
+  the window grows, sharp at any scale factor, coloured by the theme, and
+  without a new dependency or a rasterizer to maintain.
+- **Sampling stays on the UI thread**: ten curves take 0.1–0.6 ms.
+- **Redrawing is pulled, not pushed.** The view reads curves and table cells
+  through pure callbacks that depend on a revision number and the size. However
+  many drag events arrive, each frame samples once, and an unchanged plot is not
+  sampled at all. This needs no timer and no throttling.
+
+## D-051 — Graph mode (accepted, 2026-12-24)
+
+- **A sixth mode tab, GRAPH**, whose display is the plot or the table. Its keypad
+  has only graph keys, so the plot gets the room; COMPACT and FULL differ in
+  the Y= editor, where functions are typed.
+- **Y1–Y10** are one form row each with an ON/OFF switch. They may use `ans` and
+  the stored variables, which are bound once when something changes, not looked
+  up per sample.
+- **Two windows.** The stored one is set by WINDOW and STD; panning and zooming
+  change only the current view, and RESET returns to the stored one. Dragging
+  therefore never writes to disk.
+- **No Xscl/Yscl.** Grid lines are spaced 1, 2 or 5 × 10ⁿ from the size on
+  screen. A fixed spacing turns into a solid block when zooming out.
+- **Trace** moves in round steps of about 1/200 of the window instead of the
+  TI-84's one pixel, so it stops at x = 1.3 and not at 1.2765957. `x` values of
+  trace and table are the short decimal when one lies within rounding error:
+  3 steps of 0.1 are 0.3 (D-022).
+
+## D-052 — Curves break at poles, jumps and domain gaps (accepted, 2026-12-24)
+
+One sample per pixel column, plus bisection where neighbours need a closer look:
+
+- **Steep step** (over 2 px): the half with the larger change is halved again.
+  In a continuous function that change shrinks; at a pole or a jump it does not.
+  If it never falls to half of its first value, the line breaks there. A fixed
+  slope limit was rejected: it cuts steep lines and joins shallow jumps.
+- **Defined next to undefined**: the edge of the domain is located, so `sqrt(x)`
+  reaches the axis and `ln(x)` runs off the bottom.
+- A spike thinner than a pixel with ends at equal height is not seen.
