@@ -7,18 +7,13 @@
 //! - for degree 4 where the resolvent cubic has a rational root (Ferrari).
 //!   Otherwise the square roots would contain Cardano's formula.
 
-use std::cmp::Ordering;
 use std::fmt;
 
-use oxicalc_core::{Integer, Rational};
+use oxicalc_core::{Integer, Rational, Surd};
 
 use super::factor::{self, Factorization};
 use super::poly;
 use super::polynomial::Polynomial;
-
-/// Largest prime whose powers are taken out of a radical. The result is right with
-/// any limit, only less simple.
-const LARGEST_PRIME: i64 = 1000;
 
 /// A real root.
 #[derive(Debug, Clone, PartialEq)]
@@ -118,7 +113,7 @@ fn quadratic(b: &Rational, c: &Rational) -> Vec<Root> {
     let Some(distance) = Surd::sqrt(&(&(&centre * &centre) - c)) else {
         return Vec::new();
     };
-    [distance.negated(), distance]
+    [-&distance, distance]
         .into_iter()
         .map(|offset| offset.plus(&centre))
         .map(|root| Root {
@@ -139,7 +134,7 @@ fn cubic(b: &Rational, c: &Rational, d: &Rational) -> Option<Vec<String>> {
     let third = &p * &ratio(1, 3);
     let inside = &(&half * &half) + &third.pow(3);
     let root = Surd::sqrt(&inside)?;
-    let terms = [root.plus(&half), root.negated().plus(&half)].map(|s| Radical::new(3, &s));
+    let terms = [root.plus(&half), (-&root).plus(&half)].map(|s| Radical::new(3, &s));
     let [first, second] = terms;
     Some(vec![sum(&[&shift, &first, &second])])
 }
@@ -172,7 +167,7 @@ fn quartic(b: &Rational, c: &Rational, d: &Rational, e: &Rational) -> Option<Vec
 
     let mut roots = Vec::new();
     let mut add = |centre: &Surd, inside: &Surd| {
-        if inside.to_f64() > 0.0 {
+        if inside.sign().is_gt() {
             let centre = centre.plus(&shift);
             let distance = Radical::new(2, inside);
             for distance in [distance.negated(), distance] {
@@ -185,7 +180,7 @@ fn quartic(b: &Rational, c: &Rational, d: &Rational, e: &Rational) -> Option<Vec
         // Then q = 0, and this is a quadratic equation for y².
         let half = &p * &ratio(-1, 2);
         let root = Surd::sqrt(&(&(&half * &half) - &r))?;
-        for square in [root.negated(), root] {
+        for square in [-&root, root] {
             add(&Surd::from(Rational::ZERO), &square.plus(&half));
         }
     } else {
@@ -193,118 +188,11 @@ fn quartic(b: &Rational, c: &Rational, d: &Rational, e: &Rational) -> Option<Vec
         let middle = &(&u + &times(&p, 2)) * &ratio(-1, 4);
         let skew = s.times(&(&q * &ratio(1, 2)).checked_div(&u)?);
         let centre = s.times(&ratio(1, 2));
-        add(&centre.negated(), &skew.plus(&middle));
-        add(&centre, &skew.negated().plus(&middle));
+        add(&-&centre, &skew.plus(&middle));
+        add(&centre, &(-&skew).plus(&middle));
     }
     roots.sort_by(|(a, _), (b, _)| a.total_cmp(b));
     Some(roots.into_iter().map(|(_, text)| text).collect())
-}
-
-/// `rational + factor·√radicand`, with an integer above 1 under the root, or with
-/// neither.
-#[derive(Debug, Clone, PartialEq)]
-struct Surd {
-    rational: Rational,
-    factor: Rational,
-    radicand: Integer,
-}
-
-impl From<Rational> for Surd {
-    fn from(rational: Rational) -> Self {
-        Self {
-            rational,
-            factor: Rational::ZERO,
-            radicand: Integer::ONE,
-        }
-    }
-}
-
-impl Surd {
-    /// `√x`, or `None` for a negative `x`.
-    fn sqrt(x: &Rational) -> Option<Self> {
-        if x.is_negative() {
-            return None;
-        }
-        // √(a/b) = √(ab)/b
-        let (outside, radicand) = split_power(&(x.numerator() * x.denominator()), 2);
-        let factor = Rational::new(outside, x.denominator().clone())?;
-        Some(if radicand.is_one() || radicand.is_zero() {
-            factor.into()
-        } else {
-            Self {
-                rational: Rational::ZERO,
-                factor,
-                radicand,
-            }
-        })
-    }
-
-    fn negated(&self) -> Self {
-        self.times(&(-1).into())
-    }
-
-    fn times(&self, scale: &Rational) -> Self {
-        if scale.is_zero() {
-            return Rational::ZERO.into();
-        }
-        Self {
-            rational: &self.rational * scale,
-            factor: &self.factor * scale,
-            radicand: self.radicand.clone(),
-        }
-    }
-
-    fn plus(&self, offset: &Rational) -> Self {
-        Self {
-            rational: &self.rational + offset,
-            ..self.clone()
-        }
-    }
-
-    fn to_f64(&self) -> f64 {
-        let irrational = self.factor.to_f64() * self.radicand.to_f64().sqrt();
-        let rational = self.rational.to_f64();
-        if irrational == 0.0 || self.rational.is_negative() == self.factor.is_negative() {
-            return rational + irrational;
-        }
-        // The parts cancel. (r² − f²d) / (r − f√d) is the same without a loss.
-        let squares = &(&self.rational * &self.rational)
-            - &(&(&self.factor * &self.factor) * &self.radicand.clone().into());
-        squares.to_f64() / (rational - irrational)
-    }
-
-    /// Integers a, b and c such that this is `(a + b√radicand) / c`.
-    fn over_common_denominator(&self) -> (Integer, Integer, Integer) {
-        let (first, second) = (self.rational.denominator(), self.factor.denominator());
-        let common = first.gcd(second);
-        let denominator = first * &second.div_mod(&common).0;
-        let scale = Rational::from(denominator.clone());
-        let numerator = |part: &Rational| (part * &scale).numerator().clone();
-        (
-            numerator(&self.rational),
-            numerator(&self.factor),
-            denominator,
-        )
-    }
-}
-
-impl fmt::Display for Surd {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.factor.is_zero() {
-            return self.rational.fmt(f);
-        }
-        let body = format!("√{}", self.radicand);
-        if self.rational.is_zero() {
-            return write_product(f, &self.factor, &body);
-        }
-        let (a, b, denominator) = self.over_common_denominator();
-        let numerator = join(&[a.to_string(), Product(&b.into(), &body).to_string()]);
-        if denominator.is_one() {
-            f.write_str(&numerator)
-        } else {
-            write!(f, "({numerator})/{denominator}")
-        }
-    }
 }
 
 /// `factor` times the square or cube root of `inside`, which has integer parts.
@@ -320,29 +208,20 @@ impl Radical {
     fn new(index: u32, x: &Surd) -> Self {
         // Extend the fraction until its denominator is a power, whose root then
         // stands outside; so do the powers that the numerators share.
-        let (a, b, denominator) = x.over_common_denominator();
-        let (root, rest) = split_power(&denominator, index);
+        let denominator = x.denominator();
+        let (root, rest) = denominator.split_power(index);
         let extension = rest.pow(index - 1);
-        let (a, b) = (&a * &extension, &b * &extension);
-        let (outside, _) = split_power(&a.gcd(&b), index);
-        let shared = outside.pow(index);
-        let part = |n: &Integer| {
-            if shared.is_zero() {
-                Rational::ZERO
-            } else {
-                n.div_mod(&shared).0.into()
-            }
-        };
+        let coefficients = x.terms().iter().map(|term| &term.coefficient * &extension);
+        let gcd = coefficients.fold(Integer::ZERO, |gcd, c| gcd.gcd(&c));
+        let (outside, _) = gcd.split_power(index);
+        // There is no such scale for zero, which is as it is.
+        let scale = Rational::new(denominator * &extension, outside.pow(index));
+        let mut inside = x.times(&scale.unwrap_or(Rational::ONE));
         let mut factor = Rational::new(outside, &root * &rest).unwrap_or(Rational::ZERO);
-        let mut inside = Surd {
-            rational: part(&a),
-            factor: part(&b),
-            radicand: x.radicand.clone(),
-        };
-        if inside.factor.is_zero() && inside.rational.is_negative() {
+        if inside.to_rational().is_some_and(|x| x.is_negative()) {
             // The cube root of a negative number.
             factor = -&factor;
-            inside = inside.negated();
+            inside = -&inside;
         }
         Self {
             factor,
@@ -371,7 +250,8 @@ impl Radical {
 
 impl fmt::Display for Radical {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.inside == Rational::ONE.into() || self.factor.is_zero() {
+        let rational = self.inside.to_rational();
+        if rational == Some(Rational::ONE) || self.factor.is_zero() {
             return self.factor.fmt(f);
         }
         // Android's main font lacks ∛. A dot keeps the raised 3 from looking like
@@ -381,7 +261,7 @@ impl fmt::Display for Radical {
             _ if self.factor.numerator().abs().is_one() => "³√",
             _ => "·³√",
         };
-        let body = if self.inside.factor.is_zero() {
+        let body = if rational.is_some() {
             format!("{sign}{}", self.inside)
         } else {
             format!("{sign}({})", self.inside)
@@ -391,14 +271,6 @@ impl fmt::Display for Radical {
 }
 
 /// `factor · body`, written as `-3√2/2`.
-struct Product<'a>(&'a Rational, &'a str);
-
-impl fmt::Display for Product<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_product(f, self.0, self.1)
-    }
-}
-
 fn write_product(f: &mut fmt::Formatter<'_>, factor: &Rational, body: &str) -> fmt::Result {
     let numerator = factor.numerator();
     if !numerator.abs().is_one() {
@@ -428,33 +300,6 @@ fn join(terms: &[String]) -> String {
         text.push_str(term);
     }
     text
-}
-
-/// Write a non-negative `n` as `outside^index · inside`, with `outside` as large as
-/// trial division by small primes can make it.
-fn split_power(n: &Integer, index: u32) -> (Integer, Integer) {
-    if n.is_zero() {
-        return (Integer::ZERO, Integer::ONE);
-    }
-    let (mut outside, mut inside, mut rest) = (Integer::ONE, Integer::ONE, n.clone());
-    // Composite divisors never divide, as their primes are gone by then.
-    for divisor in std::iter::once(2).chain((3..LARGEST_PRIME).step_by(2)) {
-        let divisor = Integer::from(divisor);
-        if rest.cmp(&divisor) == Ordering::Less {
-            break;
-        }
-        let mut times = 0;
-        while let Some(quotient) = rest.div_exact(&divisor) {
-            rest = quotient;
-            times += 1;
-        }
-        outside = &outside * &divisor.pow(times / index);
-        inside = &inside * &divisor.pow(times % index);
-    }
-    match rest.exact_root(index) {
-        Some(root) => (&outside * &root, inside),
-        None => (outside, &inside * &rest),
-    }
 }
 
 #[cfg(test)]

@@ -2,7 +2,8 @@
 //!
 //! Precedence follows the TI-84: `+ -`, then `* /` (including implied
 //! multiplication), then `nPr nCr`, then right-associative `^`, then postfix
-//! `% !`. Unary minus sits between `* /` and `nPr nCr`, so `-2^2` is −4.
+//! `% !`. Unary minus sits between `* /` and `nPr nCr`, so `-2^2` is −4. `√` binds
+//! tighter than `^`, as its bar would end there: `√2^2` is 2 and `√4!` is √24.
 
 use crate::domain::Domain;
 use crate::error::CalcError;
@@ -119,6 +120,9 @@ pub const MAX_DEPTH_LIMIT: usize = 512;
 
 /// Binding power of unary minus's operand.
 const NEG_OPERAND_POWER: u8 = 2;
+
+/// Binding power of the operand of `√`, above every infix operator.
+const ROOT_OPERAND_POWER: u8 = 5;
 
 /// Operator with its left and right binding powers. Equal powers make `^`
 /// right-associative.
@@ -239,7 +243,7 @@ impl<'a, D: Domain> Parser<'a, D> {
     /// silently meaning 2x.
     fn implied_multiplication(&self, token: &Token) -> Option<(BinaryOp, u8, u8)> {
         let multiplies = match token {
-            Token::LParen | Token::Ident(_) => true,
+            Token::LParen | Token::Root | Token::Ident(_) => true,
             Token::Number(_) => !matches!(self.tokens[self.next - 1].0, Token::Ident(_)),
             _ => false,
         };
@@ -275,6 +279,13 @@ impl<'a, D: Domain> Parser<'a, D> {
                 self.next += 1;
                 let operand = self.expression(NEG_OPERAND_POWER)?;
                 Ok(Expr::unary(UnaryOp::Neg, operand))
+            }
+            Token::Root => {
+                self.next += 1;
+                Ok(Expr::Call {
+                    function: Function::Sqrt,
+                    args: vec![self.expression(ROOT_OPERAND_POWER)?],
+                })
             }
             Token::LParen => {
                 self.next += 1;
@@ -389,6 +400,24 @@ mod tests {
     }
 
     #[test]
+    fn root_signs() {
+        check(&[
+            ("√8", "(Sqrt 8)"),
+            ("2√2/3", "(Div (Mul 2 (Sqrt 2)) 3)"),
+            ("(1+√5)/2", "(Div (Add 1 (Sqrt 5)) 2)"),
+            ("-√(2/3)", "(Neg (Sqrt (Div 2 3)))"),
+            ("√2^2", "(Pow (Sqrt 2) 2)"),
+            ("√2√3", "(Mul (Sqrt 2) (Sqrt 3))"),
+            ("√√16", "(Sqrt (Sqrt 16))"),
+            ("x√2x", "(Mul (Mul x (Sqrt 2)) x)"),
+            ("√4!", "(Sqrt (Factorial 4))"),
+            ("√sin(1)", "(Sqrt (Sin 1))"),
+        ]);
+        assert_eq!(error("√"), CalcError::UnexpectedEnd);
+        assert_eq!(error("√*2").position(), Some(3));
+    }
+
+    #[test]
     fn calls() {
         check(&[
             ("sin (30)", "(Sin 30)"),
@@ -486,6 +515,7 @@ mod tests {
             ("-1", "--1"),
             ("2^2", "2^2^2"),
             ("sin(1)", "sin(sin(1))"),
+            ("√1", "√√1"),
         ] {
             assert!(nested(shallow, 2).is_ok(), "{shallow}");
             assert_eq!(nested(deep, 2), too_deep, "{deep}");

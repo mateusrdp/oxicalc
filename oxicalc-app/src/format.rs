@@ -2,7 +2,7 @@
 
 use crate::approx::faithful_fraction;
 use crate::config::{Notation, NumberFormat};
-use oxicalc_core::{CalcError, Integer, Number, Rational};
+use oxicalc_core::{BinaryOp, CalcError, Domain as _, ExactDomain, Integer, Number, Rational};
 
 /// Longest exact result shown, in characters; 200! still fits. Longer ones are
 /// shown as decimals.
@@ -11,36 +11,43 @@ const LONGEST_EXACT: usize = 400;
 /// Format the value of an expression. As fractions, only what is exact is written
 /// that way, so a decimal says that the result was rounded.
 pub fn format_number(value: &Number, notation: Notation, number_format: NumberFormat) -> String {
-    match value {
-        Number::Exact(x) | Number::Pi(x)
-            if number_format == NumberFormat::Frac && decimal_digits(x) <= LONGEST_EXACT =>
-        {
-            value.to_string()
-        }
-        Number::Exact(x) if !x.is_zero() && !x.to_f64().is_normal() => {
-            format_parts(scaled_parts(x), notation)
-        }
-        _ => format_result(value.to_f64(), notation, NumberFormat::Float),
+    let exact = !matches!(value, Number::Float(_));
+    if exact && number_format == NumberFormat::Frac && decimal_digits(value) <= LONGEST_EXACT {
+        return value.to_string();
     }
+    let nearest = value.to_f64();
+    let is_zero = matches!(value, Number::Exact(x) if x.is_zero());
+    if exact && !is_zero && !nearest.is_normal() {
+        return format_parts(scaled_parts(value), notation);
+    }
+    format_result(nearest, notation, NumberFormat::Float)
 }
 
-/// About how many digits a fraction has. Counting bits spares long numbers a
-/// conversion that would be thrown away.
-fn decimal_digits(x: &Rational) -> usize {
-    let bits = x.numerator().bits() + x.denominator().bits();
+/// About how many digits an exact number is written with. Counting bits spares long
+/// numbers a conversion that would be thrown away.
+fn decimal_digits(value: &Number) -> usize {
+    let bits = match value {
+        Number::Exact(x) | Number::Pi(x) => x.numerator().bits() + x.denominator().bits(),
+        Number::Root(x) => {
+            let terms = x.terms().iter();
+            let bits = terms.map(|term| term.coefficient.bits() + term.radicand.bits());
+            bits.sum::<usize>() + x.denominator().bits()
+        }
+        Number::Float(_) => 0,
+    };
     (bits as f64 * std::f64::consts::LOG10_2) as usize
 }
 
-/// [`sci_parts`] of a value outside the range of `f64`.
-fn scaled_parts(x: &Rational) -> Parts {
-    let magnitude = x.numerator().bits() as f64 - x.denominator().bits() as f64;
-    let exponent = (magnitude * std::f64::consts::LOG10_2) as i32;
+/// [`sci_parts`] of an exact value outside the range of `f64`.
+fn scaled_parts(x: &Number) -> Parts {
+    let exponent = (x.log2() as f64 * std::f64::consts::LOG10_2) as i32;
     let power = Rational::from(Integer::from(10).pow(exponent.unsigned_abs()));
-    let scaled = if exponent < 0 {
-        Some(x * &power)
+    let operation = if exponent < 0 {
+        BinaryOp::Mul
     } else {
-        x.checked_div(&power)
+        BinaryOp::Div
     };
+    let scaled = ExactDomain::binary(operation, x, &power.into());
     let (sign, digits, rest) = sci_parts(scaled.map_or(0.0, |x| x.to_f64()));
     (sign, digits, exponent + rest)
 }
@@ -287,14 +294,23 @@ mod tests {
             ("0", "0", "0"),
             ("2π/3", "2π/3", "2.094395102"),
             ("2^64", "18446744073709551616", "1.844674407E19"),
+            ("sqrt(8)", "2√2", "2.828427125"),
+            ("(1+√5)/2", "(1+√5)/2", "1.618033989"),
             // Not exact, so not a fraction, however close one is.
-            ("sqrt(2)^2", "2", "2"),
             ("e", "2.718281828", "2.718281828"),
             ("sqrt(-1)", "ERR: NONREAL ANS", "ERR: NONREAL ANS"),
             // 1000! ≈ 4.0238726E2567 (OEIS A000142), far beyond an f64.
             ("1000!", "4.023872601E2567", "4.023872601E2567"),
             ("-1/1000!", "-2.485168143E-2568", "-2.485168143E-2568"),
             ("1E500/3", "3.333333333E499", "3.333333333E499"),
+            ("1E500π", "3.141592654E500", "3.141592654E500"),
+            // Within the limits of roots, but not of f64: Python's mpmath.
+            (
+                "(1+√2+√18446744073709551557)*2^999",
+                "2.301047214E310",
+                "2.301047214E310",
+            ),
+            ("(√2-1)^780/2^999", "5.081591713E-600", "5.081591713E-600"),
         ] {
             assert_eq!(show(input, Notation::Normal, NumberFormat::Frac), fraction);
             assert_eq!(show(input, Notation::Normal, NumberFormat::Float), decimal);

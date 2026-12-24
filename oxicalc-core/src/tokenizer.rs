@@ -26,6 +26,8 @@ pub(crate) enum Token {
     Percent,
     /// `!` (postfix factorial)
     Fact,
+    /// `√`, a prefix operator
+    Root,
     /// `(`
     LParen,
     /// `)`
@@ -46,6 +48,7 @@ impl Token {
             Self::Caret => "^".into(),
             Self::Percent => "%".into(),
             Self::Fact => "!".into(),
+            Self::Root => "√".into(),
             Self::LParen => "(".into(),
             Self::RParen => ")".into(),
             Self::Comma => ",".into(),
@@ -88,6 +91,7 @@ pub(crate) fn tokenize(input: &str) -> Result<Vec<Spanned>, CalcError> {
             '^' => (Token::Caret, 1),
             '%' => (Token::Percent, 1),
             '!' => (Token::Fact, 1),
+            '√' => (Token::Root, ch.len_utf8()),
             '(' => (Token::LParen, 1),
             ')' => (Token::RParen, 1),
             ',' => (Token::Comma, 1),

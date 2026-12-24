@@ -1,30 +1,52 @@
-//! The exact domain: rational numbers of any size and rational multiples of π.
-//! Whatever is neither falls back to `f64`, computed by [`FloatDomain`].
+//! The exact domain: rational numbers of any size, sums of their square roots, and
+//! rational multiples of π. Whatever is none of these falls back to `f64`, computed by
+//! [`FloatDomain`].
 
+mod enclosure;
 mod integer;
 mod natural;
 mod rational;
+mod surd;
+mod trigonometry;
 
+use std::borrow::Cow;
+use std::cmp::Ordering;
 use std::fmt;
 
 pub use integer::Integer;
 pub use rational::Rational;
+pub use surd::{Surd, Term};
 
 use crate::domain::{AngleUnit, Domain, FloatDomain};
 use crate::error::CalcError;
 use crate::function::Function;
 use crate::parser::{BinaryOp, UnaryOp};
-use Number::{Exact, Float, Pi};
+use Number::{Exact, Float, Pi, Root};
+use enclosure::{enclose_pi, scaled, settle};
 
 /// Largest numerator or denominator kept exact, in bits: about 3000 digits, so
 /// 1000! fits. It bounds the time an operation can take; beyond it, results are
 /// floats.
 pub const MAX_BITS: usize = 10_000;
 
+/// Largest coefficient or denominator of a number with roots, in bits: about 300
+/// digits. Such numbers take many operations on their parts for each of their own.
+pub const MAX_ROOT_BITS: usize = 1_000;
+
+/// Largest number under a root, in bits.
+const MAX_RADICAND_BITS: usize = 64;
+
+/// Most terms of a number with roots. Two different roots, their product and a
+/// rational part are four, so calculating with any two roots never exceeds it. The
+/// tangents of the multiples of 7.5° need as many.
+pub const MAX_TERMS: usize = 4;
+
 /// A value, exact where possible.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Number {
     Exact(Rational),
+    /// Irrational. Boxed to keep values small for the recursive evaluator.
+    Root(Box<Surd>),
     /// A multiple of π; never zero.
     Pi(Rational),
     Float(f64),
@@ -52,8 +74,21 @@ impl Number {
     pub fn to_f64(&self) -> f64 {
         match self {
             Self::Exact(value) => value.to_f64(),
+            Self::Root(value) => value.to_f64(),
             Self::Pi(factor) => factor.to_f64() * std::f64::consts::PI,
             Self::Float(value) => *value,
+        }
+    }
+
+    /// The binary logarithm of the magnitude, give or take 2, also where the number
+    /// is beyond the range of `f64`. Meaningless for zero.
+    pub fn log2(&self) -> i64 {
+        let of = |x: &Rational| x.numerator().bits() as i64 - x.denominator().bits() as i64;
+        match self {
+            Self::Exact(value) => of(value),
+            Self::Root(value) => value.log2(),
+            Self::Pi(factor) => of(factor) + 1,
+            Self::Float(value) => value.abs().log2() as i64,
         }
     }
 
@@ -63,6 +98,16 @@ impl Number {
         match self {
             Self::Float(value) => value.is_finite(),
             _ => true,
+        }
+    }
+}
+
+impl From<Surd> for Number {
+    fn from(value: Surd) -> Self {
+        match value.to_rational() {
+            Some(value) => Self::bounded(value),
+            None if value.is_within_limits() => Self::Root(Box::new(value)),
+            None => Self::Float(value.to_f64()),
         }
     }
 }
@@ -79,11 +124,12 @@ impl From<Rational> for Number {
     }
 }
 
-/// Text that evaluates back to the value: `2/3`, `2π/3`, or a decimal.
+/// Text that evaluates back to the value: `2/3`, `(1+√5)/2`, `2π/3`, or a decimal.
 impl fmt::Display for Number {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let factor = match self {
             Self::Exact(value) => return value.fmt(f),
+            Self::Root(value) => return value.fmt(f),
             Self::Float(value) => return value.fmt(f),
             Self::Pi(factor) => factor,
         };
@@ -139,13 +185,13 @@ impl Domain for ExactDomain {
         function.check_arity(args.len())?;
         let exact = match function {
             Function::Sin | Function::Cos | Function::Tan => {
-                if let Some(degrees) = reduced_degrees(&args[0], angle) {
-                    return trigonometric(function, &degrees);
+                if let Some(degrees) = trigonometry::reduced_degrees(&args[0], angle) {
+                    return trigonometry::of_degrees(function, &degrees);
                 }
                 None
             }
             Function::Asin | Function::Acos | Function::Atan => {
-                inverse_trigonometric(function, &args[0], angle)
+                trigonometry::inverse(function, &args[0], angle)
             }
             _ => exact_call(function, args),
         };
@@ -167,11 +213,13 @@ impl Domain for ExactDomain {
 fn exact_unary(op: UnaryOp, x: &Number) -> Option<Number> {
     Some(match (op, x) {
         (UnaryOp::Neg, Exact(x)) => Exact(-x),
+        (UnaryOp::Neg, Root(x)) => Root(Box::new(-&**x)),
         (UnaryOp::Neg, Pi(factor)) => Pi(-factor),
         (UnaryOp::Percent, Exact(x)) => x.checked_div(&100.into())?.into(),
+        (UnaryOp::Percent, Root(x)) => x.times(&Rational::new(1.into(), 100.into())?).into(),
         (UnaryOp::Percent, Pi(factor)) => Number::multiple_of_pi(factor.checked_div(&100.into())?),
         (UnaryOp::Factorial, Exact(x)) => product((2..=count(x)?.to_i64()?).map(Integer::from))?,
-        (UnaryOp::Factorial, Pi(_)) | (_, Float(_)) => return None,
+        (UnaryOp::Factorial, Root(_) | Pi(_)) | (_, Float(_)) => return None,
     })
 }
 
@@ -197,8 +245,22 @@ fn exact_binary(op: BinaryOp, a: &Number, b: &Number) -> Option<Number> {
         (BinaryOp::Sub, Exact(zero), Pi(b)) if zero.is_zero() => Pi(-b),
         (BinaryOp::Div, Exact(zero), Pi(_)) if zero.is_zero() => a.clone(),
         (BinaryOp::Pow, Pi(_), Exact(one)) if *one == Rational::ONE => a.clone(),
+        (BinaryOp::Pow, Root(a), Exact(b)) => surd_power(a, b.to_integer()?.to_i64()?)?,
+        (BinaryOp::Add, _, _) => (&*as_surd(a)? + &*as_surd(b)?).into(),
+        (BinaryOp::Sub, _, _) => (&*as_surd(a)? - &*as_surd(b)?).into(),
+        (BinaryOp::Mul, _, _) => (&*as_surd(a)? * &*as_surd(b)?).into(),
+        (BinaryOp::Div, _, _) => as_surd(a)?.checked_div(&*as_surd(b)?)?.into(),
         _ => return None,
     })
+}
+
+/// `x`, unless it is a multiple of π or a float.
+fn as_surd(x: &Number) -> Option<Cow<'_, Surd>> {
+    match x {
+        Exact(x) => Some(Cow::Owned(x.clone().into())),
+        Root(x) => Some(Cow::Borrowed(x)),
+        Pi(_) | Float(_) => None,
+    }
 }
 
 /// `x` if it can count something: a whole number that is not negative.
@@ -237,7 +299,11 @@ fn power(base: &Rational, exponent: &Rational) -> Option<Number> {
         // Non-real, as for floats; `nthroot` has the real odd roots.
         return None;
     } else {
-        base.exact_root(u32::try_from(exponent.denominator().to_i64()?).ok()?)?
+        match nth_root(base, exponent.denominator())? {
+            Exact(root) => root,
+            Root(root) => return surd_power(&root, exponent.numerator().to_i64()?),
+            _ => return None,
+        }
     };
     // A number of n bits is at least 2^(n−1). Checking first saves computing a
     // power that would be thrown away.
@@ -251,6 +317,39 @@ fn power(base: &Rational, exponent: &Rational) -> Option<Number> {
     } else {
         power.into()
     })
+}
+
+/// Repeated squaring, which stops at the first power that is not exact. Every
+/// squaring doubles the digits, so that is soon even for huge exponents.
+fn surd_power(base: &Surd, exponent: i64) -> Option<Number> {
+    let times = exponent.unsigned_abs();
+    let mut power = Surd::from(Rational::ONE);
+    for bit in (0..u64::BITS - times.leading_zeros()).rev() {
+        power = &power * &power;
+        if times >> bit & 1 == 1 {
+            power = &power * base;
+        }
+        if matches!(Number::from(power.clone()), Float(_)) {
+            return None;
+        }
+    }
+    Some(if exponent < 0 {
+        Surd::from(Rational::ONE).checked_div(&power)?.into()
+    } else {
+        power.into()
+    })
+}
+
+/// The root of `x` that has its sign, if a rational number or a square root is.
+fn nth_root(x: &Rational, index: &Integer) -> Option<Number> {
+    let index = u32::try_from(index.to_i64()?).ok()?;
+    if let Some(root) = x.exact_root(index) {
+        return Some(Exact(root));
+    }
+    if !index.is_multiple_of(2) {
+        return None;
+    }
+    Some(Surd::sqrt(&x.exact_root(index / 2)?)?.into())
 }
 
 fn permutations(n: &Integer, r: &Integer) -> Option<Number> {
@@ -293,29 +392,24 @@ fn exact_call(function: Function, args: &[Number]) -> Option<Number> {
     Some(match (function, args) {
         (Function::Abs, [Exact(x)]) => Exact(x.abs()),
         (Function::Abs, [Pi(factor)]) => Pi(factor.abs()),
-        (Function::Int, [Exact(x)]) => Exact(x.floor().into()),
-        (Function::Round, [Exact(x)]) => round(x, 0)?.into(),
-        (Function::Round, [Exact(x), Exact(digits)]) => {
-            round(x, digits.to_integer()?.to_i64()?)?.into()
-        }
+        (Function::Abs, [Root(x)]) if x.sign().is_lt() => Root(Box::new(-&**x)),
+        (Function::Abs, [Root(_)]) => args[0].clone(),
+        (Function::Int, [x]) => Number::from(Rational::from(floor(x, &Rational::ONE)?)),
+        (Function::Round, [x]) => round(x, 0)?.into(),
+        (Function::Round, [x, Exact(digits)]) => round(x, digits.to_integer()?.to_i64()?)?.into(),
         (Function::Min | Function::Max, [a, b]) => {
-            let ordering = match (a, b) {
-                (Exact(a), Exact(b)) | (Pi(a), Pi(b)) => a.cmp(b),
-                (Float(_), _) | (_, Float(_)) => return None,
-                _ => a.to_f64().total_cmp(&b.to_f64()),
-            };
-            let a_is_chosen = ordering.is_le() == (function == Function::Min);
+            let a_is_chosen = compare(a, b)?.is_le() == (function == Function::Min);
             if a_is_chosen { a.clone() } else { b.clone() }
         }
-        (Function::Sqrt, [Exact(x)]) => Exact(x.exact_root(2)?),
+        (Function::Sqrt, [Exact(x)]) => Surd::sqrt(x)?.into(),
         (Function::NthRoot, [Exact(index), Exact(x)]) => {
-            let degree = u32::try_from(index.to_integer()?.to_i64()?.unsigned_abs()).ok()?;
-            let root = x.exact_root(degree)?;
-            Exact(if index.is_negative() {
-                root.recip()?
+            let index = index.to_integer()?;
+            let root = nth_root(x, &index.abs())?;
+            if index.is_negative() {
+                exact_binary(BinaryOp::Div, &Exact(Rational::ONE), &root)?
             } else {
                 root
-            })
+            }
         }
         (Function::Log, [Exact(x)]) => Exact(exponent_of_ten(x)?.into()),
         (Function::Ln, [Exact(x)]) if *x == Rational::ONE => Exact(Rational::ZERO),
@@ -324,17 +418,60 @@ fn exact_call(function: Function, args: &[Number]) -> Option<Number> {
     })
 }
 
+/// The order of two exact numbers. Floats could tell them wrong where they are
+/// close to each other.
+fn compare(a: &Number, b: &Number) -> Option<Ordering> {
+    match (a, b) {
+        (Exact(a), Exact(b)) | (Pi(a), Pi(b)) => Some(a.cmp(b)),
+        (Pi(factor), other) => compare_to_pi(&*as_surd(other)?, factor).map(Ordering::reverse),
+        (other, Pi(factor)) => compare_to_pi(&*as_surd(other)?, factor),
+        _ => Some((&*as_surd(a)? - &*as_surd(b)?).sign()),
+    }
+}
+
+/// The order of `x` relative to `factor · π`.
+fn compare_to_pi(x: &Surd, factor: &Rational) -> Option<Ordering> {
+    let enclose = |precision| {
+        let x_bounds = scaled(x.enclose(precision), factor.denominator());
+        let pi_bounds = scaled(enclose_pi(factor.numerator(), precision)?, x.denominator());
+        Some((&x_bounds.0 - &pi_bounds.1, &x_bounds.1 - &pi_bounds.0))
+    };
+    settle(&Integer::ONE, enclose, |difference, _| {
+        difference.cmp(&Integer::ZERO)
+    })
+}
+
+/// The greatest integer that is not above `scale · x`.
+fn floor(x: &Number, scale: &Rational) -> Option<Integer> {
+    match x {
+        Exact(x) => Some((x * scale).floor()),
+        Root(x) => Some(x.times(scale).floor()),
+        Pi(factor) => {
+            let factor = factor * scale;
+            settle(
+                factor.denominator(),
+                |precision| enclose_pi(factor.numerator(), precision),
+                |n, d| n.div_mod(d).0,
+            )
+        }
+        Float(_) => None,
+    }
+}
+
 /// Round to `digits` after the point, halves away from zero. The range is that of
 /// [`FloatDomain`], which reports what is outside.
-fn round(x: &Rational, digits: i64) -> Option<Rational> {
+fn round(x: &Number, digits: i64) -> Option<Rational> {
     if !(-15..=15).contains(&digits) {
         return None;
     }
     let power = Rational::from(10_i64.pow(digits.unsigned_abs() as u32));
     let scale = if digits < 0 { power.recip()? } else { power };
-    let half = Rational::new(1.into(), 2.into())?;
-    let rounded = Rational::from((&(&x.abs() * &scale) + &half).floor()).checked_div(&scale)?;
-    Some(if x.is_negative() { -&rounded } else { rounded })
+    let magnitude = exact_call(Function::Abs, std::slice::from_ref(x))?;
+    // ⌊y + 1/2⌋ = ⌊(⌊2y⌋ + 1) / 2⌋ needs no sum of π and a fraction.
+    let doubled = &floor(&magnitude, &(&scale * &2.into()))? + &Integer::ONE;
+    let rounded = Rational::from(doubled.div_mod(&2.into()).0).checked_div(&scale)?;
+    let negative = compare(x, &Exact(Rational::ZERO))?.is_lt();
+    Some(if negative { -&rounded } else { rounded })
 }
 
 /// `n` if `x` is `10^n`.
@@ -352,52 +489,4 @@ fn exponent_of_ten(x: &Rational) -> Option<i64> {
         candidate
     };
     (candidate == *x).then_some(sign * exponent as i64)
-}
-
-/// An angle known exactly in degrees, reduced to within half a turn of zero.
-fn reduced_degrees(x: &Number, angle: AngleUnit) -> Option<Rational> {
-    let degrees = match (angle, x) {
-        (AngleUnit::Deg, Exact(x)) => x.clone(),
-        (AngleUnit::Rad, Exact(zero)) if zero.is_zero() => zero.clone(),
-        (AngleUnit::Rad, Pi(factor)) => factor * &180.into(),
-        _ => return None,
-    };
-    let turns = &degrees.checked_div(&360.into())? + &Rational::new(1.into(), 2.into())?;
-    Some(&degrees - &(&Rational::from(turns.floor()) * &360.into()))
-}
-
-/// By Niven's theorem and its corollary for the tangent, the only rational values
-/// at rational degrees are 0, ±1/2 and ±1, all of them at multiples of 15°. The
-/// floats get those right, so they serve as the table.
-fn trigonometric(function: Function, degrees: &Rational) -> Result<Number, CalcError> {
-    let value = FloatDomain::call(function, &[degrees.to_f64()], AngleUnit::Deg)?;
-    let listed = degrees
-        .to_integer()
-        .is_some_and(|d| d.div_exact(&15.into()).is_some());
-    let halves = 2.0 * value;
-    if listed && halves.fract() == 0.0 {
-        let exact = Rational::new((halves as i64).into(), 2.into());
-        return Ok(exact.map_or(Float(value), Exact));
-    }
-    Ok(Float(value))
-}
-
-/// The angles of the values above. They are whole degrees, which the floats miss
-/// by less than a rounding.
-fn inverse_trigonometric(function: Function, x: &Number, angle: AngleUnit) -> Option<Number> {
-    let Exact(x) = x else { return None };
-    let halves = (x + x).to_integer()?.to_i64()?;
-    let listed = match function {
-        Function::Atan => [-2, 0, 2].contains(&halves),
-        _ => (-2..=2).contains(&halves),
-    };
-    if !listed {
-        return None;
-    }
-    let degrees = FloatDomain::call(function, &[x.to_f64()], AngleUnit::Deg).ok()?;
-    let degrees = Rational::from(degrees.round() as i64);
-    Some(match angle {
-        AngleUnit::Deg => Exact(degrees),
-        AngleUnit::Rad => Number::multiple_of_pi(degrees.checked_div(&180.into())?),
-    })
 }

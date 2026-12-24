@@ -25,7 +25,7 @@ impl From<Number> for Entry {
         let whole = match &value {
             Number::Float(value) => return Self::Float(*value),
             Number::Exact(value) => value.to_integer().and_then(|n| n.to_i64()),
-            Number::Pi(_) => None,
+            Number::Root(_) | Number::Pi(_) => None,
         };
         whole.map_or_else(|| Self::Exact(value.to_string()), Self::Whole)
     }
@@ -121,10 +121,12 @@ mod tests {
         variables.set("d", exact("-2/3"));
         variables.set("e", exact("5π/6"));
         variables.set("f", exact("2^64"));
+        variables.set("g", exact("(1+√5)/-2"));
+        variables.set("h", exact("√8/3"));
         let text = toml::to_string(&variables).unwrap();
         assert_eq!(
             text,
-            "a = 0.5\nb = 2.0\nc = -42\nd = \"-2/3\"\ne = \"5π/6\"\nf = \"18446744073709551616\"\n"
+            "a = 0.5\nb = 2.0\nc = -42\nd = \"-2/3\"\ne = \"5π/6\"\nf = \"18446744073709551616\"\ng = \"(-1-√5)/2\"\nh = \"2√2/3\"\n"
         );
         assert_eq!(toml::from_str::<Variables>(&text).unwrap(), variables);
         for damaged in ["ab = 1.0", "a = \"1/\"", "a = \"b\""] {

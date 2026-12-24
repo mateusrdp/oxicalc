@@ -437,8 +437,12 @@ fn exact_results_are_shown_and_kept() {
     assert_eq!(calc.result(), "π/6");
     calc.enter("sin(q)");
     assert_eq!(calc.result(), "1/2");
-    calc.enter("sqrt(2)");
-    assert_eq!(calc.result(), "1.414213562", "not a fraction, so a decimal");
+    calc.enter("sqrt(8)");
+    assert_eq!(calc.result(), "2√2");
+    calc.enter("ans^2+√2*0");
+    assert_eq!(calc.result(), "8", "kept exact in ans");
+    calc.enter("ln(2)");
+    assert_eq!(calc.result(), "0.6931471806", "not exact, so a decimal");
     calc.enter("30!");
     assert_eq!(calc.result(), "265252859812191058636308480000000");
     // The header's switch and the history follow the key.

@@ -3,6 +3,7 @@
 //! - OEIS: the On-Line Encyclopedia of Integer Sequences, by sequence number.
 //! - DLMF: NIST Digital Library of Mathematical Functions, table 4.17.1 (values of
 //!   the trigonometric functions at multiples of π/12).
+//! - MathWorld: mathworld.wolfram.com, by article.
 //! - "arithmetic" rows can be checked by hand.
 
 use oxicalc_core::{
@@ -113,6 +114,105 @@ fn roots_and_functions() {
 }
 
 #[test]
+fn square_roots() {
+    check(
+        AngleUnit::Rad,
+        &[
+            ("sqrt(8)", "2√2", "8 = 2²·2"),
+            ("1/sqrt(2)", "√2/2", "DLMF table 4.17.1, sin(π/4)"),
+            ("(1+sqrt(5))/2", "(1+√5)/2", "MathWorld, Golden Ratio"),
+            ("((1+√5)/2)^2-(1+√5)/2", "1", "golden ratio: φ² = φ + 1"),
+            (
+                "((1+√5)/2)^100+((1-√5)/2)^100",
+                "792070839848372253127",
+                "Lucas number L(100): OEIS A000032",
+            ),
+            (
+                "(((1+√5)/2)^100-((1-√5)/2)^100)/√5",
+                "354224848179261915075",
+                "Fibonacci number F(100) by Binet's formula: OEIS A000045",
+            ),
+            ("sqrt(2)*sqrt(3)", "√6", "product of roots"),
+            ("sqrt(2)^2", "2", "definition"),
+            ("sqrt(2)^-3", "√2/4", "1/(2√2)"),
+            ("2^0.5", "√2", "definition"),
+            ("8^(-3/2)", "√2/32", "1/(16√2)"),
+            ("nthroot(4,4/9)", "√6/3", "√(2/3)"),
+            ("nthroot(-2,2)", "√2/2", "1/√2"),
+            ("sqrt(3/8)", "√6/4", "arithmetic"),
+            ("sqrt(12)-2√3", "0", "arithmetic"),
+            ("sqrt(50)%", "√2/20", "5√2/100"),
+            ("(√2+√3)(√3-√2)", "1", "difference of squares"),
+            ("1/(√2+√3)", "-√2+√3", "difference of squares"),
+            ("1/(√2+√3+√5)", "(3√2+2√3-√30)/12", "SymPy, radsimp"),
+            ("(1+√2)(1+√3)", "1+√2+√3+√6", "arithmetic"),
+            ("(√2+√3+√5)^2", "10+2√6+2√10+2√15", "arithmetic"),
+            ("√1018081", "1009", "1009², a prime too large to be tried"),
+        ],
+    );
+}
+
+/// Each pair is so close that floats see no difference, or the wrong one.
+#[test]
+fn signs_and_order_are_exact() {
+    check(
+        AngleUnit::Rad,
+        &[
+            // The convergents of √2 (OEIS A001333, A000129) lie alternately below
+            // and above it.
+            (
+                "min(√2,54608393/38613965)",
+                "54608393/38613965",
+                "convergent",
+            ),
+            ("max(√2,54608393/38613965)", "√2", "convergent"),
+            (
+                "abs(10^40√2-14142135623730950488016887242096980785696)",
+                "-14142135623730950488016887242096980785696+10000000000000000000000000000000000000000√2",
+                "√2 has the digits 1.4142135623730950488016887242096980785696|718 (OEIS A002193)",
+            ),
+            (
+                "abs(14142135623730950488016887242096980785697-10^40√2)",
+                "14142135623730950488016887242096980785697-10000000000000000000000000000000000000000√2",
+                "OEIS A002193",
+            ),
+            (
+                "int((√2+1)^50)",
+                "13765255184676885125",
+                "Pell–Lucas number Q(50) − 1: OEIS A002203",
+            ),
+            ("int(-(√2-1)^50)", "-1", "just below 0"),
+            (
+                "int(10^40√2)",
+                "14142135623730950488016887242096980785696",
+                "OEIS A002193",
+            ),
+            (
+                "int(10^30π)",
+                "3141592653589793238462643383279",
+                "OEIS A000796",
+            ),
+            ("int(-π)", "-4", "greatest integer"),
+            ("round(√2+√3,4)", "31463/10000", "3.14626… (OEIS A135611)"),
+            ("round(-π,2)", "-157/50", "-3.14"),
+            (
+                "round(√2/2-0.2071067811865475244)",
+                "1",
+                "0.500…0008: OEIS A010503",
+            ),
+            (
+                "round(√2/2-0.2071067811865475245)",
+                "0",
+                "0.499…9992: OEIS A010503",
+            ),
+            ("min(π,3.14159265358979323847)", "π", "OEIS A000796"),
+            ("max(π,3.14159265358979323846)", "π", "OEIS A000796"),
+            ("max(√2+√3,π)", "√2+√3", "3.1463 exceeds π"),
+        ],
+    );
+}
+
+#[test]
 fn multiples_of_pi() {
     check(
         AngleUnit::Rad,
@@ -126,6 +226,9 @@ fn multiples_of_pi() {
             ("asin(1/2)", "π/6", "inverse of DLMF table 4.17.1"),
             ("acos(-1/2)", "2π/3", "inverse of DLMF table 4.17.1"),
             ("4atan(1)", "π", "Leibniz: atan(1) = π/4"),
+            ("asin(√3/2)", "π/3", "inverse of DLMF table 4.17.1"),
+            ("acos(-√2/2)", "3π/4", "inverse of DLMF table 4.17.1"),
+            ("atan(2-√3)", "π/12", "inverse of DLMF table 4.17.1"),
         ],
     );
 }
@@ -151,6 +254,12 @@ fn rational_values_of_trigonometric_functions() {
             ("tan(225)", "1", "DLMF table 4.17.1"),
             ("acos(1/2)", "60", "inverse of DLMF table 4.17.1"),
             ("atan(-1)", "-45", "inverse of DLMF table 4.17.1"),
+            (
+                "asin(-(√5-1)/4)",
+                "-18",
+                "MathWorld, Trigonometry Angles--Pi/10",
+            ),
+            ("atan(√2-1)", "45/2", "MathWorld, Trigonometry Angles--Pi/8"),
         ],
     );
     assert_eq!(
@@ -160,10 +269,105 @@ fn rational_values_of_trigonometric_functions() {
 }
 
 #[test]
+fn irrational_values_of_trigonometric_functions() {
+    let pi_12 = "DLMF table 4.17.1";
+    check(
+        AngleUnit::Deg,
+        &[
+            ("sin(15)", "(-√2+√6)/4", pi_12),
+            ("sin(45)", "√2/2", pi_12),
+            ("sin(60)", "√3/2", pi_12),
+            ("sin(75)", "(√2+√6)/4", pi_12),
+            ("cos(15)", "(√2+√6)/4", pi_12),
+            ("cos(30)", "√3/2", pi_12),
+            ("cos(105)", "(√2-√6)/4", pi_12),
+            ("cos(135)", "-√2/2", pi_12),
+            ("tan(15)", "2-√3", pi_12),
+            ("tan(30)", "√3/3", pi_12),
+            ("tan(60)", "√3", pi_12),
+            ("tan(75)", "2+√3", pi_12),
+            ("tan(120)", "-√3", pi_12),
+            (
+                "sin(18)",
+                "(-1+√5)/4",
+                "MathWorld, Trigonometry Angles--Pi/10",
+            ),
+            (
+                "sin(54)",
+                "(1+√5)/4",
+                "MathWorld, Trigonometry Angles--Pi/5",
+            ),
+            (
+                "cos(36)",
+                "(1+√5)/4",
+                "MathWorld, Trigonometry Angles--Pi/5",
+            ),
+            (
+                "cos(72)",
+                "(-1+√5)/4",
+                "MathWorld, Trigonometry Angles--Pi/5",
+            ),
+            ("tan(22.5)", "-1+√2", "MathWorld, Trigonometry Angles--Pi/8"),
+            ("tan(67.5)", "1+√2", "MathWorld, Trigonometry Angles--Pi/8"),
+            (
+                "tan(7.5)",
+                "-2+√2-√3+√6",
+                "MathWorld, Trigonometry Angles--Pi/24",
+            ),
+            ("tan(82.5)", "2+√2+√3+√6", "1/tan(7.5°)"),
+        ],
+    );
+    check(
+        AngleUnit::Rad,
+        &[
+            ("sin(-π/4)", "-√2/2", pi_12),
+            ("cos(1E20π+π/12)", "(√2+√6)/4", "period 2π"),
+            ("tan(5π/12)", "2+√3", pi_12),
+        ],
+    );
+}
+
+/// Every multiple of half a degree over two turns against the floats, which checks
+/// the tables, the signs and the inverses.
+#[test]
+fn exact_trigonometry_agrees_with_floats() {
+    let mut found = [0; 3];
+    for halves in -720..=720 {
+        for (count, (name, inverse)) in
+            found
+                .iter_mut()
+                .zip([("sin", "asin"), ("cos", "acos"), ("tan", "atan")])
+        {
+            let input = format!("{name}({halves}/2)");
+            let Ok(value) = exact(&input, AngleUnit::Deg) else {
+                assert!(name == "tan" && halves % 360 != 0 && halves % 180 == 0);
+                continue;
+            };
+            let radians = (f64::from(halves) / 2.0).to_radians();
+            let float = match name {
+                "sin" => radians.sin(),
+                "cos" => radians.cos(),
+                _ => radians.tan(),
+            };
+            let error = (value.to_f64() - float).abs();
+            assert!(error < 1e-11 * float.abs().max(1.0), "{input}");
+            if matches!(value, Number::Float(_)) {
+                continue;
+            }
+            *count += 1;
+            let angle = exact(&format!("{inverse}({value})"), AngleUnit::Deg);
+            let back = exact(&format!("{name}({})", angle.unwrap()), AngleUnit::Deg);
+            assert_eq!(back, Ok(value), "{input}");
+        }
+    }
+    // Per turn, a sine has 24 multiples of 15° and 8 of 18° that are not multiples
+    // of 90°; a tangent has 48 multiples of 7.5° less the 2 poles. One end is double.
+    assert_eq!(found, [2 * 32 + 1, 2 * 32 + 1, 2 * 46 + 1]);
+}
+
+#[test]
 fn irrational_results_are_the_floats() {
     for input in [
-        "sqrt(2)",
-        "2^0.5",
         "e",
         "e^2",
         "sin(1)",
@@ -172,6 +376,11 @@ fn irrational_results_are_the_floats() {
         "π+1",
         "1/π",
         "sqrt(1/3)*ln(5)",
+        "sqrt(2)*π",
+        "nthroot(3,2)",
+        "2^0.2",
+        "sqrt(sqrt(2))",
+        "exp(sqrt(2))",
     ] {
         let expected = float(input).unwrap();
         assert_eq!(
@@ -180,8 +389,15 @@ fn irrational_results_are_the_floats() {
             "{input}"
         );
     }
-    // √2/2 (DLMF table 4.17.1): near a rational value is not at one.
-    for input in ["sin(45)", "sin(29.999999999999999999)", "cos(1E-30)"] {
+    // Near a listed angle is not at one, and the last two need nested roots
+    // (MathWorld, Trigonometry Angles--Pi/10 and Pi/5).
+    for input in [
+        "sin(29.999999999999999999)",
+        "sin(45.000000000000000001)",
+        "cos(1E-30)",
+        "cos(18)",
+        "tan(36)",
+    ] {
         let value = exact(input, AngleUnit::Deg).unwrap();
         assert!(matches!(value, Number::Float(_)), "{input}");
     }
@@ -209,6 +425,26 @@ fn errors_are_those_of_the_floats() {
     for input in ["sqrt(-4)", "(-8)^(1/3)", "nthroot(2,-4)"] {
         let value = exact(input, AngleUnit::Rad).unwrap();
         assert!(value.to_f64().is_nan(), "{input} is not real");
+    }
+}
+
+/// Beyond the limits, results are floats.
+#[test]
+fn roots_are_bounded() {
+    for (input, expected) in [
+        // One root too many: Python's mpmath.
+        ("√2+√3+√5+√7+√11", 11.344_708_448_861_75),
+        // A radicand above 64 bits.
+        ("sqrt(2^89-1)/2^44", std::f64::consts::SQRT_2),
+        // Coefficients above 1000 bits.
+        ("(1+√2)^800/(1+√2)^799", 2.414_213_562_373_095),
+    ] {
+        let value = exact(input, AngleUnit::Rad).unwrap();
+        assert!(matches!(value, Number::Float(_)), "{input}: {value}");
+        assert!(
+            (value.to_f64() - expected).abs() < 1e-12,
+            "{input}: {value}"
+        );
     }
 }
 
