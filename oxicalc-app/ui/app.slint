@@ -1063,7 +1063,7 @@ export component AppWindow inherits Window {
 
                 // Core grid Rows 1–5: digits and `.` insert the same
                 // character; the glyph operators map to their ASCII tokens
-                // (÷ × − → * * -, (−) → -); ⌫/ENTER/AC follow the locked
+                // (÷ × − → / * -, (−) → -); ⌫/ENTER/AC follow the locked
                 // Key tables. ENTER spans 4 columns (wide touch target).
                 // Each line of keys is wrapped in a `Row` element: that is
                 // how Slint's GridLayout assigns implicit row indices (bare
@@ -1076,7 +1076,7 @@ export component AppWindow inherits Window {
                         Key { label: "7"; activated => { root.insert-token("7"); } }
                         Key { label: "8"; activated => { root.insert-token("8"); } }
                         Key { label: "9"; activated => { root.insert-token("9"); } }
-                        Key { label: "÷"; activated => { root.insert-token("*"); } }
+                        Key { label: "÷"; activated => { root.insert-token("/"); } }
                         Key { label: "("; activated => { root.insert-token("("); } }
                     }
 

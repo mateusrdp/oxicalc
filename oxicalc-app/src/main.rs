@@ -1856,7 +1856,7 @@ const REG_TYPE_ROWS: [&str; 4] = [
     "LinReg   y=ax+b",
     "QuadReg  y=ax²+bx+c",
     "ExpReg   y=a·b^x",
-    "LnReg   y=a·ln(x)+b",
+    "LnReg    y=a+b·ln(x)",
 ];
 
 /// Distribution entries, in cycle order.
@@ -2061,7 +2061,7 @@ fn regression_panel(ty: usize, xs: &[f64], ys: &[f64], cfg: &config::Config) -> 
             |e| e.to_string(),
             |r| {
                 format!(
-                    "LnReg  y=a·ln(x)+b\na={}  b={}\nr={}  r²={}",
+                    "LnReg  y=a+b·ln(x)\na={}  b={}\nr={}  r²={}",
                     f(r.a),
                     f(r.b),
                     f(r.r),
