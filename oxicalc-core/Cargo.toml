@@ -10,3 +10,7 @@ authors.workspace = true
 
 [dependencies]
 # No dependencies by design (D-007, D-008). See docs/DEPENDENCIES.md.
+
+[[bench]]
+name = "speed"
+harness = false
