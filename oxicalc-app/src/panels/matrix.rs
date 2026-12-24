@@ -260,34 +260,31 @@ impl Operations {
     }
 }
 
-/// An error with the sizes of the matrices involved, which usually explain it.
+/// An error with the sizes of the matrices at fault, which usually explain it.
 fn explain(error: MatrixError, operands: &[(&Matrix, &str)]) -> String {
-    let sizes: Vec<String> = operands
+    let at_fault = match error {
+        // Only the divisor, listed last, has to be square and regular.
+        MatrixError::Singular | MatrixError::NotSquare => &operands[operands.len() - 1..],
+        MatrixError::SizeMismatch | MatrixError::Overflow => operands,
+    };
+    let mut sizes: Vec<String> = at_fault
         .iter()
         .map(|(m, name)| format!("{name} is {}×{}", m.nrows(), m.ncols()))
         .collect();
+    // Both sides can be the same matrix.
+    sizes.dedup();
     format!("{error} ({})", sizes.join(", "))
 }
 
-/// The entries in right-aligned columns.
-fn grid(m: &Matrix, model: &Model) -> String {
-    let cells = m.iter().map(|&v| model.format(v)).collect::<Vec<_>>();
-    // `cells` is in column-major order, as the matrix is.
-    let widths: Vec<usize> = cells
-        .chunks(m.nrows())
-        .map(|column| column.iter().map(|c| c.chars().count()).max().unwrap_or(0))
-        .collect();
-    (0..m.nrows())
-        .map(|row| {
-            widths
-                .iter()
-                .enumerate()
-                .map(|(column, &width)| format!("{:>width$}", cells[column * m.nrows() + row]))
-                .collect::<Vec<_>>()
-                .join("  ")
+/// The entries column by column, one per line. The view aligns each column, so
+/// the grid does not depend on the font being monospace.
+fn columns(m: &Matrix, model: &Model) -> Vec<String> {
+    m.column_iter()
+        .map(|column| {
+            let cells: Vec<String> = column.iter().map(|&v| model.format(v)).collect();
+            cells.join("\n")
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect()
 }
 
 impl Panel for Operations {
@@ -354,18 +351,18 @@ impl Panel for Operations {
         if let Some(index) = target {
             stored_in = format!("{stored_in}, {}", NAMES[index]);
         }
-        let card = format!(
-            "{title} → {stored_in}  ({}×{})\n{}",
+        let heading = format!(
+            "{title} → {stored_in}  ({}×{})",
             result.nrows(),
-            result.ncols(),
-            grid(&result, model)
+            result.ncols()
         );
+        let columns = columns(&result, model);
         model.matrices.update(|matrices| {
             if let Some(index) = target {
                 matrices.set(index, result.clone());
             }
             matrices.set(ANS, result);
         });
-        Ok(Outcome::Grid(card))
+        Ok(Outcome::Grid { heading, columns })
     }
 }

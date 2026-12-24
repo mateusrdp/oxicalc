@@ -20,8 +20,12 @@ pub enum Outcome {
         card: String,
         value: Option<f64>,
     },
-    /// Show a card of aligned columns, which must not be wrapped.
-    Grid(String),
+    /// Show a card holding a table: a heading over columns of values, one per
+    /// line.
+    Grid {
+        heading: String,
+        columns: Vec<String>,
+    },
 }
 
 /// A form with a purpose. Panels live as long as the app, so their entries

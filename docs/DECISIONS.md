@@ -693,7 +693,10 @@ routes elementary functions through software.
   readable on a phone screen.
 - **Entry** is one text row per matrix row, read by the same list reader as the
   statistics lists, so no grid widget is needed.
-- **Results** are shown on the result card, which scrolls instead of wrapping.
+- **Results** are shown on the result card as a table that scrolls instead of
+  wrapping. Each column is laid out by the view, because the theme's
+  `monospace` font does not always resolve to a monospace face. From the
+  keyboard, a result too large for the card is read in EDIT under `[Ans]`.
   A matrix result becomes `[Ans]` and can also be stored in `[A]`…`[J]`. A
   determinant becomes `ans`.
 - **`A ÷ B` means `A·B⁻¹`** (not `B⁻¹·A`), matching how division reads from

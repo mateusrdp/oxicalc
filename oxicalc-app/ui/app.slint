@@ -47,10 +47,10 @@ component HistoryRow inherits Rectangle {
 }
 
 // The last panel's output. It takes the height of its text, and scrolls when the
-// window has less to give or a grid is wider than it.
+// window has less to give or a table is wider than it.
 component ResultCard inherits Rectangle {
     in property <string> text;
-    in property <bool> grid;
+    in property <[string]> columns;
 
     border-radius: Theme.radius;
     background: Theme.surface;
@@ -66,7 +66,8 @@ component ResultCard inherits Rectangle {
     }
 
     scroll := Flickable {
-        content-width: root.grid ? max(self.width, content.preferred-width) : self.width;
+        // Only a table widens the content; text wraps.
+        content-width: max(self.width, table.preferred-width + 20px);
         content-height: content.preferred-height;
 
         // A layout, so that wrapped text gets the height its width calls for.
@@ -79,7 +80,20 @@ component ResultCard inherits Rectangle {
                 color: Theme.text;
                 font-family: Theme.font;
                 font-size: 15px;
-                wrap: root.grid ? no-wrap : word-wrap;
+                wrap: word-wrap;
+            }
+
+            table := HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+
+                for column in root.columns: Text {
+                    text: column;
+                    color: Theme.text;
+                    font-family: Theme.font;
+                    font-size: 15px;
+                    horizontal-alignment: right;
+                }
             }
         }
     }
@@ -106,8 +120,8 @@ export component AppWindow inherits Window {
     in property <bool> has-ans;
     // Multi-line output of the last panel; empty hides the card.
     in property <string> card;
-    // The card holds aligned columns: it scrolls instead of wrapping.
-    in property <bool> card-is-grid;
+    // A table under the card's text: each entry is one column, a value per line.
+    in property <[string]> card-columns;
     // Shown above the keypad while it asks for a variable letter.
     in property <string> prompt;
     in property <[KeySpec]> keys;
@@ -282,7 +296,7 @@ export component AppWindow inherits Window {
 
                     if root.card != "": ResultCard {
                         text: root.card;
-                        grid: root.card-is-grid;
+                        columns: root.card-columns;
                     }
 
                     if root.card == "": Text {
