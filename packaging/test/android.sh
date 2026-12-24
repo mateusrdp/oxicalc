@@ -57,8 +57,8 @@ done
 scale=2
 screen() {
     width=$1 height=$2
-    local tab=0.13
-    [[ $3 != scientific ]] || tab=0.40
+    local tab=0.06
+    [[ $3 != scientific ]] || tab=0.19
     adb shell am force-stop "$app_id"
     adb shell wm density $((160 * scale))
     adb shell wm size $((width * scale))x$((height * scale))

@@ -262,7 +262,7 @@ Not done: exact matrices, and square roots outside of polynomials, which stay de
 > Note: numbered v0.9 after the D-036 reordering (the kickoff §3 "v0.9"
 > reference now matches; §5's v0.8 label is superseded).
 
-## v0.10 — Exact square roots + exact matrices  (hard) — done (D-071 to D-076, journal 014)
+## v0.10 — Exact square roots + exact matrices  (hard) — done (D-071 to D-077, journal 014)
 
 - [x] Square roots of rationals stay exact on the input line, and sums of them within a
       limit: `sqrt(8)` = 2√2, (1+√5)/2, √2·√3 = √6. One implementation for the input
@@ -274,6 +274,7 @@ Not done: exact matrices, and square roots outside of polynomials, which stay de
       transpose, identity, RREF. The a/b key switches them, and long fractions stay
       readable on a phone
 - [x] Files of v0.8 and v0.9 load unchanged
+- [x] Requested on the way: modes, topics and setup in one row of small buttons (D-077)
 - [x] Bounded work: no input freezes the app. Graphs, the solver and fractions are as fast
       as before; an operation on float matrices takes about 1 µs longer (D-075)
 

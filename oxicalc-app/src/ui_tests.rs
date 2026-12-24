@@ -1464,6 +1464,37 @@ impl Calculator {
 }
 
 #[test]
+fn the_header_is_one_row_whose_buttons_keep_their_places() {
+    let places = |mode| {
+        let calc = Calculator::on_phone(config(mode), 360.0, 616.0);
+        [
+            "BASIC",
+            "SCIENTIFIC",
+            "FINANCE",
+            "CALC",
+            "STAT",
+            "MATRIX",
+            "GRAPH",
+            "SETUP",
+        ]
+        .map(|label| {
+            let button = ElementHandle::find_by_accessible_label(&calc.ui, label).next()?;
+            Some(button.absolute_position())
+        })
+    };
+    let scientific = places(Mode::Scientific).map(Option::unwrap);
+    assert!(scientific.iter().all(|place| place.y == scientific[0].y));
+    assert!(scientific.is_sorted_by(|a, b| a.x < b.x));
+    for mode in [Mode::Basic, Mode::Finance] {
+        let shown = places(mode);
+        assert!(shown[3..7].iter().all(Option::is_none), "no topics");
+        for i in [0, 1, 2, 7] {
+            assert_eq!(shown[i], Some(scientific[i]));
+        }
+    }
+}
+
+#[test]
 fn every_control_fits_and_suits_a_finger() {
     // The smallest phone still common, a current one, and both on their side,
     // without the system bars. The limits are what the smallest leaves the

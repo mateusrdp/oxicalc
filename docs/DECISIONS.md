@@ -1130,3 +1130,15 @@ Extends D-037 and D-049, which now apply to matrices with a float in them.
 - The card keeps its values, so the a/b key switches it.
 - The editor keeps the entries that were not edited. A float would otherwise turn into
   the decimal fraction that it is shown as.
+
+## D-077 — One row for modes, topics and setup (accepted, 2026-12-25)
+
+Owner's request: they are not needed often, so they should not be larger than the
+keypad's keys.
+
+- Eight equal places in one row: three modes, four topics, setup. The topics' places stay
+  empty in basic and finance mode, so no button moves when the mode changes.
+- 36 px high on phones instead of the 44 of D-063, 28 on desktops. The number format row
+  below has the same height. On the smallest phone a button is 39 px wide, and 33 on its
+  side, like the keypad's keys there.
+- That leaves 58 px more to the display and the keypad in scientific mode on phones.

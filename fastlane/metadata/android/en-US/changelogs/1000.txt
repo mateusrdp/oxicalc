@@ -1,3 +1,4 @@
 Square roots stay exact: sqrt(8) is 2√2, and sin(45°) is √2/2.
 Matrices give exact results: inverse, determinant, RREF and all others, with fractions and square roots. The a/b key switches them to decimals.
 The root sign √ can be typed in expressions.
+Smaller buttons for modes and topics, all in one row, leave more room for results.
