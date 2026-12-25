@@ -69,11 +69,11 @@ The rules that keep it simple:
 
 1. The window's `FocusScope` in `app.slint` sees the key before the input line does and calls `run(Command.enter)`.
 2. `handle` in `app.rs` passes it to `App::run`. With no panel open, that is `App::evaluate`.
-3. `Model::evaluate` calls `oxicalc_core::evaluate::<ExactDomain>` with the settings and a function that looks up names: `ans`, constants in braces, and
+3. `Model::evaluate` calls `oxicalc_core::evaluate::<ExactDomain>`, or `ComplexDomain` if complex results are on, with the settings and a function that looks up names: `ans`, constants in braces, and
    variables.
 4. The tokenizer splits the text, the parser builds a tree, and the evaluator walks it. See [The engine](engine.md).
 5. A finite result becomes `ans` and goes into the history. An error leaves the line as it is and moves the caret to the place it names. Overflow and
-   non-real results are not stored (D-024).
+   missing real results are not stored (D-024).
 6. `App::show` updates the window. `format.rs` turns the number into text according to notation and number format.
 
 With a panel open, step 2 leads to `Panels::enter` instead. It selects the first row that lacks a value, or calls the panel's `submit`, whose
@@ -106,12 +106,12 @@ therefore cannot drift apart.
 | File | Content | Example |
 |---|---|---|
 | `config.toml` | Settings | `mode = "scientific"` |
-| `variables.toml` | Variables and the memory | `a = 42`, `b = "2/3"`, `c = 0.1`, `d = "√2/2"` |
+| `variables.toml` | Variables and the memory | `a = 42`, `b = "2/3"`, `c = 0.1`, `d = "√2/2"`, `z = "3+4i"` |
 | `lists.toml` | `l1` to `l6` | `l1 = [31.0, 28.0]` |
 | `matrices.toml` | `a` to `j` and `ans`, as rows | `a = [[1, "1/2"], [0.5, 2]]` |
 | `graph.toml` | Functions, window, table | `[[functions]]` with `expression` and `enabled` |
 
-- **A whole number** without a point is exact. **Text** is an exact number as the calculator writes it, and is read by the engine itself. **A number with a
+- **A whole number** without a point is exact. **Text** is an exact or a complex number as the calculator writes it, and is read by the engine itself. Inside of text, too, a number with a point or an exponent is a float: `"√2/2+0.5i"`. **A number with a
   point** is a float.
 - A file is written next to the old one and then renamed, so a crash cannot leave half a file.
 - A file that cannot be read is reported on the terminal, and the defaults are used. An unknown name in it is an error, so that a typing mistake does not silently lose data.
@@ -130,7 +130,7 @@ Everything that ships in the program, apart from what these bring along themselv
 | [`serde`](https://serde.rs), [`toml`](https://github.com/toml-rs/toml) | State files | A hand-written format would cost more than it saves |
 | [`statrs`](https://github.com/statrs-dev/statrs) | Binomial, Poisson and Student t distributions, normal density | Tail probabilities are easy to get wrong |
 | [`libm`](https://github.com/rust-lang/compiler-builtins) | `erfc` for the normal distribution, `frexp` and `ldexp` for determinants | More accurate than the one in `statrs`; Slint brings it anyway |
-| [`nalgebra`](https://nalgebra.org) | Storage of matrices, LU factorization | Well tested; only its `std` feature is used |
+| [`nalgebra`](https://nalgebra.org) | Storage of matrices, LU factorization, complex floats for the roots of polynomials | Well tested; only its `std` feature is used |
 | [`webbrowser`](https://github.com/amodm/webbrowser-rs) | Opens this manual | Slint can open links itself, but not on Android; its desktop backend already contains this crate |
 
 For tests only: `i-slint-backend-testing` and `i-slint-core`, which drive the window without a screen and have to match Slint's version exactly, and `png`, which

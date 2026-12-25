@@ -265,6 +265,21 @@ fn scientific_calculator() {
         calc.line("nthroot(3,500)", "7.93700526");
         calc.picture("sci-roots");
 
+        let calc = open(complex_config(ComplexResults::Polar));
+        calc.line("40+2π*50*0.15i", "61.81149562∠49.6745249°");
+        calc.line("230/ans", "3.720990695∠-49.6745249°");
+        calc.line("cos(arg(ans))", "0.6471288164");
+        calc.picture("sci-complex");
+        let calc = open(complex_config(ComplexResults::Rectangular));
+        calc.line("(1+i)^2", "2i");
+        calc.line("sqrt(3+4i)", "2+i");
+        calc.line("(-8)^(1/3)", "1+1.732050808i");
+        calc.line("nthroot(3,-8)", "-2");
+        calc.control("p");
+        calc.fill(&[Type("1, 4, 13")]);
+        calc.submit("x₁ = -2+3i\nx₂ = -2-3i\nIrreducible over the rationals");
+        calc.picture("sci-poly-complex");
+
         let calc = calculator();
         calc.line("49nCr6", "13983816");
         calc.line("8nPr3", "336");

@@ -70,8 +70,8 @@ Setup, signing key and what to do when it fails: [PACKAGING.md](PACKAGING.md).
 
 In `<config dir>/oxicalc/` (`~/.config` on Linux, `Library/Application Support` in the
 app's container on iOS), and in the app's private directory on Android: `config.toml`,
-`variables.toml` (numbers, or exact ones as text such as `"2/3"`, `"√2/2"` or
-`"5π/6"`), `lists.toml`, `matrices.toml` (rows of the same under `a`–`j` and `ans`, up to
+`variables.toml` (numbers, or exact and complex ones as text such as `"2/3"`, `"√2/2"`,
+`"5π/6"` or `"3+4i"`), `lists.toml`, `matrices.toml` (rows of the same under `a`–`j` and `ans`, up to
 10×10; `1` is exact and `1.0` a float) and `graph.toml` (up to ten `[[functions]]` with
 `expression` and `enabled`, the `[window]` as `x` and `y` ranges, and the
 `[table]` with `start` and `step`). A damaged file is reported on stderr and
@@ -79,13 +79,14 @@ replaced by defaults the next time that state changes, so copy it first if it
 matters. Deleting a file resets it.
 
 `keypad_layout` is `Compact` (default) or `Full`, which adds every function key.
-`theme` is `system`, `dark` or `light`.
+`theme` is `system`, `dark` or `light`. `complex_results` is `off` (default),
+`rectangular` or `polar`.
 
 ## Troubleshooting
 
 - **Variables or matrices are gone after going back to an older version:** v0.8 reads
-  no quoted values in `variables.toml`, v0.9 none with `√`, and both none in
-  `matrices.toml`. Replace the quoted ones by decimals before saving anything there, or
+  no quoted values in `variables.toml`, v0.9 none with `√`, v0.10 none with `i`, and the
+  first two none in `matrices.toml`. Replace the quoted ones by decimals before saving anything there, or
   keep the new version.
 
 - **A symbol shows as an empty box on Android:** its fonts lack the character. Draw it in

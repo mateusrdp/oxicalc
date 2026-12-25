@@ -1,6 +1,6 @@
 # The OxiCalc manual
 
-For OxiCalc 0.10. In the app, **Setup → Manual** opens this page.
+For OxiCalc 0.11. In the app, **Setup → Manual** opens this page.
 
 ## Start here
 

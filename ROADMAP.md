@@ -283,21 +283,21 @@ Not done: exact matrices, and square roots outside of polynomials, which stay de
 Out of scope: nested radicals and cube roots outside of polynomials, a CAS, complex
 numbers.
 
-## v0.11 — Complex numbers  (hard)
+## v0.11 — Complex numbers  (hard) — done (D-080 to D-085, journal 015)
 
 A setting in SETUP, "Complex results": off (the default), a+bi or r∠θ.
 
-- [ ] Off, everything behaves as before: `sqrt(-4)` is ERR: NONREAL ANS and `i` is a variable
-- [ ] On, `i` is the imaginary unit. A variable stored as `i` stays in the file but is hidden
-- [ ] r∠θ changes the display only and uses the current angle unit. Files hold a+bi
-- [ ] The engine: a complex `Number` whose parts are exact independently of each other, and a
+- [x] Off, everything behaves as before: `sqrt(-4)` is ERR: NONREAL ANS and `i` is a variable
+- [x] On, `i` is the imaginary unit. A variable stored as `i` stays in the file but is hidden
+- [x] r∠θ changes the display only and uses the current angle unit. Files hold a+bi
+- [x] The engine: a complex `Number` whose parts are exact independently of each other, and a
       `ComplexDomain` that goes beyond the real numbers only where it has to
-- [ ] `+ - * / ^`, %, sqrt, nthroot, exp, ln, log, abs, sin, cos, tan and their inverses, and
+- [x] `+ - * / ^`, %, sqrt, nthroot, exp, ln, log, abs, sin, cos, tan and their inverses, and
       new `conj`, `real`, `imag`, `arg`. Principal values with the usual branch cuts
-- [ ] Complex values in `ans`, variables, the memory and the history, also after a restart
-- [ ] Complex roots of polynomials: exact for quadratics, numerical above
-- [ ] Keys for `i` and the new functions, on the smallest supported phone too
-- [ ] Real calculations and graphs as fast as before, and no input that freezes the app
+- [x] Complex values in `ans`, variables, the memory and the history, also after a restart
+- [x] Complex roots of polynomials: exact for quadratics, numerical above
+- [x] Keys for `i` and the new functions, on the smallest supported phone too
+- [x] Real calculations and graphs as fast as before, and no input that freezes the app
 
 Out of scope: complex matrices, lists, solver and graphs.
 
@@ -312,6 +312,8 @@ Out of scope: complex matrices, lists, solver and graphs.
 - [ ] Integrals by adaptive Gauss–Kronrod on floats, with an error if they do not converge
       and an evaluation limit, which is lower in plots
 - [ ] Both usable in Y=; dy/dx in trace, area on the plot
+- [ ] Learned in v0.11: a function of an expression needs its own node in `Expr`, because
+      `Domain::call` only sees values. Decide what `deriv` does with complex results on
 
 Out of scope: a CAS, infinite limits, derivatives of integrals.
 

@@ -61,6 +61,16 @@ the registry marks them.
 | Signs and rounding by enclosing (D-073) | Never wrong, even where large parts cancel | Slower than a float comparison, though not noticeably |
 | `√` is an operator that can be typed (D-074) | Every result can be typed, copied and stored as shown | Versions before 0.10 cannot read files that contain it |
 
+## Complex numbers
+
+| Decision | Benefit | Limitation |
+|---|---|---|
+| Off until switched on in Setup (D-080) | `i` stays a variable, and a mistyped root is still an error | One more setting |
+| Two real numbers, each exact or not on its own (D-081) | `e^(iπ)` is −1, and 1/2+0.7i keeps its 1/2 | An exact part can make the other one look less precise than it is |
+| Real numbers take the old path first (D-081) | Real calculations are as fast as before | Two domains to keep in step |
+| Mathematica's principal values (D-082) | Agrees with books, mpmath and the TI-84 | `(-8)^(1/3)` differs from `nthroot(3,-8)` |
+| Only the display has r∠θ (D-084) | Files and typed input have one form | `5∠53°` cannot be typed |
+
 ## How results are shown
 
 | Decision | Benefit | Limitation |
@@ -102,7 +112,7 @@ the registry marks them.
 | One root finder, Brent's method, for everything (D-044) | One place to test | Needs a change of sign |
 | The solver starts with Newton's method (D-044) | Fast; no limits have to be given | Finds the solution near the guess, not all |
 | The limits are strict (D-034) | You decide which solution you get | A solution just outside is not reported |
-| Real roots of polynomials only (D-035) | Simple display | Complex roots are missing |
+| Complex roots only with complex results on (D-035, D-085) | Simple display for everyone else | A setting to find |
 | Complete factoring by Zassenhaus' method (D-069) | "Irreducible" is a fact and not a guess | Limited to degree 40; about 800 lines of code |
 | Quadratic fit with orthogonal polynomials (D-044) | Right for data such as years | Harder to follow than the textbook formula |
 | Exponential fit through logarithms (D-044) | The same result as a TI-84 | Not the smallest absolute error |

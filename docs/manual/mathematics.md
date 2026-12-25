@@ -59,6 +59,10 @@ It is complete: what it calls irreducible cannot be factored over the rationals.
 **Numerically** (`poly.rs`), the derivative is solved first, down to a straight line. Between two neighbouring extremes a polynomial crosses zero at most once, so every root is found, however close together or far out they are. Repeated roots have
 about half the digits then, and the card says so.
 
+**Complex roots** are looked for if the setting allows them. A quadratic factor is solved by its formula in the complex domain, which is exact. For higher degrees, `complex_roots.rs` finds all roots at once with the method
+of Aberth and Ehrlich: Newton's method, in which the approximations push each other away so that no two end at the same root. It starts on circles whose radii are estimated from the coefficients, and stops where the value drowns in
+rounding error. Of 1500 random polynomials up to degree 30, all roots agreed with mpmath to 1 part in 10¹³. Degree 200 takes about 5 ms.
+
 ## Statistics
 
 - **Sums** (`mod.rs`) carry along what rounding loses (Neumaier). The deviation is calculated from the distances to the mean and not from Σx² − n·x̄², which loses all digits when the spread is small.

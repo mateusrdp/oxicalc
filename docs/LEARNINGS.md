@@ -408,3 +408,17 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   others runs in a thread of its own.
 - `Platform.open-url` returns false on Android in Slint 1.19.1; the crate `webbrowser` works there,
   because `android-activity` sets up `ndk-context`.
+
+## 2026-12-25 — complex numbers (engine, comparing, measuring)
+
+- `f64::min`, `max` and `powf(0)` swallow a NaN. A value that is NaN "for floats" has to be
+  refused before it gets there.
+- To compare with mpmath, evaluate each random expression at 300 bits and again at 53. Where
+  the two differ as much as the calculator does, the expression is ill-conditioned, not the
+  calculator wrong. That left a few dozen cases of 45 000 to look at by hand.
+- mpmath gives a value for `atan(i)`, a singularity. Do not take it as a reference there.
+- `valgrind --tool=callgrind` counts instructions exactly, where times vary by 5 %. It settles
+  whether a small slowdown is real. Build with one codegen unit and `lto`, as for a release.
+- The slowest inputs come from variables, not from what is typed: a line has room for about
+  3000 bits, a variable for 20 000. Search with a few of each kind near the limits.
+- `nalgebra::Complex` is `num_complex::Complex`: complex floats without a new dependency.
