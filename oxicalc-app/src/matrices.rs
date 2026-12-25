@@ -2,9 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use oxicalc_core::Number;
 use serde::{Deserialize, Serialize};
 
-use crate::math::matrix::{MAX_SIZE, Matrix};
+use crate::math::matrix::{self, MAX_SIZE, Matrix};
+use crate::storage::Entry;
 
 /// Display names, in order. The last one holds the last matrix result.
 pub const NAMES: [&str; 11] = [
@@ -29,7 +31,7 @@ impl Matrices {
 }
 
 /// The file's form: lists of rows under `a`–`j` and `ans`.
-type Table = BTreeMap<String, Vec<Vec<f64>>>;
+type Table = BTreeMap<String, Vec<Vec<Entry>>>;
 
 /// The key of a name in the file, e.g. `ans` for [Ans].
 fn key(name: &str) -> String {
@@ -53,11 +55,19 @@ impl TryFrom<Table> for Matrices {
             if !size_ok(rows.len())
                 || !size_ok(columns)
                 || rows.iter().any(|row| row.len() != columns)
-                || rows.iter().flatten().any(|v| !v.is_finite())
             {
                 return Err(format!("invalid matrix {name:?}"));
             }
-            matrices.0[index] = Some(Matrix::from_fn(rows.len(), columns, |i, j| rows[i][j]));
+            let height = rows.len();
+            let entries = rows.into_iter().flatten().map(|entry| {
+                let value = matrix::entry(entry.try_into()?);
+                let finite = value.to_f64().is_finite();
+                finite
+                    .then_some(value)
+                    .ok_or(format!("invalid matrix {name:?}"))
+            });
+            let entries = entries.collect::<Result<Vec<Number>, String>>()?;
+            matrices.0[index] = Some(Matrix::from_row_iterator(height, columns, entries));
         }
         Ok(matrices)
     }
@@ -71,7 +81,7 @@ impl From<Matrices> for Table {
             .filter_map(|(name, matrix)| {
                 let rows = matrix?
                     .row_iter()
-                    .map(|row| row.iter().copied().collect())
+                    .map(|row| row.iter().cloned().map(Entry::from).collect())
                     .collect();
                 Some((key(name), rows))
             })
@@ -81,22 +91,36 @@ impl From<Matrices> for Table {
 
 #[cfg(test)]
 mod tests {
+    use oxicalc_core::{ExactDomain, Settings, evaluate};
+
     use super::*;
+
+    fn exact(text: &str) -> Number {
+        evaluate::<ExactDomain>(text, Settings::default(), &|_| None).unwrap()
+    }
 
     #[test]
     fn file_format() {
         let mut matrices = Matrices::default();
-        matrices.set(
-            0,
-            Matrix::from_row_slice(2, 3, &[1.0, 2.0, 3.0, 4.0, 5.0, 0.1]),
-        );
-        matrices.set(ANS, Matrix::from_element(1, 1, -2.0));
+        let entries = ["1", "-2/3", "(1+√5)/2", "π/6"].map(exact);
+        let entries = entries.into_iter().chain([1.0, 0.1].map(Number::Float));
+        matrices.set(0, Matrix::from_row_iterator(2, 3, entries));
+        matrices.set(ANS, Matrix::from_element(1, 1, exact("-2")));
         let text = toml::to_string(&matrices).unwrap();
         assert_eq!(
             text,
-            "a = [[1.0, 2.0, 3.0], [4.0, 5.0, 0.1]]\nans = [[-2.0]]\n"
+            "a = [[1, \"-2/3\", \"(1+√5)/2\"], [\"π/6\", 1.0, 0.1]]\nans = [[-2]]\n"
         );
         assert_eq!(toml::from_str::<Matrices>(&text).unwrap(), matrices);
+    }
+
+    /// Written by v0.9.
+    #[test]
+    fn files_of_earlier_versions_stay_as_they_are() {
+        let text = "a = [[1.0, 2.0, 3.0], [4.0, 5.0, 0.1]]\nans = [[-2.0]]\n";
+        let matrices = toml::from_str::<Matrices>(text).unwrap();
+        assert_eq!(matrices.get(0).unwrap()[(1, 2)], Number::Float(0.1));
+        assert_eq!(toml::to_string(&matrices).unwrap(), text);
     }
 
     #[test]
@@ -109,6 +133,9 @@ mod tests {
             "a = [[1.0], [1.0, 2.0]]",
             "a = [[inf]]",
             "a = [[nan]]",
+            "a = [[\"1/\"]]",
+            "a = [[\"b\"]]",
+            "a = [[\"1E400\"]]",
             too_long.as_str(),
         ] {
             assert!(toml::from_str::<Matrices>(text).is_err(), "{text}");

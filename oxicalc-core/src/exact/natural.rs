@@ -115,6 +115,14 @@ pub fn div_limb(a: &mut Vec<u64>, divisor: u64) -> u64 {
     rest
 }
 
+pub fn mod_limb(a: &[u64], divisor: u64) -> u64 {
+    let divisor = u128::from(divisor);
+    let rest = a.iter().rev().fold(0, |rest, &limb| {
+        (rest << LIMB_BITS | u128::from(limb)) % divisor
+    });
+    rest as u64
+}
+
 /// Quotient and remainder, for `b ≠ 0`: Knuth's algorithm D (TAOCP 4.3.1).
 pub fn div_rem(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
     if compare(a, b) == Ordering::Less {

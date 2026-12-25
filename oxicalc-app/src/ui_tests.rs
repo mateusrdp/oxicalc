@@ -437,8 +437,12 @@ fn exact_results_are_shown_and_kept() {
     assert_eq!(calc.result(), "π/6");
     calc.enter("sin(q)");
     assert_eq!(calc.result(), "1/2");
-    calc.enter("sqrt(2)");
-    assert_eq!(calc.result(), "1.414213562", "not a fraction, so a decimal");
+    calc.enter("sqrt(8)");
+    assert_eq!(calc.result(), "2√2");
+    calc.enter("ans^2+√2*0");
+    assert_eq!(calc.result(), "8", "kept exact in ans");
+    calc.enter("ln(2)");
+    assert_eq!(calc.result(), "0.6931471806", "not exact, so a decimal");
     calc.enter("30!");
     assert_eq!(calc.result(), "265252859812191058636308480000000");
     // The header's switch and the history follow the key.
@@ -721,6 +725,72 @@ fn matrix_results_are_reused_and_stored() {
     calc.press(Key::Return);
     assert_eq!(calc.card(), "[C] ÷ [Ans] → [Ans]  (2×2)");
     assert_eq!(calc.table(), "1 0\n0 1");
+}
+
+#[test]
+fn exact_matrix_results_follow_the_key() {
+    let calc = with_matrices(&["1/2, 1/3", "√2, 0"], &["1, 0", "0, 1"]);
+    calc.operate(5);
+    assert_eq!(calc.card(), "det [A] = -0.4714045208");
+    calc.click("EXACT");
+    assert_eq!(calc.card(), "det [A] = -√2/3");
+    calc.enter("ans*3");
+    assert_eq!(calc.result(), "-√2", "a determinant is exact in ans");
+    calc.operate(1);
+    assert_eq!(calc.card(), "inverse [A] → [Ans]  (2×2)");
+    assert_eq!(calc.table(), "0 √2/2\n3 -3√2/4");
+    calc.click("EXACT");
+    assert_eq!(calc.table(), "0 0.7071067812\n3 -1.060660172");
+    // The editor shows what is stored, whatever the key says.
+    calc.control("g");
+    calc.first_row();
+    calc.press(Key::LeftArrow);
+    calc.press(Key::LeftArrow);
+    assert_eq!(calc.row_value("Matrix"), "[Ans]");
+    assert_eq!(calc.row_value("Row 2"), "3, -3√2/4");
+}
+
+#[test]
+fn long_exact_entries_are_marked_approximations() {
+    let calc = with_matrices(&["1/1234567891, 1", "0, 1/9876543211"], &["1, 0", "0, 1"]);
+    calc.click("EXACT");
+    calc.operate(4);
+    assert_eq!(calc.card(), "transpose [A] → [Ans]  (2×2)");
+    assert_eq!(calc.table(), "1/1234567891 0\n1 1/9876543211");
+    calc.operate(1);
+    calc.control("o");
+    assert_eq!(calc.row_value("Operation"), "Determinant");
+    calc.press(Key::Return);
+    assert_eq!(
+        calc.card(),
+        "det [A] = 1/12193263122374638001",
+        "a single number is never cut"
+    );
+    calc.operate(1);
+    assert_eq!(
+        calc.table().lines().next(),
+        Some("1234567891 ≈-1.219326312E19")
+    );
+}
+
+/// Editing one entry must not turn the float next to it into the decimal fraction
+/// that it is shown as.
+#[test]
+fn the_editor_leaves_other_entries_alone() {
+    let calc = with_matrices(&["ln(2), 1/3", "0.5, 1"], &["1, 0", "0, 1"]);
+    calc.control("g");
+    calc.first_row();
+    calc.press(Key::LeftArrow);
+    assert_eq!(calc.row_value("Row 1"), "0.6931471805599453, 1/3");
+    assert_eq!(calc.row_value("Row 2"), "1/2, 1");
+    for _ in 0..4 {
+        calc.press(Key::DownArrow);
+    }
+    calc.press(Key::Backspace);
+    calc.enter("7");
+    calc.click("EXACT");
+    calc.operate(4);
+    assert_eq!(calc.table(), "0.6931471806 1/2\n1/3 7");
 }
 
 #[test]
@@ -1390,6 +1460,37 @@ impl Calculator {
 
     fn tracing(&self) -> bool {
         self.readout().1.starts_with("x = ")
+    }
+}
+
+#[test]
+fn the_header_is_one_row_whose_buttons_keep_their_places() {
+    let places = |mode| {
+        let calc = Calculator::on_phone(config(mode), 360.0, 616.0);
+        [
+            "BASIC",
+            "SCIENTIFIC",
+            "FINANCE",
+            "CALC",
+            "STAT",
+            "MATRIX",
+            "GRAPH",
+            "SETUP",
+        ]
+        .map(|label| {
+            let button = ElementHandle::find_by_accessible_label(&calc.ui, label).next()?;
+            Some(button.absolute_position())
+        })
+    };
+    let scientific = places(Mode::Scientific).map(Option::unwrap);
+    assert!(scientific.iter().all(|place| place.y == scientific[0].y));
+    assert!(scientific.is_sorted_by(|a, b| a.x < b.x));
+    for mode in [Mode::Basic, Mode::Finance] {
+        let shown = places(mode);
+        assert!(shown[3..7].iter().all(Option::is_none), "no topics");
+        for i in [0, 1, 2, 7] {
+            assert_eq!(shown[i], Some(scientific[i]));
+        }
     }
 }
 

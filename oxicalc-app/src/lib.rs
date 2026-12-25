@@ -3,6 +3,7 @@
 
 mod app;
 mod approx;
+mod card;
 mod config;
 mod constants;
 mod form;

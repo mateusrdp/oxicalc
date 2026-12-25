@@ -2,47 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use oxicalc_core::{ExactDomain, Number, Settings, evaluate};
+use oxicalc_core::Number;
 use serde::{Deserialize, Serialize};
+
+use crate::storage::Entry;
 
 /// Values keyed by lowercase letter.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "BTreeMap<String, Entry>", into = "BTreeMap<String, Entry>")]
 pub struct Variables(BTreeMap<char, Number>);
-
-/// A value in the file. Up to v0.8 all of them were floats.
-#[derive(Serialize, Deserialize)]
-#[serde(untagged)]
-enum Entry {
-    Whole(i64),
-    Float(f64),
-    /// Any other exact number, such as `"2/3"` or `"π/6"`.
-    Exact(String),
-}
-
-impl From<Number> for Entry {
-    fn from(value: Number) -> Self {
-        let whole = match &value {
-            Number::Float(value) => return Self::Float(*value),
-            Number::Exact(value) => value.to_integer().and_then(|n| n.to_i64()),
-            Number::Pi(_) => None,
-        };
-        whole.map_or_else(|| Self::Exact(value.to_string()), Self::Whole)
-    }
-}
-
-impl TryFrom<Entry> for Number {
-    type Error = String;
-
-    fn try_from(entry: Entry) -> Result<Self, String> {
-        Ok(match entry {
-            Entry::Whole(value) => Self::Exact(value.into()),
-            Entry::Float(value) => Self::Float(value),
-            Entry::Exact(text) => evaluate::<ExactDomain>(&text, Settings::default(), &|_| None)
-                .map_err(|error| format!("{text:?}: {error}"))?,
-        })
-    }
-}
 
 impl Variables {
     /// The variable `name` refers to: a single letter in either case.
@@ -98,6 +66,8 @@ impl From<Variables> for BTreeMap<String, Entry> {
 
 #[cfg(test)]
 mod tests {
+    use oxicalc_core::{ExactDomain, Settings, evaluate};
+
     use super::*;
 
     #[test]
@@ -121,10 +91,12 @@ mod tests {
         variables.set("d", exact("-2/3"));
         variables.set("e", exact("5π/6"));
         variables.set("f", exact("2^64"));
+        variables.set("g", exact("(1+√5)/-2"));
+        variables.set("h", exact("√8/3"));
         let text = toml::to_string(&variables).unwrap();
         assert_eq!(
             text,
-            "a = 0.5\nb = 2.0\nc = -42\nd = \"-2/3\"\ne = \"5π/6\"\nf = \"18446744073709551616\"\n"
+            "a = 0.5\nb = 2.0\nc = -42\nd = \"-2/3\"\ne = \"5π/6\"\nf = \"18446744073709551616\"\ng = \"(-1-√5)/2\"\nh = \"2√2/3\"\n"
         );
         assert_eq!(toml::from_str::<Variables>(&text).unwrap(), variables);
         for damaged in ["ab = 1.0", "a = \"1/\"", "a = \"b\""] {

@@ -10,6 +10,33 @@ use super::natural;
 const CHUNK_DIGITS: usize = 19;
 const CHUNK: u64 = 10_u64.pow(CHUNK_DIGITS as u32);
 
+/// The primes whose powers [`Integer::split_power`] takes out of a root. With any
+/// limit the result is right, only less simple.
+const PRIMES: [u64; 168] = primes();
+const PRIME_LIMIT: u64 = 1000;
+/// Whatever `split_power` leaves under a square root holds no square if it is below
+/// this: all primes up to its cube root have been tried.
+pub(super) const SQUARE_FREE_BELOW: i64 = PRIME_LIMIT.pow(3) as i64;
+/// So many of the primes always multiply to less than 64 bits.
+const PRIMES_AT_ONCE: usize = 6;
+
+const fn primes() -> [u64; 168] {
+    let mut primes = [0; 168];
+    let (mut count, mut candidate) = (0, 2);
+    while candidate < PRIME_LIMIT {
+        let mut i = 0;
+        while i < count && candidate % primes[i] != 0 {
+            i += 1;
+        }
+        if i == count {
+            primes[count] = candidate;
+            count += 1;
+        }
+        candidate += 1;
+    }
+    primes
+}
+
 /// An integer. What fits in 64 bits is held inline, so everyday arithmetic does
 /// not touch the heap.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,6 +231,57 @@ impl Integer {
         power
     }
 
+    /// Write a non-negative number as `outside^index · inside`, with `outside` as
+    /// large as the primes below [`PRIME_LIMIT`] can make it.
+    pub fn split_power(&self, index: u32) -> (Self, Self) {
+        if self.is_zero() {
+            return (Self::ZERO, Self::ONE);
+        }
+        let (mut outside, mut inside, mut rest) = (Self::ONE, Self::ONE, self.clone());
+        for primes in PRIMES.chunks(PRIMES_AT_ONCE) {
+            // All prime factors left are from here on, which leaves no room for a power.
+            if rest.to_i64().is_some_and(|rest| {
+                primes[0]
+                    .checked_pow(index)
+                    .is_none_or(|power| power > rest.unsigned_abs())
+            }) {
+                return (outside, &inside * &rest);
+            }
+            // One division of a long number then serves several primes.
+            let residue = rest.magnitude_modulo(primes.iter().product());
+            for &prime in primes.iter().filter(|&prime| residue % prime == 0) {
+                let prime = Self::from(prime as i64);
+                let mut times = 0;
+                while let Some(quotient) = rest.div_exact(&prime) {
+                    rest = quotient;
+                    times += 1;
+                }
+                outside = &outside * &prime.pow(times / index);
+                inside = &inside * &prime.pow(times % index);
+            }
+        }
+        match rest.exact_root(index) {
+            Some(root) => (&outside * &root, inside),
+            None => (outside, &inside * &rest),
+        }
+    }
+
+    fn magnitude_modulo(&self, divisor: u64) -> u64 {
+        let mut room = 0;
+        natural::mod_limb(self.parts(&mut room).1, divisor)
+    }
+
+    /// The square root of a non-negative number, rounded down.
+    pub(super) fn sqrt_floor(&self) -> Self {
+        let mut room = 0;
+        match self.parts(&mut room).1 {
+            [] => Self::ZERO,
+            [limb] => Self::from_limb(limb.isqrt()),
+            // Newton's method stops at the rounded root.
+            _ => self.root_estimate(2),
+        }
+    }
+
     /// `2^count` times this.
     pub fn shifted_left(&self, count: usize) -> Self {
         let mut room = 0;
@@ -234,7 +312,8 @@ impl Integer {
         (root.pow(index) == *self).then_some(root)
     }
 
-    /// The `index`-th root of a positive number, right if it is an integer.
+    /// The `index`-th root of a positive number, right if it is an integer. Roots
+    /// above 32 bits are rounded down.
     fn root_estimate(&self, index: u32) -> Self {
         let mut room = 0;
         let limbs = self.parts(&mut room).1;
@@ -533,6 +612,36 @@ mod tests {
         assert_eq!(Integer::ZERO.exact_root(5), Some(Integer::ZERO));
         assert_eq!(Integer::from(8).exact_root(0), None);
         assert_eq!(Integer::from(2).pow(9999).exact_root(9999), Some(2.into()));
+    }
+
+    #[test]
+    fn powers_are_split_off() {
+        for (number, index, outside, inside) in [
+            ("0", 2, "0", "1"),
+            ("1", 2, "1", "1"),
+            ("72", 2, "6", "2"),
+            ("1018081", 2, "1009", "1"), // 1009², above the primes tried
+            ("54", 3, "3", "2"),
+            ("994009", 2, "997", "1"), // the largest prime tried
+            (
+                "400000000000000000000000000000000000000000",
+                2,
+                "200000000000000000000",
+                "10",
+            ),
+        ] {
+            let split = integer(number).split_power(index);
+            assert_eq!(split, (integer(outside), integer(inside)), "{number}");
+        }
+        for sample in samples().iter().map(Integer::abs) {
+            for index in [2, 3] {
+                let (outside, inside) = sample.split_power(index);
+                assert_eq!(&outside.pow(index) * &inside, sample);
+            }
+            let root = sample.sqrt_floor();
+            let above = &root + &Integer::ONE;
+            assert!(&root * &root <= sample && &above * &above > sample);
+        }
     }
 
     #[test]

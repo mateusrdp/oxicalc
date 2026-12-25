@@ -109,6 +109,62 @@ component ResultCard inherits Rectangle {
     }
 }
 
+// The modes, scientific mode's topics and the setup in one row. They are not needed
+// often, so they are no larger than the keypad's keys.
+component Header inherits Rectangle {
+    in property <int> mode;
+    in property <int> topic;
+    callback set-mode(int);
+    callback set-topic(int);
+    callback settings;
+
+    // Every button keeps its place, whether the topics are there or not.
+    property <length> slot: (self.width - 7 * Theme.gap) / 8;
+    pure function place(index: int) -> length {
+        return index * (root.slot + Theme.gap);
+    }
+
+    height: Theme.touch ? 36px : 28px;
+
+    for label[i] in ["BASIC", "SCIENTIFIC", "FINANCE"]: Tile {
+        x: root.place(i);
+        width: root.slot;
+        height: 100%;
+        label: label;
+        symbol: ["±", "ƒ", "$"][i];
+        font-weight: i == root.mode ? 700 : 400;
+        base: i == root.mode ? Theme.accent : Theme.surface;
+        label-color: i == root.mode ? Theme.on-accent : Theme.muted;
+        clicked => { root.set-mode(i); }
+    }
+
+    for label[i] in root.mode == 1 ? ["CALC", "STAT", "MATRIX", "GRAPH"] : []: Tile {
+        x: root.place(i + 3);
+        width: root.slot;
+        height: 100%;
+        label: label;
+        symbol: ["√", "σ", "[ ]", "∿"][i];
+        base: i == root.topic ? Theme.tinted(Theme.accent) : transparent;
+        label-color: i == root.topic ? Theme.accent : Theme.muted;
+        border-width: i == root.topic ? 1px : 0px;
+        border-color: Theme.accent;
+        clicked => { root.set-topic(i); }
+    }
+
+    Tile {
+        x: root.place(7);
+        width: root.slot;
+        height: 100%;
+        label: "SETUP";
+        symbol: "⚙";
+        base: transparent;
+        border-width: 1px;
+        border-color: Theme.outline;
+        label-color: Theme.muted;
+        clicked => { root.settings(); }
+    }
+}
+
 // The line between the canvas and the keypad: dragging it resizes both.
 component Splitter inherits Rectangle {
     // Called with the distance from where the drag started.
@@ -373,49 +429,12 @@ export component AppWindow inherits Window {
                 horizontal-stretch: 1;
                 spacing: root.spacing;
 
-                HorizontalLayout {
-                    spacing: Theme.gap;
-
-                    for label[i] in ["BASIC", "SCIENTIFIC", "FINANCE"]: Tile {
-                        height: Theme.target(32px);
-                        horizontal-stretch: 3;
-                        label: label;
-                        symbol: ["±", "ƒ", "$"][i];
-                        font-size: 18px;
-                        font-weight: i == root.mode ? 700 : 400;
-                        base: i == root.mode ? Theme.accent : Theme.surface;
-                        label-color: i == root.mode ? Theme.on-accent : Theme.muted;
-                        clicked => { root.set-mode(i); }
-                    }
-
-                    Tile {
-                        height: Theme.target(32px);
-                        horizontal-stretch: 2;
-                        label: "SETUP";
-                        symbol: "⚙";
-                        base: transparent;
-                        border-width: 1px;
-                        border-color: Theme.outline;
-                        label-color: Theme.muted;
-                        clicked => { root.run(Command.settings, ""); }
-                    }
-                }
-
-                if root.mode == 1: HorizontalLayout {
-                    spacing: Theme.gap;
-
-                    for label[i] in ["CALC", "STAT", "MATRIX", "GRAPH"]: Tile {
-                        height: Theme.target(28px);
-                        horizontal-stretch: 1;
-                        label: label;
-                        symbol: ["√", "σ", "[ ]", "∿"][i];
-                        font-size: 16px;
-                        base: i == root.topic ? Theme.tinted(Theme.accent) : Theme.surface;
-                        label-color: i == root.topic ? Theme.accent : Theme.muted;
-                        border-width: i == root.topic ? 1px : 0px;
-                        border-color: Theme.accent;
-                        clicked => { root.set-topic(i); }
-                    }
+                Header {
+                    mode: root.mode;
+                    topic: root.topic;
+                    set-mode(index) => { root.set-mode(index); }
+                    set-topic(index) => { root.set-topic(index); }
+                    settings => { root.run(Command.settings, ""); }
                 }
 
                 // SETUP has these too, so a small screen can leave them out.
@@ -423,7 +442,7 @@ export component AppWindow inherits Window {
                     spacing: Theme.gap;
 
                     Tile {
-                        height: Theme.target(26px);
+                        height: Theme.touch ? 36px : 26px;
                         horizontal-stretch: 1;
                         label: root.angle;
                         symbol: root.angle == "DEG" ? "360°" : "2π";
@@ -433,7 +452,7 @@ export component AppWindow inherits Window {
                     }
 
                     Tile {
-                        height: Theme.target(26px);
+                        height: Theme.touch ? 36px : 26px;
                         horizontal-stretch: 1;
                         label: root.number-format;
                         symbol: root.number-format == "DECIMAL" ? "0.5" : "½";
@@ -443,7 +462,7 @@ export component AppWindow inherits Window {
                     }
 
                     Tile {
-                        height: Theme.target(26px);
+                        height: Theme.touch ? 36px : 26px;
                         horizontal-stretch: 1;
                         label: root.notation;
                         symbol: root.notation == "NORMAL" ? "1000" : root.notation == "SCI" ? "10ⁿ" : "10³ⁿ";

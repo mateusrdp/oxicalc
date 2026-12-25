@@ -12,6 +12,7 @@ mod stats;
 use oxicalc_core::Number;
 
 use crate::form::Form;
+use crate::math::matrix::Matrix;
 use crate::model::Model;
 
 /// What a successful submit leads to. All of them close the panel.
@@ -23,11 +24,21 @@ pub enum Outcome {
         card: String,
         value: Option<Number>,
     },
+    /// Show `name = value`, which also becomes `ans`.
+    Value {
+        name: String,
+        value: Number,
+    },
     /// Show a card holding a table: a heading over columns of values, one per
     /// line.
     Grid {
         heading: String,
         columns: Vec<String>,
+    },
+    /// Show a card holding a matrix.
+    Matrix {
+        heading: String,
+        matrix: Matrix,
     },
 }
 
@@ -208,13 +219,14 @@ fn labelled<T>(label: &str, result: Result<T, String>) -> Result<T, String> {
     result.map_err(|error| format!("{label}: {error}"))
 }
 
-/// Values separated by commas or spaces. Each may be an expression without
-/// either, e.g. `1/3`.
+/// The parts of a text that are separated by commas or spaces.
+fn items(text: &str) -> impl Iterator<Item = &str> {
+    text.split([',', ' ']).filter(|item| !item.is_empty())
+}
+
+/// A value for each of the [`items`], which may be expressions such as `1/3`.
 fn value_list(text: &str, model: &Model) -> Result<Vec<Number>, String> {
-    text.split([',', ' '])
-        .filter(|item| !item.is_empty())
-        .map(|item| model.value(item))
-        .collect()
+    items(text).map(|item| model.value(item)).collect()
 }
 
 /// [`value_list`] for numerical methods.

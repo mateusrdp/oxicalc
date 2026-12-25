@@ -192,6 +192,8 @@ mod tests {
         assert_eq!(model.number(&sum), Ok((INPUT_LENGTH_LIMIT / 2) as f64));
         let postfix = format!("1{}", "%".repeat(INPUT_LENGTH_LIMIT - 1));
         assert_eq!(model.number(&postfix), Ok(0.0));
+        let roots = format!("{}2", "√".repeat(500));
+        assert_eq!(model.number(&roots), Ok(1.0));
         let nested = "sin(".repeat(INPUT_LENGTH_LIMIT / 4);
         assert!(model.evaluate(&nested).is_err());
     }

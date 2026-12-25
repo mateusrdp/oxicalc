@@ -1,37 +1,12 @@
-//! Matrix arithmetic. Every result is finite: a computation that leaves the
+//! Matrices of floats (D-049). Every result is finite: a computation that leaves the
 //! range of `f64` is an error, so `inf` and `NaN` never reach the screen.
-
-use std::fmt;
 
 use nalgebra::DMatrix;
 use nalgebra::linalg::LU;
 
+use super::{MatrixError, require};
+
 pub type Matrix = DMatrix<f64>;
-
-/// Most rows or columns a matrix may have (D-048).
-pub const MAX_SIZE: usize = 10;
-
-/// Why a matrix computation has no answer. The display form is ready for the UI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MatrixError {
-    Singular,
-    NotSquare,
-    SizeMismatch,
-    Overflow,
-}
-
-impl fmt::Display for MatrixError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::Singular => "ERR: SINGULAR",
-            Self::NotSquare => "ERR: NOT SQUARE",
-            Self::SizeMismatch => "ERR: SIZE MISMATCH",
-            Self::Overflow => "ERR: OVERFLOW",
-        })
-    }
-}
-
-impl std::error::Error for MatrixError {}
 
 pub fn add(a: &Matrix, b: &Matrix) -> Result<Matrix, MatrixError> {
     require(a.shape() == b.shape(), MatrixError::SizeMismatch)?;
@@ -57,9 +32,9 @@ pub fn divide(a: &Matrix, b: &Matrix) -> Result<Matrix, MatrixError> {
     finite(factors.solve(a).ok_or(MatrixError::Singular)?)
 }
 
+/// `a` must be square.
 pub fn inverse(a: &Matrix) -> Result<Matrix, MatrixError> {
-    require(a.is_square(), MatrixError::NotSquare)?;
-    divide(&identity(a.nrows()), a)
+    divide(&Matrix::identity(a.nrows(), a.nrows()), a)
 }
 
 /// Zero for a matrix that [`inverse`] reports as singular.
@@ -82,14 +57,6 @@ pub fn determinant(a: &Matrix) -> Result<f64, MatrixError> {
     let value = libm::ldexp(mantissa, exponent);
     require(value.is_finite(), MatrixError::Overflow)?;
     Ok(value)
-}
-
-pub fn transpose(a: &Matrix) -> Matrix {
-    a.transpose()
-}
-
-pub fn identity(size: usize) -> Matrix {
-    Matrix::identity(size, size)
 }
 
 /// Reduced row echelon form, by Gauss–Jordan elimination with partial pivoting.
@@ -160,7 +127,7 @@ impl Factors {
     /// testing the pivots is not enough; unlike `‖a‖·‖a⁻¹‖`, this condition
     /// number also ignores how the rows are scaled.
     fn is_singular(&self, a: &Matrix) -> bool {
-        let Some(inverse) = self.solve(&identity(a.nrows())) else {
+        let Some(inverse) = self.solve(&Matrix::identity(a.nrows(), a.nrows())) else {
             return true;
         };
         let product = inverse.abs() * a.abs();
@@ -169,10 +136,6 @@ impl Factors {
         // such rather than as singular.
         condition.is_finite() && condition * a.nrows() as f64 * f64::EPSILON >= 1.0
     }
-}
-
-fn require(condition: bool, error: MatrixError) -> Result<(), MatrixError> {
-    if condition { Ok(()) } else { Err(error) }
 }
 
 fn finite(m: Matrix) -> Result<Matrix, MatrixError> {
@@ -185,7 +148,12 @@ mod tests {
     //! Expected values come from closed forms or exact hand arithmetic, never
     //! from the code under test.
 
+    use super::super::MAX_SIZE;
     use super::*;
+
+    fn identity(size: usize) -> Matrix {
+        Matrix::identity(size, size)
+    }
 
     fn matrix(rows: &[&[f64]]) -> Matrix {
         Matrix::from_fn(rows.len(), rows[0].len(), |i, j| rows[i][j])
@@ -240,11 +208,6 @@ mod tests {
             &matrix(&[&[58.0, 64.0], &[139.0, 154.0]]),
             0.0,
         );
-        assert_eq!(
-            transpose(&a),
-            matrix(&[&[1.0, 4.0], &[2.0, 5.0], &[3.0, 6.0]])
-        );
-        assert_eq!(identity(2), matrix(&[&[1.0, 0.0], &[0.0, 1.0]]));
     }
 
     #[test]
@@ -375,7 +338,6 @@ mod tests {
         assert_eq!(determinant(&four), Ok(4.0));
         assert_eq!(inverse(&four), Ok(matrix(&[&[0.25]])));
         assert_eq!(rref(&four), Ok(identity(1)));
-        assert_eq!(transpose(&four), four);
     }
 
     #[test]

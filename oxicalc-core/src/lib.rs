@@ -5,7 +5,8 @@
 //! [`evaluate`] does both for one-shot calculations.
 //!
 //! [`FloatDomain`] computes with `f64` and suits methods that evaluate a tree
-//! thousands of times. [`ExactDomain`] keeps fractions and multiples of π exact.
+//! thousands of times. [`ExactDomain`] keeps fractions, square roots and multiples of π
+//! exact.
 
 mod domain;
 mod error;
@@ -18,7 +19,9 @@ mod tokenizer;
 pub use domain::{AngleUnit, Domain, FloatDomain};
 pub use error::CalcError;
 pub use eval::Variables;
-pub use exact::{ExactDomain, Integer, MAX_BITS, Number, Rational};
+pub use exact::{
+    ExactDomain, Integer, MAX_BITS, MAX_ROOT_BITS, MAX_TERMS, Number, Rational, Surd, Term,
+};
 pub use function::Function;
 pub use parser::{BinaryOp, DEFAULT_MAX_DEPTH, Expr, MAX_DEPTH_LIMIT, UnaryOp, parse};
 
