@@ -1375,3 +1375,102 @@ integral between complex limits needs a path. `deriv(sqrt(x),x,-1)` therefore st
   longest input line, and a function in a derivative or an integral 512, because slopes of slopes
   are four values.
 - The parser keeps the height of the last tree in one field. The deepest inputs take 0.5 MB.
+
+## D-094 — Surfaces are drawn by our own renderer into an `Image` (accepted, 2026-12-25)
+
+Milliseconds per frame for handing a picture over, on two cloud cores. "Empty" is the same window
+without a picture, so the difference is the hand-over. femtovg, the default, ran on Mesa's CPU
+driver, so a real GPU only gets faster. Each frame was asked for as soon as the last one was shown.
+
+| | Renderer | 400×500 | 1200×700 | 1800×900 |
+|---|---|---|---|---|
+| Empty | software | 0.1 | 0.5 | 1.0 |
+| RGBA, new buffer each time | software | 0.8 | 3.0 | 5.8 |
+| RGBA, two buffers in turns | software | 0.7 | 2.5 | 4.9 |
+| RGB | software | 0.4 | 1.4 | 2.6 |
+| Empty | femtovg | 1.0 | 2.9 | 5.4 |
+| RGBA, new buffer each time | femtovg | 1.5 | 6.1 | 11.6 |
+| RGBA, two buffers in turns | femtovg | 1.4 | 6.0 | 10.7 |
+| RGB | femtovg | 1.8 | 7.1 | 14.0 |
+
+Drawing 64×64 cells of 10·sin(r)/r on the same cores takes 0.7, 1.3 and 1.8 ms, and four such
+surfaces 2.6, 3.9 and 5.1 ms.
+
+- **On a real phone it could not be measured**: there is none here, and the emulators' times say
+  nothing about one. A phone's plot has about 1080×900 pixels, a little more than 1200×700.
+- **RGBA in two buffers that take turns.** The window still holds one while the next is drawn. RGB is
+  faster with the software renderer only and would need the box and its colours in the picture.
+- **No reduced quality while turning.** Four ordinary surfaces with the hand-over stay below 16 ms
+  even at 1800×900 without a GPU. Four with walls everywhere do not: tan(x)+y takes 14 ms there and
+  4·sin(5x)·cos(5y) 21 ms, plus the hand-over. Switching to a coarser picture would need to know when a gesture has ended, and the
+  surface would jump then.
+- **At most 1.62 million pixels**, which are 1800×900. Slint enlarges the picture of a larger plot.
+- **Each core draws a band of rows**, with threads from the standard library. That halves the time
+  on two cores. Bands share nothing, so there is nothing to lock.
+- **One sample per pixel.** Outlines are not smoothed. The lines on a surface are, because each
+  pixel knows its distance to the next one. Four samples would take three times as long.
+- **Parallel projection**: depth, brightness and place are linear over a triangle, and lengths can
+  be compared anywhere.
+- **The box is a `Path` behind the picture and its numbers are `Text`**: sharp, and in the colours of
+  the theme. Only its three far sides have lines, so none can be in front of a surface.
+- As for curves, the picture is asked for when a frame is drawn (D-050), without a timer.
+
+## D-095 — 3D has functions of its own (accepted, 2026-12-25)
+
+- **Z1–Z4 in an editor of their own**, with `x` and `y` open. `Model::function` gets the names that stay
+  open; in Y= that is still only `x`, and `y` the variable it has always been.
+- **A key 3D, and 2D there**, or `3` and `2` on the keyboard. A fifth topic would not have fit the
+  header's row (D-077), and one key that toggles would not say what it leads to.
+- **A window of its own**, x, y and z from −10 to 10. Zooming scales all three.
+- **`graph.toml`** gets `view` (`"2d"` or `"3d"`), `[[surfaces]]` and `[space]`. All of them may be missing, so
+  files of v0.12 load unchanged. As in 2D, the view reached by turning and zooming is not saved.
+- 3D has no table and no area; their keys are left out, and their shortcuts do nothing.
+
+## D-096 — Surfaces end at poles, jumps, gaps and the box (accepted, 2026-12-25)
+
+- **64×64 cells.** Along each edge between two corners, the rules of D-052 apply: a change that does
+  not shrink with the distance is a break, and where one side has no value, the end of the domain is
+  located. 20 halvings are enough, because a cell is ten pixels wide and not one.
+- **The top and the bottom of the box are ends too.** They are located on the function and not on the
+  triangle, which would make the opening around a pole jagged.
+- **One rule for every cell:** go around it, collect the points in the box, start a new piece at
+  every break. Whatever pieces come out are convex, so no table of cases is needed.
+- A hole of a single point, as in sin(r)/r, cannot be seen.
+- **Not noticed:** what fits between the corners, and jumps lower than 2.7 % of the box.
+- **Tested** against areas known by hand: the ground that a dome, a bowl, a wall and the space
+  between poles cover.
+
+## D-097 — Work is shared over the grid (accepted, 2026-12-25)
+
+- As in D-091, all surfaces share 24 million steps. Every corner may take the same part of two
+  thirds, all corners come first, and what is left is for looking between them. When that is used up,
+  the surface gets coarser edges and not holes.
+- **Every value counts, not only integrals.** Curves have up to 1800 values each and a surface up to
+  100 000. `Expr::steps` in the engine says what one takes.
+- **A function too long for 64×64 cells gets fewer**, down to 4×4.
+- **Measured:** four surfaces of nested integrals that never converge are sampled in 0.05 s, and four
+  rows full of 999nCr499, the slowest that fits, in 0.15 s. Turning them does not sample again.
+
+## D-098 — Turning, trace and gestures in 3D (accepted, 2026-12-25)
+
+- **One finger or the mouse turns**, half a turn per width. The front of the plot follows. The z axis
+  stays upright, and the tilt ends at 90 degrees above and below.
+- **Two fingers only zoom**, around the trace cursor or the middle. The box fills the plot, so there is
+  no other place to zoom at. A tap is told from a drag and a pinch by the same code as in 2D.
+- **A tap traces the surface that is seen there**, and does nothing beside them.
+- **Arrow keys move along the axis that is closest to their direction on the screen.** Fixed axes
+  would send the cursor left with ▶ once the plot is turned round. Without a cursor they turn by 10
+  degrees.
+- **N, or the key Z▶, goes to the next surface.** ▲ and ▼ do that in 2D, but are needed here.
+- **z and both slopes are shown**, on the plot. Together with x and y, the line above would be too
+  long for a phone. The slopes come from `deriv` with the other variable held still, and tell where a
+  lowest or highest point is.
+- A cursor behind a surface is pale. Its values are right all the same.
+
+## D-099 — A missing real value stays missing (accepted, 2026-12-25)
+
+- `max(sqrt(-4),1)` was 1 in every version so far, because `f64::max` ignores a NaN. It is ERR: NONREAL ANS now, like
+  every other operation on √−4.
+- `min`, `x^0`, `1^x` and `nthroot(x,1)` had the same fault and are corrected with it.
+- It costs 2 of about 500 instructions per value of a graph.
+- Curves of such functions now have a gap where they had a wrong value.
