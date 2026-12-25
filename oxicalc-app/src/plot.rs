@@ -57,8 +57,9 @@ impl Curve {
     }
 }
 
-/// Everything the curves were made from.
-pub type Sources = (Functions, Settings, Variables, Option<Number>);
+/// Everything the curves were made from: functions, evaluation settings, variables, `ans`,
+/// and whether `i` is hidden.
+pub type Sources = (Functions, Settings, Variables, Option<Number>, bool);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Trace {
@@ -465,7 +466,13 @@ mod tests {
         let mut plot = Plot::default();
         plot.set_curves(
             curves.collect(),
-            (Functions::default(), settings, Variables::default(), None),
+            (
+                Functions::default(),
+                settings,
+                Variables::default(),
+                None,
+                false,
+            ),
         );
         plot
     }

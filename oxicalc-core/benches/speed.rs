@@ -1,13 +1,14 @@
-//! Times of the two domains: `cargo bench -p oxicalc-core`. The first group is what
+//! Times of the domains: `cargo bench -p oxicalc-core`. The first group is what
 //! drawing graphs and solving depend on, the second what Enter waits for, and the
-//! third the slowest input lines found within the size and length limits.
+//! third the slowest input lines found within the size and length limits. Complex numbers
+//! have both kinds of line at the end.
 
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use oxicalc_core::{
-    AngleUnit, DEFAULT_MAX_DEPTH, ExactDomain, FloatDomain, MAX_ROOT_BITS, Number, Settings,
-    evaluate, parse,
+    AngleUnit, ComplexDomain, DEFAULT_MAX_DEPTH, Domain, ExactDomain, FloatDomain, MAX_ROOT_BITS,
+    Number, Settings, evaluate, parse,
 };
 
 /// The best of several runs, which is the one least disturbed by the system.
@@ -33,7 +34,7 @@ fn main() {
         });
     }
 
-    println!("One input line, as floats and exact");
+    println!("One input line, as floats, exact, and with complex results on");
     for line in [
         "1/3+5/7",
         "2+3*4",
@@ -42,14 +43,9 @@ fn main() {
         "(1+sqrt(5))/2",
         "1/(sqrt(2)+sqrt(3))",
     ] {
-        time(&format!("{line} (float)"), 20_000, || {
-            let value = evaluate::<FloatDomain>(black_box(line), Settings::default(), &|_| None);
-            let _ = black_box(value);
-        });
-        time(&format!("{line} (exact)"), 20_000, || {
-            let value = evaluate::<ExactDomain>(black_box(line), Settings::default(), &|_| None);
-            let _ = black_box(value);
-        });
+        time_line::<FloatDomain>(line, "float");
+        time_line::<ExactDomain>(line, "exact");
+        time_line::<ComplexDomain>(line, "complex");
     }
 
     println!("The slowest lines of 1024 characters, exact");
@@ -62,9 +58,16 @@ fn main() {
             "({a}+({a}+1)sqrt({p})-({a}+2)sqrt({q})+({a}+3)sqrt({r}))/{b}"
         ))
     };
+    let (a, b) = (large([2, 3, 6], 3), large([2, 3, 6], 7));
+    let complex = [
+        ("a", Number::complex(a.clone(), b.clone())),
+        ("b", Number::complex(b.clone(), a.clone())),
+        ("p", exact("7^3500+5^4000*i")),
+        ("q", exact("(3^6000+2i)/7^3400")),
+    ];
     let variables = [
-        ("a", large([2, 3, 6], 3)),
-        ("b", large([2, 3, 6], 7)),
+        ("a", a),
+        ("b", b),
         ("c", large([5, 7, 11], 9)),
         ("p", exact("9^1000*π")),
     ];
@@ -83,19 +86,65 @@ fn main() {
         "1/(√2+√3+√5+√7)+",
         "√999999999989*√999999999961+",
     ] {
-        let line = format!("{}1", part.repeat(1023 / part.len()));
-        time(part, 1, || {
-            let value = evaluate::<ExactDomain>(&line, Settings::default(), &|name| {
-                let variable = variables.iter().find(|(known, _)| *known == name);
-                variable.map(|(_, value)| value.clone())
-            });
-            let _ = black_box(value);
-        });
+        time_long_line::<ExactDomain>(part, &variables);
+    }
+
+    println!("Complex input lines");
+    for line in [
+        "(1+i)^2",
+        "(1/3+5i/7)*(2-i)",
+        "sqrt(3+4i)",
+        "e^(i*pi/3)",
+        "ln(2+3i)",
+        "asin(2+3i)",
+        "(1+i)^(2-i)",
+    ] {
+        time_line::<ComplexDomain>(line, "complex");
+    }
+
+    println!("The slowest complex lines of 1024 characters");
+    for part in [
+        "a*b+",
+        "a/b+",
+        "a^9+",
+        "√a+",
+        "abs(a)+",
+        "arg(a)+",
+        "p*q+",
+        "p/q+",
+        "1/q+",
+        "√q+",
+        "abs(q)+",
+        "q^.5+",
+        "i^999999999+",
+        "(3+4i)^9999+",
+        "(√2+i√3)^999+",
+    ] {
+        time_long_line::<ComplexDomain>(part, &complex);
     }
 }
 
+fn time_line<D: Domain>(line: &str, domain: &str) {
+    time(&format!("{line} ({domain})"), 20_000, || {
+        let value = evaluate::<D>(black_box(line), Settings::default(), &|_| None);
+        let _ = black_box(value);
+    });
+}
+
+/// `part` as often as a line has room for.
+fn time_long_line<D: Domain<Value = Number>>(part: &str, variables: &[(&str, Number)]) {
+    let line = format!("{}1", part.repeat(1023 / part.chars().count()));
+    time(part, 1, || {
+        let value = evaluate::<D>(&line, Settings::default(), &|name| {
+            let variable = variables.iter().find(|(known, _)| *known == name);
+            variable.map(|(_, value)| value.clone())
+        });
+        let _ = black_box(value);
+    });
+}
+
 fn exact(input: &str) -> Number {
-    let value = evaluate::<ExactDomain>(input, Settings::default(), &|_| None).unwrap();
+    let value = evaluate::<ComplexDomain>(input, Settings::default(), &|_| None).unwrap();
     assert!(!matches!(value, Number::Float(_)), "{input}");
     value
 }

@@ -3,7 +3,7 @@
 
 use oxicalc_core::Number;
 
-use crate::config::{Notation, NumberFormat};
+use crate::config::Style;
 use crate::format::{format_entry, format_number};
 use crate::math::matrix::Matrix;
 
@@ -11,7 +11,7 @@ use crate::math::matrix::Matrix;
 pub struct Card {
     content: Content,
     /// How the values are written.
-    display: (Notation, NumberFormat),
+    style: Style,
     text: String,
     columns: Vec<String>,
 }
@@ -42,11 +42,11 @@ impl Card {
         self.write();
     }
 
-    /// Write the values in this notation. Does nothing if they already are, because
+    /// Write the values in this style. Does nothing if they already are, because
     /// this is called with every key press.
-    pub fn set_display(&mut self, notation: Notation, number_format: NumberFormat) {
-        if self.display != (notation, number_format) {
-            self.display = (notation, number_format);
+    pub fn set_style(&mut self, style: Style) {
+        if self.style != style {
+            self.style = style;
             self.write();
         }
     }
@@ -63,13 +63,13 @@ impl Card {
     }
 
     fn write(&mut self) {
-        let (notation, number_format) = self.display;
+        let style = self.style;
         self.columns.clear();
         self.text = match &self.content {
             Content::Empty => String::new(),
             Content::Text(text) => text.clone(),
             Content::Value { name, value } => {
-                format!("{name} = {}", format_number(value, notation, number_format))
+                format!("{name} = {}", format_number(value, style))
             }
             Content::Grid { heading, columns } => {
                 self.columns.clone_from(columns);
@@ -78,7 +78,7 @@ impl Card {
             Content::Matrix { heading, matrix } => {
                 self.columns.extend(matrix.column_iter().map(|column| {
                     let entries = column.iter();
-                    let entries = entries.map(|v| format_entry(v, notation, number_format));
+                    let entries = entries.map(|v| format_entry(v, style));
                     entries.collect::<Vec<_>>().join("\n")
                 }));
                 heading.clone()

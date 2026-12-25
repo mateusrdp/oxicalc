@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use oxicalc_core::{CalcError, ExactDomain, Expr, FloatDomain, Number, parse};
+use oxicalc_core::{CalcError, ComplexDomain, ExactDomain, Expr, FloatDomain, Number, parse};
 
 use crate::config::Config;
 use crate::constants;
@@ -45,15 +45,25 @@ impl Model {
 
     /// Evaluate with the current settings, `ans` and the stored variables.
     pub fn evaluate(&self, expression: &str) -> Result<Number, CalcError> {
-        oxicalc_core::evaluate::<ExactDomain>(expression, self.config.evaluation(), &|name| {
-            self.value_of(name)
-        })
+        let (settings, variables) = (self.config.evaluation(), |name: &str| self.value_of(name));
+        if self.config.is_complex() {
+            return oxicalc_core::evaluate::<ComplexDomain>(expression, settings, &variables);
+        }
+        match oxicalc_core::evaluate::<ExactDomain>(expression, settings, &variables)? {
+            // A variable or `ans` from when complex results were on.
+            Number::Complex(_) => Err(CalcError::NonReal),
+            value => Ok(value),
+        }
     }
 
     /// Parse a function of x. Everything else it refers to is filled in now. It is
     /// meant to be evaluated thousands of times, which only floats are fit for.
     pub fn function(&self, expression: &str) -> Result<Expr<f64>, CalcError> {
         let mut function = parse::<FloatDomain>(expression, self.config.max_expression_depth())?;
+        let is_real = |name: &str| !matches!(self.value_of(name), Some(Number::Complex(_)));
+        function
+            .check_variables(&|name| name == "x" || is_real(name))
+            .map_err(|_| CalcError::NonReal)?;
         let value = |name: &str| self.value_of(name).map(|value| value.to_f64());
         function.bind(&|name| (name != "x").then(|| value(name)).flatten());
         function.check_variables(&|name| name == "x")?;
@@ -69,6 +79,7 @@ impl Model {
             settings,
             self.variables.clone(),
             self.ans.clone(),
+            self.config.is_complex(),
         );
         if self.plot.is_made_from(&sources) {
             return;
@@ -92,8 +103,21 @@ impl Model {
         }
         match name.strip_prefix('{').and_then(|n| n.strip_suffix('}')) {
             Some(constant) => constants::value(constant).map(Number::Float),
-            None => self.variables.get(name).cloned(),
+            None => self.variable(name).cloned(),
         }
+    }
+
+    /// The variable `name`, unless `i` is the imaginary unit and hides it.
+    pub fn variable(&self, name: &str) -> Option<&Number> {
+        self.is_variable(name)
+            .then(|| self.variables.get(name))
+            .flatten()
+    }
+
+    /// Whether `name` can hold a value.
+    pub fn is_variable(&self, name: &str) -> bool {
+        let is_unit = self.config.is_complex() && name.eq_ignore_ascii_case("i");
+        Variables::key(name).is_some() && !is_unit
     }
 
     /// Evaluate a form field, which must come out as a number in the range of
@@ -117,21 +141,20 @@ impl Model {
 
     /// Render the value of an expression in the configured notation.
     pub fn format_number(&self, value: &Number) -> String {
-        let (notation, number_format) = self.config.display();
-        format_number(value, notation, number_format)
+        format_number(value, self.config.display())
     }
 
     /// Render the result of a numerical method in the configured notation.
     pub fn format(&self, value: f64) -> String {
-        let (notation, number_format) = self.config.display();
-        format_result(value, notation, number_format)
+        let style = self.config.display();
+        format_result(value, style.notation, style.number_format)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::INPUT_LENGTH_LIMIT;
+    use crate::config::{ComplexResults, INPUT_LENGTH_LIMIT};
 
     fn model() -> Model {
         let mut config = Config::default();
@@ -182,6 +205,34 @@ mod tests {
         let at = |x| function.eval::<FloatDomain>(oxicalc_core::AngleUnit::Rad, &|_| Some(x));
         assert_eq!(at(10.0), Ok(32.0));
         assert!(model.function("x+b").is_err());
+    }
+
+    #[test]
+    fn numerical_methods_refuse_complex_values() {
+        let mut model = model();
+        model
+            .config
+            .update(|config| config.complex_results = ComplexResults::Rectangular);
+        let value = model.evaluate("3+4i").unwrap();
+        model.ans = Some(value.clone());
+        model.variables.update(|v| {
+            v.set("z", value);
+            v.set("i", 5.0.into());
+        });
+        assert_eq!(model.number("abs(z)"), Ok(5.0));
+        assert_eq!(model.number("z"), Err("ERR: NONREAL ANS".into()));
+        // min and max of floats would ignore a NaN.
+        for function in ["min(z,x)", "ans+x"] {
+            assert_eq!(model.function(function), Err(CalcError::NonReal));
+        }
+        assert!(model.function("2i+x").is_err(), "i is hidden");
+        model
+            .config
+            .update(|config| config.complex_results = ComplexResults::Off);
+        assert_eq!(model.number("2i"), Ok(10.0));
+        for input in ["z", "ans", "z+1", "min(z,1)"] {
+            assert_eq!(model.evaluate(input), Err(CalcError::NonReal));
+        }
     }
 
     /// The largest limits must not let any input overflow the stack.

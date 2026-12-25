@@ -35,16 +35,28 @@ From the first to be applied to the last. Operators in the same row run from lef
 | Function | Result | Accepts |
 |---|---|---|
 | `sin(x)`, `cos(x)`, `tan(x)` | Trigonometric functions, in the current angle unit | Any x; `tan` not at odd multiples of 90° |
-| `asin(x)`, `acos(x)` | Angle in the current unit | −1 to 1 |
+| `asin(x)`, `acos(x)` | Angle in the current unit | −1 to 1 * |
 | `atan(x)` | Angle in the current unit | Any x |
-| `ln(x)`, `log(x)` | Logarithm to base e, base 10 | x > 0 |
+| `ln(x)`, `log(x)` | Logarithm to base e, base 10 | x > 0 * |
 | `exp(x)` | eˣ | Any x |
-| `sqrt(x)` | Square root | x ≥ 0 |
-| `nthroot(n,x)` | n-th root | n ≠ 0; negative x only with odd n |
-| `abs(x)` | Size without sign | Any x |
+| `sqrt(x)` | Square root | x ≥ 0 * |
+| `nthroot(n,x)` | n-th root | n ≠ 0; negative x only with odd n * |
+| `abs(x)` | Size without sign; the modulus of a complex number | Any x |
+| `conj(z)`, `real(z)`, `imag(z)` | Conjugate, real part, imaginary part | Any z |
+| `arg(z)` | Angle in the current unit, above −180° and up to 180°. `arg(0)` is 0 | Any z |
 | `int(x)` | Greatest whole number that is not above x | Any x |
 | `round(x)`, `round(x,d)` | x to d digits after the point; without d, a whole number | d from −15 to 15 |
 | `min(a,b)`, `max(a,b)` | Smaller, larger | Exactly two values |
+
+\* With [complex results](scientific-calculator.md#complex-numbers), these take every number, and all but `int`, `round`, `min` and `max` take complex ones. `ln(0)`, `log(0)`, `atan(i)` and `atan(-i)` remain errors.
+
+Where a complex function has several values, the result is the principal one. The cuts, along which it jumps, are those of Mathematica:
+
+| Function | Cut | On the cut |
+|---|---|---|
+| `sqrt`, `ln`, `log`, `arg`, and `^` with a fraction | Negative real numbers | As just above it: `ln(-1)` is πi |
+| `asin`, `acos` | Real numbers beyond −1 and 1 | `asin(2)` is 1.57−1.32i, `asin(-2)` is −1.57+1.32i |
+| `atan` | Multiples of i beyond −i and i | `atan(2i)` is 1.57+0.55i, `atan(-2i)` is −1.57−0.55i |
 
 Halves round away from zero: `round(2.5)` is 3 and `round(-2.5)` is −3.
 
@@ -55,6 +67,7 @@ Halves round away from zero: `round(2.5)` is 3 and `round(-2.5)` is −3.
 | `ans` | The last result, except errors. Numbers calculated in panels count too |
 | `π`, `pi` | π, exact |
 | `e` | Euler's number |
+| `i` | The imaginary unit while complex results are on, otherwise a variable |
 | `a`–`z` | Variables, except `e` |
 | `m` | The memory, and also a variable |
 | `x` | A variable on the input line; the unknown in the solver and in graphs |
@@ -67,6 +80,7 @@ Halves round away from zero: `round(2.5)` is 3 and `round(-2.5)` is −3.
 | Fractions | 10 000 bits, about 3000 digits, above and below the bar |
 | Sums of square roots of fractions | Four terms, 1000 bits (about 300 digits) each, 64 bits under a root |
 | Fractions of π | As fractions |
+| Complex numbers | Each part on its own, as above |
 
 Results beyond that, and all others, are double-precision numbers with 15 to 17 significant digits. Where such a number takes part, the result is one as well.
 
@@ -81,6 +95,7 @@ Results beyond that, and all others, are double-precision numbers with 15 to 17 
 | Exact results shown in full | 400 digits; 20 characters in a matrix |
 | Matrices | 10×10 |
 | Exact polynomials | Degree 40, 512 bits per coefficient |
+| Complex roots of polynomials | Degree 200 |
 | Loan payments, years of depreciation | 1200 |
 
 ## Error messages
@@ -92,7 +107,7 @@ Results beyond that, and all others, are double-precision numbers with 15 to 17 
 | `ERR: ARGUMENT` | Everywhere | Wrong number of values for a function |
 | `ERR: DIVIDE BY 0` | Everywhere | Division by zero, or a price or cost of 0 |
 | `ERR: DOMAIN` | Everywhere | A value the function does not accept |
-| `ERR: NONREAL ANS` | Everywhere | The result is not a real number |
+| `ERR: NONREAL ANS` | Everywhere | The result is not a real number, or a complex one is used where only real ones are possible |
 | `ERR: OVERFLOW` | Everywhere | The result is too large |
 | `ERR: EXPRESSION TOO DEEP` | Everywhere | More nesting than Setup allows |
 | `ERR: NOTHING TO STORE` | Variables | There is no last result yet |
@@ -164,6 +179,7 @@ On a computer, rest the pointer on a key to see its name. Screen readers read th
 | clock, bars, i% | TVM, amortization, interest | NPV, $▼, $+% | NPV and IRR, depreciation, prices |
 | ⌫, AC | Delete, clear | (−) | Negative number |
 | ≈, \|x\|, ⁿ√ | round, abs, nthroot | ␣ | Space |
+| z\* | conj | Re, Im | real, imag |
 
 ## Constants
 

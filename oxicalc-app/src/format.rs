@@ -1,8 +1,14 @@
 //! Text for results and errors.
 
 use crate::approx::faithful_fraction;
-use crate::config::{Notation, NumberFormat};
-use oxicalc_core::{BinaryOp, CalcError, Domain as _, ExactDomain, Integer, Number, Rational};
+use crate::config::{AngleUnit, Notation, NumberFormat, Style};
+use oxicalc_core::{
+    BinaryOp, CalcError, Complex, ComplexDomain, Domain as _, ExactDomain, Function, Imaginary,
+    Integer, Number, Rational,
+};
+
+/// The TI-84's message for a complex result where only real ones are allowed.
+const NON_REAL: &str = "ERR: NONREAL ANS";
 
 /// Longest exact result shown, in characters; 200! still fits. Longer ones are
 /// shown as decimals.
@@ -10,11 +16,64 @@ const LONGEST_EXACT: usize = 400;
 
 /// Format the value of an expression. As fractions, only what is exact is written
 /// that way, so a decimal says that the result was rounded.
-pub fn format_number(value: &Number, notation: Notation, number_format: NumberFormat) -> String {
-    let exact = !matches!(value, Number::Float(_));
-    if exact && number_format == NumberFormat::Frac && decimal_digits(value) <= LONGEST_EXACT {
-        return value.to_string();
+pub fn format_number(value: &Number, style: Style) -> String {
+    let polar = |unit| format_polar(value, unit, style);
+    match value {
+        Number::Complex(z) => style
+            .polar
+            .and_then(polar)
+            .unwrap_or_else(|| format_rectangular(z, style)),
+        value if is_shown_exactly(value, style) => value.to_string(),
+        value => format_decimal(value, style.notation),
     }
+}
+
+fn is_shown_exactly(value: &Number, style: Style) -> bool {
+    !matches!(value, Number::Float(_))
+        && style.number_format == NumberFormat::Frac
+        && decimal_digits(value) <= LONGEST_EXACT
+}
+
+/// `3+4i`. Each part is exact or a decimal of its own.
+fn format_rectangular(z: &Complex, style: Style) -> String {
+    let imaginary = if is_shown_exactly(z.imaginary(), style) {
+        Imaginary(z.imaginary()).to_string()
+    } else {
+        match format_decimal(z.imaginary(), style.notation).as_str() {
+            "1" => "i".into(),
+            "-1" => "-i".into(),
+            decimal => format!("{decimal}i"),
+        }
+    };
+    let real = format_number(z.real(), style);
+    match real.as_str() {
+        "0" => imaginary,
+        _ if imaginary.starts_with('-') => real + &imaginary,
+        _ => format!("{real}+{imaginary}"),
+    }
+}
+
+/// `5∠53.13010235°`, without the sign in radians. `None` if the modulus is too large.
+fn format_polar(value: &Number, unit: AngleUnit, style: Style) -> Option<String> {
+    let part = |function| {
+        let part = ComplexDomain::call(function, std::slice::from_ref(value), unit.into());
+        part.ok().filter(Number::is_finite)
+    };
+    let (modulus, angle) = (part(Function::Abs)?, part(Function::Arg)?);
+    let sign = match unit {
+        AngleUnit::Deg => "°",
+        AngleUnit::Rad => "",
+    };
+    Some(format!(
+        "{}∠{}{sign}",
+        format_number(&modulus, style),
+        format_number(&angle, style)
+    ))
+}
+
+/// A real number with ten digits.
+fn format_decimal(value: &Number, notation: Notation) -> String {
+    let exact = !matches!(value, Number::Float(_));
     let nearest = value.to_f64();
     let is_zero = matches!(value, Number::Exact(x) if x.is_zero());
     if exact && !is_zero && !nearest.is_normal() {
@@ -29,12 +88,12 @@ const LONGEST_ENTRY: usize = 20;
 
 /// [`format_number`] for a table. An exact entry that would make its column hard to
 /// read is an approximation there, and marked as one.
-pub fn format_entry(value: &Number, notation: Notation, number_format: NumberFormat) -> String {
-    let text = format_number(value, notation, number_format);
+pub fn format_entry(value: &Number, style: Style) -> String {
+    let text = format_number(value, style);
     if text.chars().count() <= LONGEST_ENTRY {
         return text;
     }
-    format!("≈{}", format_number(value, notation, NumberFormat::Float))
+    format!("≈{}", format_decimal(value, style.notation))
 }
 
 /// About how many digits an exact number is written with. Counting bits spares long
@@ -62,7 +121,7 @@ fn scaled_parts(x: &Number) -> Parts {
 /// the value, and fall back to `notation` when there is no faithful one.
 pub fn format_result(v: f64, notation: Notation, number_format: NumberFormat) -> String {
     if v.is_nan() {
-        return "ERR: NONREAL ANS".into();
+        return NON_REAL.into();
     }
     if v.is_infinite() {
         return "ERR: OVERFLOW".into();
@@ -101,6 +160,7 @@ pub fn err_message(err: &CalcError) -> &'static str {
     match err {
         CalcError::DivideByZero => "ERR: DIVIDE BY 0",
         CalcError::DomainError => "ERR: DOMAIN",
+        CalcError::NonReal => NON_REAL,
         CalcError::UnknownIdentifier { .. } | CalcError::UnsupportedConstant { .. } => {
             "ERR: UNDEFINED"
         }
@@ -291,7 +351,12 @@ mod tests {
             let settings = oxicalc_core::Settings::default();
             let value =
                 oxicalc_core::evaluate::<oxicalc_core::ExactDomain>(input, settings, &|_| None);
-            format_number(&value.unwrap(), notation, number_format)
+            let style = Style {
+                notation,
+                number_format,
+                polar: None,
+            };
+            format_number(&value.unwrap(), style)
         };
         for (input, fraction, decimal) in [
             ("1/3", "1/3", "0.3333333333"),
@@ -324,6 +389,53 @@ mod tests {
         assert_eq!(eng, "402.3872601E2565");
         let longest = show("200!", Notation::Normal, NumberFormat::Frac);
         assert_eq!(longest.len(), 375);
+    }
+
+    #[test]
+    fn complex_values() {
+        let show = |input, number_format, polar| {
+            let value =
+                oxicalc_core::evaluate::<ComplexDomain>(input, Default::default(), &|_| None);
+            let style = Style {
+                number_format,
+                polar,
+                ..Style::default()
+            };
+            format_number(&value.unwrap(), style)
+        };
+        let (frac, float) = (NumberFormat::Frac, NumberFormat::Float);
+        for (input, fraction, decimal, degrees) in [
+            ("3+4i", "3+4i", "3+4i", "5∠53.13010235°"),
+            ("i", "i", "i", "1∠90°"),
+            ("-i", "-i", "-i", "1∠-90°"),
+            ("1/2-i", "1/2-i", "0.5-i", "√5/2∠-63.43494882°"),
+            ("sqrt(-8)", "2√2i", "2.828427125i", "2√2∠90°"),
+            ("e^(i*π/3)", "1/2+√3i/2", "0.5+0.8660254038i", "1∠60°"),
+            // Each part tells for itself whether it is exact.
+            (
+                "1/3+e*i",
+                "1/3+2.718281828i",
+                "0.3333333333+2.718281828i",
+                "2.738643316∠83.008923°",
+            ),
+            (
+                "1+1E-20i",
+                "1+i/100000000000000000000",
+                "1+1E-20i",
+                "1∠5.729577951E-19°",
+            ),
+            // Real numbers have no angle.
+            ("-2", "-2", "-2", "-2"),
+        ] {
+            assert_eq!(show(input, frac, None), fraction);
+            assert_eq!(show(input, float, None), decimal);
+            assert_eq!(show(input, frac, Some(AngleUnit::Deg)), degrees);
+        }
+        let radians = Some(AngleUnit::Rad);
+        assert_eq!(show("1+i", frac, radians), "√2∠π/4");
+        assert_eq!(show("1+i", float, radians), "1.414213562∠0.7853981634");
+        // The modulus of 10^400·(1+i) is out of range, but not the number.
+        assert_eq!(show("1E400(1+i)", float, radians), "1E400+1E400i");
     }
 
     #[test]

@@ -30,6 +30,8 @@ pub enum CalcError {
     DivideByZero,
     /// An operand outside the function's domain, e.g. `ln(0)` or `2.5!`.
     DomainError,
+    /// A complex number where the domain only has real ones.
+    NonReal,
     /// The numeric domain cannot represent this constant.
     UnsupportedConstant { name: &'static str },
     /// Nesting exceeded the configured limit.
@@ -76,6 +78,7 @@ impl fmt::Display for CalcError {
             ),
             Self::DivideByZero => write!(f, "divide by zero"),
             Self::DomainError => write!(f, "domain error"),
+            Self::NonReal => write!(f, "not a real number"),
             Self::UnsupportedConstant { name } => write!(f, "unsupported constant '{name}'"),
             Self::ExpressionTooDeep { max_depth } => {
                 write!(f, "expression nested deeper than {max_depth} levels")

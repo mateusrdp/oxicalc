@@ -244,7 +244,9 @@ Packaging, fully self-hosted, **no third-party services**:
       an emulator (journal 012)
 - [x] Larger digit keys, and symbols instead of words on keys and tabs, everywhere
 
-Not done: F-Droid (D-064), and a check on real devices, a low-end one above all.
+Checked on a real phone since: the owner uses the Android app there, and it works well.
+
+Not done: F-Droid (D-064).
 
 ## v0.9 — Exact arithmetic + algebraic solving  (hard) — done (D-066 to D-070, journal 013)
 
@@ -280,3 +282,49 @@ Not done: exact matrices, and square roots outside of polynomials, which stay de
 
 Out of scope: nested radicals and cube roots outside of polynomials, a CAS, complex
 numbers.
+
+## v0.11 — Complex numbers  (hard) — done (D-080 to D-085, journal 015)
+
+A setting in SETUP, "Complex results": off (the default), a+bi or r∠θ.
+
+- [x] Off, everything behaves as before: `sqrt(-4)` is ERR: NONREAL ANS and `i` is a variable
+- [x] On, `i` is the imaginary unit. A variable stored as `i` stays in the file but is hidden
+- [x] r∠θ changes the display only and uses the current angle unit. Files hold a+bi
+- [x] The engine: a complex `Number` whose parts are exact independently of each other, and a
+      `ComplexDomain` that goes beyond the real numbers only where it has to
+- [x] `+ - * / ^`, %, sqrt, nthroot, exp, ln, log, abs, sin, cos, tan and their inverses, and
+      new `conj`, `real`, `imag`, `arg`. Principal values with the usual branch cuts
+- [x] Complex values in `ans`, variables, the memory and the history, also after a restart
+- [x] Complex roots of polynomials: exact for quadratics, numerical above
+- [x] Keys for `i` and the new functions, on the smallest supported phone too
+- [x] Real calculations and graphs as fast as before, and no input that freezes the app
+
+Out of scope: complex matrices, lists, solver and graphs.
+
+## v0.12 — Calculus  (hard)
+
+- [ ] `deriv(f, x, a)`, with an optional 4th argument 2 for the second derivative, and
+      `integral(f, x, a, b)`. Values only, no formulas
+- [ ] Derivatives by automatic differentiation: a `Dual<D>` domain over any `Domain`. A
+      prototype gave exact results (the slope of x³/3 at 2/3 is 4/9) at about twice the cost
+      of evaluating f. The evaluator must reach it through a `Domain` method that `Dual` does
+      not support, or the generic types recurse forever
+- [ ] Integrals by adaptive Gauss–Kronrod on floats, with an error if they do not converge
+      and an evaluation limit, which is lower in plots
+- [ ] Both usable in Y=; dy/dx in trace, area on the plot
+- [ ] Learned in v0.11: a function of an expression needs its own node in `Expr`, because
+      `Domain::call` only sees values. Decide what `deriv` does with complex results on
+
+Out of scope: a CAS, infinite limits, derivatives of integrals.
+
+## v0.13 — 3D plots  (hard)
+
+- [ ] Measure first: handing the picture over to Slint, and a real phone. A 64×64 prototype
+      took 0.6 ms to sample and 4.2 ms to draw at 1200×700 on two cloud cores, without the
+      hand-over
+- [ ] z = f(x, y) in Z1–Z4, with a 2D/3D switch in the graph topic; rotate, zoom, trace
+- [ ] Our own software renderer with a depth buffer, drawing into a Slint image. No new
+      dependency
+- [ ] Redraw on change only; rotating reuses the sampled surface
+
+Out of scope: parametric and implicit surfaces, contour maps.

@@ -8,7 +8,7 @@ statistics, matrices, graphs and finance. It is free software, works offline, an
 It has three modes, so that you only see what you need:
 
 - **Basic**: arithmetic, percent, powers, roots and a memory.
-- **Scientific**: functions, exact results, more than a hundred physical constants, an equation
+- **Scientific**: functions, exact results, complex numbers, more than a hundred physical constants, an equation
   solver, polynomials, statistics, matrices and graphs.
 - **Finance**: loans and savings, amortization, interest, investments, depreciation, margins and tax.
 
@@ -74,7 +74,7 @@ and does not run TI programs.
 ## What it does not do
 
 OxiCalc is a calculator, not a computer algebra system: it does not simplify expressions with unknowns,
-differentiate or integrate. It has no complex numbers, no programming and no 3D graphs. Numerical
+differentiate or integrate. It has no programming and no 3D graphs. Numerical
 results that cannot be exact carry about 15 significant digits, of which ten are shown.
 
 ---

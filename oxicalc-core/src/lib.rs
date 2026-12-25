@@ -6,7 +6,7 @@
 //!
 //! [`FloatDomain`] computes with `f64` and suits methods that evaluate a tree
 //! thousands of times. [`ExactDomain`] keeps fractions, square roots and multiples of π
-//! exact.
+//! exact. [`ComplexDomain`] adds complex numbers to it.
 
 mod domain;
 mod error;
@@ -20,7 +20,8 @@ pub use domain::{AngleUnit, Domain, FloatDomain};
 pub use error::CalcError;
 pub use eval::Variables;
 pub use exact::{
-    ExactDomain, Integer, MAX_BITS, MAX_ROOT_BITS, MAX_TERMS, Number, Rational, Surd, Term,
+    Complex, ComplexDomain, ExactDomain, Imaginary, Integer, MAX_BITS, MAX_ROOT_BITS, MAX_TERMS,
+    Number, Rational, Surd, Term,
 };
 pub use function::Function;
 pub use parser::{BinaryOp, DEFAULT_MAX_DEPTH, Expr, MAX_DEPTH_LIMIT, UnaryOp, parse};

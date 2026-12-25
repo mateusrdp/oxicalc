@@ -307,6 +307,11 @@ impl<'a, D: Domain> Parser<'a, D> {
         match name {
             "pi" => return constant(D::pi(), "pi"),
             "e" => return constant(D::e(), "e"),
+            "i" => {
+                if let Some(unit) = D::imaginary_unit() {
+                    return Ok(Expr::Value(unit));
+                }
+            }
             _ => {}
         }
         if let Some(function) = Function::from_name(name)

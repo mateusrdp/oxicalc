@@ -65,7 +65,7 @@ These keys are there in the calculator, statistics and matrix topics.
 
 ## Compact or full keypad
 
-The calculator topic always shows every function key. In statistics, matrices and the editor of graph functions, Setup → Keypad
+The calculator topic always shows every function key, including those for [complex numbers](scientific-calculator.md#complex-numbers) while these are on. In statistics, matrices and the editor of graph functions, Setup → Keypad
 decides: COMPACT leaves more room for the display, FULL shows all function keys. A function can be typed even when it has no
 key on screen.
 

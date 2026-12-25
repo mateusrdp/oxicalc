@@ -1,5 +1,5 @@
 //! Numeric domains: the parser and evaluator work in any [`Domain`]. This is the
-//! float one; the exact one is in [`crate::exact`].
+//! float one; the exact and the complex one are in [`crate::exact`].
 
 use crate::error::CalcError;
 use crate::function::Function;
@@ -24,6 +24,11 @@ pub trait Domain {
 
     /// Euler's number, or `None` if the domain cannot represent it.
     fn e() -> Option<Self::Value>;
+
+    /// The imaginary unit. In a domain without one, `i` is a variable like any other.
+    fn imaginary_unit() -> Option<Self::Value> {
+        None
+    }
 
     fn unary(op: UnaryOp, x: &Self::Value) -> Result<Self::Value, CalcError>;
 
@@ -120,6 +125,11 @@ impl Domain for FloatDomain {
             Function::Min => Ok(x.min(args[1])),
             Function::Max => Ok(x.max(args[1])),
             Function::NthRoot => nth_root(x, args[1]),
+            Function::Conj | Function::Real => Ok(x),
+            // Keeps the NaN of a missing real result.
+            Function::Imag => Ok(if x.is_nan() { x } else { 0.0 }),
+            Function::Arg if x < 0.0 => Ok(from_radians(std::f64::consts::PI)),
+            Function::Arg => Ok(if x.is_nan() { x } else { 0.0 }),
         }
     }
 }

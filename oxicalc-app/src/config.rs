@@ -85,6 +85,16 @@ options! {
 }
 
 options! {
+    /// Whether results may be complex, and how they are written then.
+    ComplexResults {
+        #[default]
+        Off = "OFF",
+        Rectangular = "a+bi",
+        Polar = "r∠θ",
+    }
+}
+
+options! {
     KeypadLayout {
         #[default]
         #[serde(rename = "Compact")]
@@ -113,6 +123,15 @@ impl From<AngleUnit> for oxicalc_core::AngleUnit {
     }
 }
 
+/// How the value of an expression is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Style {
+    pub notation: Notation,
+    pub number_format: NumberFormat,
+    /// The unit of the angle if complex numbers are written as r∠θ, else as a+bi.
+    pub polar: Option<AngleUnit>,
+}
+
 /// Largest accepted input length. A flat sum evaluates one stack frame per
 /// term, so this also bounds the recursion.
 pub const INPUT_LENGTH_LIMIT: usize = 1024;
@@ -132,6 +151,7 @@ pub struct Config {
     pub angle_unit: AngleUnit,
     pub notation: Notation,
     pub number_format: NumberFormat,
+    pub complex_results: ComplexResults,
     pub keypad_layout: KeypadLayout,
     pub theme: ColorTheme,
     pub keypad_visible: bool,
@@ -149,6 +169,7 @@ impl Default for Config {
             angle_unit: AngleUnit::default(),
             notation: Notation::default(),
             number_format: NumberFormat::default(),
+            complex_results: ComplexResults::default(),
             keypad_layout: KeypadLayout::default(),
             theme: ColorTheme::default(),
             keypad_visible: true,
@@ -180,11 +201,25 @@ impl Config {
 
     /// How results are written. Fractions and exponents belong to scientific
     /// mode; the others always show plain decimals.
-    pub fn display(&self) -> (Notation, NumberFormat) {
+    pub fn display(&self) -> Style {
+        let polar = self.complex_results == ComplexResults::Polar;
+        let polar = polar.then_some(self.angle_unit);
         match self.mode {
-            Mode::Scientific => (self.notation, self.number_format),
-            Mode::Basic | Mode::Finance => (Notation::Normal, NumberFormat::Float),
+            Mode::Scientific => Style {
+                notation: self.notation,
+                number_format: self.number_format,
+                polar,
+            },
+            Mode::Basic | Mode::Finance => Style {
+                polar,
+                ..Style::default()
+            },
         }
+    }
+
+    /// Whether expressions can have complex values, and `i` is the imaginary unit.
+    pub fn is_complex(&self) -> bool {
+        self.complex_results != ComplexResults::Off
     }
 
     pub fn evaluation(&self) -> oxicalc_core::Settings {
@@ -207,6 +242,7 @@ mod tests {
             angle_unit: AngleUnit::Rad,
             notation: Notation::Eng,
             number_format: NumberFormat::Frac,
+            complex_results: ComplexResults::Polar,
             keypad_layout: KeypadLayout::Full,
             theme: ColorTheme::Light,
             keypad_visible: false,
@@ -232,6 +268,7 @@ mod tests {
         let config = toml::from_str::<Config>(v0_4).unwrap();
         assert_eq!(config.keypad_layout, KeypadLayout::Full);
         assert_eq!(config.mode, Mode::Scientific);
+        assert!(!config.is_complex());
         assert_eq!(config.max_input_length(), 100);
         for mode in ["stat", "matrix", "graph"] {
             let config = toml::from_str::<Config>(&format!("mode = \"{mode}\"")).unwrap();

@@ -4,7 +4,7 @@ use std::fmt;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 
-use oxicalc_core::{ExactDomain, Number, Settings, evaluate};
+use oxicalc_core::Number;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -124,8 +124,9 @@ pub fn config_dir() -> Option<PathBuf> {
 pub enum Entry {
     Whole(i64),
     Float(f64),
-    /// Any other exact number, such as `"2/3"`, `"√2/2"` or `"π/6"`.
-    Exact(String),
+    /// Any other exact real number, such as `"2/3"`, `"√2/2"` or `"π/6"`, and all
+    /// complex ones, such as `"3+4i"`.
+    Text(String),
 }
 
 impl From<Number> for Entry {
@@ -133,9 +134,9 @@ impl From<Number> for Entry {
         let whole = match &value {
             Number::Float(value) => return Self::Float(*value),
             Number::Exact(value) => value.to_integer().and_then(|n| n.to_i64()),
-            Number::Root(_) | Number::Pi(_) => None,
+            Number::Root(_) | Number::Pi(_) | Number::Complex(_) => None,
         };
-        whole.map_or_else(|| Self::Exact(value.to_string()), Self::Whole)
+        whole.map_or_else(|| Self::Text(value.to_string()), Self::Whole)
     }
 }
 
@@ -146,8 +147,7 @@ impl TryFrom<Entry> for Number {
         Ok(match entry {
             Entry::Whole(value) => Self::Exact(value.into()),
             Entry::Float(value) => Self::Float(value),
-            Entry::Exact(text) => evaluate::<ExactDomain>(&text, Settings::default(), &|_| None)
-                .map_err(|error| format!("{text:?}: {error}"))?,
+            Entry::Text(text) => text.parse().map_err(|error| format!("{text:?}: {error}"))?,
         })
     }
 }
