@@ -96,10 +96,25 @@ const GRAPH: &[&[Key]] = &[
         tool("WINDOW", Command::GraphWindow),
         tool("TBLSET", Command::TableSetup),
         tool("TABLE", Command::Table),
+        tool("3D", Command::Space),
     ],
     &[
         tool("TRACE", Command::Trace),
         tool("AREA", Command::Area),
+        action("ZOOM +", Command::ZoomIn, KeyRole::Function),
+        action("ZOOM −", Command::ZoomOut, KeyRole::Function),
+        action("RESET", Command::ZoomReset, KeyRole::Function),
+    ],
+];
+const SPACE: &[&[Key]] = &[
+    &[
+        tool("Z=", Command::GraphFunctions),
+        tool("WINDOW", Command::GraphWindow),
+        tool("2D", Command::Plane),
+    ],
+    &[
+        tool("TRACE", Command::Trace),
+        tool("NEXT", Command::NextSurface),
         action("ZOOM +", Command::ZoomIn, KeyRole::Function),
         action("ZOOM −", Command::ZoomOut, KeyRole::Function),
         action("RESET", Command::ZoomReset, KeyRole::Function),
@@ -191,6 +206,7 @@ fn symbol(label: &'static str) -> &'static str {
         "PLOT" => "∿",
         "TRACE" => "⌖",
         "AREA" => "∫",
+        "NEXT" => "Z▶",
         "deriv" => "d/dx",
         "integral" => "∫",
         "ZOOM +" => "+",
@@ -303,13 +319,14 @@ impl Keypad {
             rows[0][3].label = "PLOT".into();
             rows[0][3].symbol = symbol("PLOT").into();
         }
-        rows.push(vec![
-            arrow("◀", NamedKey::LeftArrow),
-            arrow("▲", NamedKey::UpArrow),
-            arrow("▼", NamedKey::DownArrow),
-            arrow("▶", NamedKey::RightArrow),
-            spec(&action("STD", Command::ZoomStandard, KeyRole::Function)),
-        ]);
+        rows.push(graph_arrows());
+        Self::new(rows)
+    }
+
+    /// The same in 3D, which has no table and no area.
+    pub fn space() -> Self {
+        let mut rows: Vec<_> = SPACE.iter().map(|row| specs(row)).collect();
+        rows.push(graph_arrows());
         Self::new(rows)
     }
 
@@ -338,20 +355,24 @@ impl Keypad {
         Self::new(rows)
     }
 
-    /// The keypad for a panel whose rows are functions of x.
-    pub fn functions(action: &'static str, layout: KeypadLayout) -> Self {
+    /// The keypad for a panel whose rows are functions of these variables.
+    pub fn functions(
+        action: &'static str,
+        layout: KeypadLayout,
+        variables: &[&'static str],
+    ) -> Self {
         let mut rows: Vec<_> = match layout {
             KeypadLayout::Full => FULL.iter().map(|row| specs(row)).collect(),
             KeypadLayout::Compact => vec![specs(SCIENTIFIC), specs(EXTRA_SCIENTIFIC)],
         };
         rows.extend(core());
-        rows.push(vec![
+        let mut last = vec![
             arrow("▲", NamedKey::UpArrow),
             arrow("▼", NamedKey::DownArrow),
-            spec(&typed("x", "x")),
-            spec(&RECALL),
-            enter(action),
-        ]);
+        ];
+        last.extend(variables.iter().map(|name| spec(&typed(name, name))));
+        last.extend([spec(&RECALL), enter(action)]);
+        rows.push(last);
         Self::new(rows)
     }
 
@@ -498,6 +519,17 @@ fn core() -> Vec<Vec<KeySpec>> {
     ]
 }
 
+/// The last row of both graph keypads.
+fn graph_arrows() -> Vec<KeySpec> {
+    vec![
+        arrow("◀", NamedKey::LeftArrow),
+        arrow("▲", NamedKey::UpArrow),
+        arrow("▼", NamedKey::DownArrow),
+        arrow("▶", NamedKey::RightArrow),
+        spec(&action("STD", Command::ZoomStandard, KeyRole::Function)),
+    ]
+}
+
 fn arrow(label: &'static str, name: NamedKey) -> KeySpec {
     named(label, name, KeyRole::Navigation, 1.0)
 }
@@ -518,6 +550,9 @@ pub fn graph_key(text: &str) -> Option<Command> {
         "s" => Command::ZoomStandard,
         "t" => Command::Trace,
         "a" => Command::Area,
+        "n" => Command::NextSurface,
+        "2" => Command::Plane,
+        "3" => Command::Space,
         _ if is(NamedKey::LeftArrow) => Command::Left,
         _ if is(NamedKey::RightArrow) => Command::Right,
         _ if is(NamedKey::PageUp) => Command::PageUp,
@@ -558,9 +593,10 @@ mod tests {
             Keypad::finance(),
             Keypad::panel("SOLVE", Mode::Finance),
             Keypad::panel("SOLVE", Mode::Scientific),
-            Keypad::functions("PLOT", KeypadLayout::Compact),
-            Keypad::functions("PLOT", KeypadLayout::Full),
+            Keypad::functions("PLOT", KeypadLayout::Compact, &["x"]),
+            Keypad::functions("PLOT", KeypadLayout::Full, &["x", "y"]),
             Keypad::graph(false),
+            Keypad::space(),
             Keypad::search(),
             Keypad::letters(&|_| true),
             Keypad::letters(&|_| false),

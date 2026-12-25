@@ -59,9 +59,10 @@ pub trait Panel {
         "CALCULATE"
     }
 
-    /// Whether its rows hold functions, which takes the function keys.
-    fn takes_functions(&self) -> bool {
-        false
+    /// The variables of the functions that its rows hold, which need the function keys.
+    /// There are none if they hold numbers.
+    fn variables(&self) -> &'static [&'static str] {
+        &[]
     }
 
     fn form(&self) -> &Form;
@@ -97,11 +98,13 @@ pub enum PanelKind {
     Functions,
     Window,
     TableSetup,
+    Surfaces,
+    Space,
 }
 
 /// Every panel, plus which one is open and what went wrong in it.
 pub struct Panels {
-    panels: [(PanelKind, Box<dyn Panel>); 18],
+    panels: [(PanelKind, Box<dyn Panel>); 20],
     open: Option<usize>,
     error: String,
 }
@@ -129,6 +132,8 @@ impl Default for Panels {
                 (Functions, Box::<graph::FunctionEditor>::default()),
                 (Window, Box::<graph::WindowPanel>::default()),
                 (TableSetup, Box::<graph::TablePanel>::default()),
+                (Surfaces, Box::<graph::SurfaceEditor>::default()),
+                (Space, Box::<graph::SpacePanel>::default()),
             ],
             open: None,
             error: String::new(),

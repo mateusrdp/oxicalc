@@ -9,6 +9,7 @@ mod constants;
 mod form;
 mod format;
 mod graph;
+mod graphing;
 mod history;
 mod keypad;
 mod lists;
@@ -17,7 +18,9 @@ mod matrices;
 mod model;
 mod panels;
 mod picker;
+mod picture;
 mod plot;
+mod space;
 mod storage;
 #[cfg(test)]
 mod ui_tests;

@@ -3,19 +3,27 @@
 use std::path::Path;
 
 use oxicalc_core::{
-    CalcError, ComplexDomain, Domain, Effort, ExactDomain, Expr, FloatDomain, Number, Scope, parse,
+    AngleUnit, CalcError, ComplexDomain, Domain, Effort, ExactDomain, Expr, FloatDomain, Number,
+    Scope, parse,
 };
 
+use crate::Command;
 use crate::config::Config;
 use crate::constants;
 use crate::format::{err_message, format_number, format_result};
-use crate::graph::Graph;
+use crate::graph::{Function, Graph, View};
+use crate::graphing::Sources;
 use crate::history::History;
 use crate::lists::Lists;
 use crate::matrices::Matrices;
 use crate::plot::{Curve, Plot};
+use crate::space::{Sheet, SpacePlot};
 use crate::storage::Stored;
 use crate::variables::Variables;
+
+/// What the functions of a plot depend on.
+pub const PLANE_VARIABLES: &[&str] = &["x"];
+pub const SPACE_VARIABLES: &[&str] = &["x", "y"];
 
 pub struct Model {
     pub config: Stored<Config>,
@@ -23,7 +31,9 @@ pub struct Model {
     pub lists: Stored<Lists>,
     pub matrices: Stored<Matrices>,
     pub graph: Stored<Graph>,
+    /// The graph topic in 2D and in 3D.
     pub plot: Plot,
+    pub space: SpacePlot,
     pub history: History,
     /// The last finite result, which expressions refer to as `ans`.
     pub ans: Option<Number>,
@@ -42,6 +52,7 @@ impl Model {
             lists: Stored::load(dir, "lists.toml"),
             matrices: Stored::load(dir, "matrices.toml"),
             plot: Plot::new(graph.window),
+            space: SpacePlot::new(graph.space),
             graph,
             history: History::default(),
             ans: None,
@@ -73,45 +84,80 @@ impl Model {
         })
     }
 
-    /// Parse a function of x. Everything else it refers to is filled in now. It is
-    /// meant to be evaluated thousands of times, which only floats are fit for.
-    pub fn function(&self, expression: &str) -> Result<Expr<f64>, CalcError> {
+    /// Parse a function of these variables. Everything else it refers to is filled in now,
+    /// so y stays a variable like any other in a function of x. It is meant to be evaluated
+    /// thousands of times, which only floats are fit for.
+    pub fn function(&self, expression: &str, open: &[&str]) -> Result<Expr<f64>, CalcError> {
         let mut function = parse::<FloatDomain>(expression, self.config.max_expression_depth())?;
         let is_real = |name: &str| !matches!(self.value_of(name), Some(Number::Complex(_)));
         function
-            .check_variables(&|name| name == "x" || is_real(name))
+            .check_variables(&|name| open.contains(&name) || is_real(name))
             .map_err(|_| CalcError::NonReal)?;
         let value = |name: &str| self.value_of(name).map(|value| value.to_f64());
-        function.bind(&|name| (name != "x").then(|| value(name)).flatten());
-        function.check_variables(&|name| name == "x")?;
+        function.bind(&|name| (!open.contains(&name)).then(|| value(name)).flatten());
+        function.check_variables(&|name| open.contains(&name))?;
         Ok(function)
     }
 
-    /// Parse the functions again if anything they depend on has changed.
+    /// Let the plot on display carry out a command.
+    pub fn run_graph(&mut self, command: Command) {
+        match (command, self.graph.view) {
+            (Command::Plane, _) => self.graph.update(|graph| graph.view = View::Plane),
+            (Command::Space, _) => self.graph.update(|graph| graph.view = View::Space),
+            (_, View::Plane) => self.plot.run(command, &mut self.graph),
+            (_, View::Space) => self.space.run(command, &mut self.graph),
+        }
+    }
+
+    /// Parse the functions on display again if anything they depend on has changed.
     pub fn update_plot(&mut self) {
-        let settings = self.config.evaluation();
-        let functions = &self.graph.functions;
-        let sources = (
+        match self.graph.view {
+            View::Plane => {
+                let sources = self.sources(&self.graph.functions);
+                if !self.plot.is_made_from(&sources) {
+                    let curves = self.parsed(&sources.0, PLANE_VARIABLES, Curve::new);
+                    self.plot.set_curves(curves, sources);
+                }
+            }
+            View::Space => {
+                let sources = self.sources(&self.graph.surfaces);
+                if !self.space.is_made_from(&sources) {
+                    let sheets = self.parsed(&sources.0, SPACE_VARIABLES, Sheet::new);
+                    self.space.set_sheets(sheets, sources);
+                }
+            }
+        }
+    }
+
+    fn sources<F: Clone>(&self, functions: &F) -> Sources<F> {
+        (
             functions.clone(),
-            settings,
+            self.config.evaluation(),
             self.variables.clone(),
             self.ans.clone(),
             self.config.is_complex(),
-        );
-        if self.plot.is_made_from(&sources) {
-            return;
-        }
-        let curves = functions
+        )
+    }
+
+    /// Make something of every function that is switched on.
+    fn parsed<T>(
+        &self,
+        functions: &[Function],
+        open: &[&str],
+        make: fn(usize, Result<Expr<f64>, String>, AngleUnit) -> T,
+    ) -> Vec<T> {
+        let is_on =
+            |function: &Function| function.enabled && !function.expression.trim().is_empty();
+        functions
             .iter()
             .enumerate()
-            .filter(|(_, function)| function.enabled && !function.expression.trim().is_empty())
+            .filter(|(_, function)| is_on(function))
             .map(|(slot, function)| {
-                let parsed = self.function(&function.expression);
+                let parsed = self.function(&function.expression, open);
                 let parsed = parsed.map_err(|error| err_message(&error).to_string());
-                Curve::new(slot, parsed, settings.angle)
+                make(slot, parsed, self.config.evaluation().angle)
             })
-            .collect();
-        self.plot.set_curves(curves, sources);
+            .collect()
     }
 
     fn value_of(&self, name: &str) -> Option<Number> {
@@ -184,6 +230,7 @@ mod tests {
             matrices: Stored::in_memory(Matrices::default()),
             graph: Stored::in_memory(Graph::default()),
             plot: Plot::default(),
+            space: SpacePlot::default(),
             history: History::default(),
             ans: Some(2.0.into()),
             effort: Effort::default(),
@@ -220,14 +267,36 @@ mod tests {
             v.set("x", 5.0.into());
             v.set("a", 3.0.into());
         });
-        let function = model.function("a*X+ans").unwrap();
+        let function = model.function("a*X+ans", PLANE_VARIABLES).unwrap();
         let value = function.eval::<FloatDomain>(&Scope {
             angle: oxicalc_core::AngleUnit::Rad,
             variables: &|_| Some(10.0),
             effort: &Effort::default(),
         });
         assert_eq!(value, Ok(32.0));
-        assert!(model.function("x+b").is_err());
+        assert!(model.function("x+b", PLANE_VARIABLES).is_err());
+    }
+
+    /// y is a variable in functions of x, as it always was, and open in those of x and y.
+    #[test]
+    fn y_is_only_open_in_space() {
+        let mut model = model();
+        assert!(model.function("x+y", PLANE_VARIABLES).is_err());
+        model.variables.update(|v| {
+            v.set("x", 100.0.into());
+            v.set("y", 5.0.into());
+        });
+        let value = |open| {
+            let function = model.function("x+y+ans", open).unwrap();
+            function.eval::<FloatDomain>(&Scope {
+                angle: oxicalc_core::AngleUnit::Rad,
+                variables: &|name| Some(if name == "x" { 10.0 } else { 20.0 }),
+                effort: &Effort::default(),
+            })
+        };
+        assert_eq!(value(PLANE_VARIABLES), Ok(17.0));
+        assert_eq!(value(SPACE_VARIABLES), Ok(32.0));
+        assert!(model.function("x+z", SPACE_VARIABLES).is_err());
     }
 
     #[test]
@@ -246,9 +315,15 @@ mod tests {
         assert_eq!(model.number("z"), Err("ERR: NONREAL ANS".into()));
         // min and max of floats would ignore a NaN.
         for function in ["min(z,x)", "ans+x"] {
-            assert_eq!(model.function(function), Err(CalcError::NonReal));
+            assert_eq!(
+                model.function(function, PLANE_VARIABLES),
+                Err(CalcError::NonReal)
+            );
         }
-        assert!(model.function("2i+x").is_err(), "i is hidden");
+        assert!(
+            model.function("2i+x", PLANE_VARIABLES).is_err(),
+            "i is hidden"
+        );
         model
             .config
             .update(|config| config.complex_results = ComplexResults::Off);

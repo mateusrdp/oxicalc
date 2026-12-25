@@ -701,6 +701,71 @@ fn graphs() {
     });
 }
 
+/// Type functions from Z1 on and set the space.
+fn surfaces(config: Config, functions: &[Fill], space: [&'static str; 6]) -> Calculator {
+    let calc = open(config);
+    calc.keys("3");
+    calc.control("y");
+    calc.fill(functions);
+    calc.press(Key::Return);
+    calc.control("w");
+    calc.fill(&space.map(Type));
+    calc.press(Key::Return);
+    assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+    calc
+}
+
+#[test]
+fn graphs_in_3d() {
+    chapter(|| {
+        let mut radians = topic_config(Topic::Graph);
+        radians.angle_unit = AngleUnit::Rad;
+        let press = |calc: &Calculator, key: Key, times: usize| {
+            for _ in 0..times {
+                calc.press(key);
+            }
+        };
+
+        let calc = open(radians);
+        calc.keys("3");
+        calc.control("y");
+        calc.fill(&[Type("10sin(sqrt(x^2+y^2))/sqrt(x^2+y^2)")]);
+        calc.picture("space-functions");
+        calc.press(Key::Return);
+        calc.picture("space-ripple");
+
+        let calc = surfaces(
+            radians,
+            &[Type("x*y+64/x+64/y")],
+            ["1", "10", "1", "10", "0", "150"],
+        );
+        calc.keys("t");
+        press(&calc, Key::LeftArrow, 30);
+        press(&calc, Key::DownArrow, 30);
+        // By hand: 16 + 16 + 16, and 4 − 64/4².
+        assert_eq!(calc.readout().1, "x = 4   y = 4");
+        assert_eq!(calc.note(), "z = 48\ndz/dx = 0\ndz/dy = 0");
+        calc.picture("space-aquarium");
+
+        let calc = surfaces(
+            radians,
+            &[Type("45x+0.1y"), Type("0.55y")],
+            ["1", "7", "0", "700", "0", "400"],
+        );
+        calc.keys("t");
+        press(&calc, Key::LeftArrow, 20);
+        press(&calc, Key::DownArrow, 10);
+        assert_eq!(calc.readout().1, "x = 3   y = 300");
+        assert!(calc.note().starts_with("z = 165\n"), "{}", calc.note());
+        calc.keys("n");
+        assert!(calc.note().starts_with("z = 165\n"), "{}", calc.note());
+        calc.picture("space-cars");
+        calc.press(Key::Escape);
+        press(&calc, Key::UpArrow, 12);
+        calc.picture("space-cars-below");
+    });
+}
+
 #[test]
 fn finance_mode() {
     chapter(|| {

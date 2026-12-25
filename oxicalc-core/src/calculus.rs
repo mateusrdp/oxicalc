@@ -45,7 +45,7 @@ impl<V> Calculus<V> {
     pub(crate) fn new(body: Expr<V>, variable: &str, operation: Operation<V>) -> Self {
         Self {
             function: Function {
-                steps: steps(&body),
+                steps: body.steps(),
                 body,
                 variable: variable.to_string(),
             },
@@ -128,32 +128,34 @@ impl<V> Function<V> {
     }
 }
 
-/// Steps that evaluating `expr` takes at most. Derivatives and integrals in it count
-/// their own while they are calculated.
-fn steps<V>(expr: &Expr<V>) -> u64 {
-    match expr {
-        Expr::Value(_) | Expr::Variable { .. } => 1,
-        // The longest product before floats overflow, 170!, is as long as 40 operations.
-        Expr::Unary { op, operand } => {
-            steps(operand) + if *op == UnaryOp::Factorial { 40 } else { 1 }
+impl<V> Expr<V> {
+    /// Steps that evaluating the tree takes at most, see [`crate::Effort`]. Derivatives and
+    /// integrals in it count their own while they are calculated.
+    pub fn steps(&self) -> u64 {
+        match self {
+            Self::Value(_) | Self::Variable { .. } => 1,
+            // The longest product before floats overflow, 170!, is as long as 40 operations.
+            Self::Unary { op, operand } => {
+                operand.steps() + if *op == UnaryOp::Factorial { 40 } else { 1 }
+            }
+            Self::Binary { op, lhs, rhs } => {
+                let own = match op {
+                    BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => 1,
+                    BinaryOp::Pow => 8,
+                    BinaryOp::Permutations => 40,
+                    BinaryOp::Combinations => 800,
+                };
+                own + lhs.steps() + rhs.steps()
+            }
+            Self::Call { function, args } => {
+                let own = if *function == BuiltIn::NthRoot { 16 } else { 4 };
+                own + args.iter().map(Self::steps).sum::<u64>()
+            }
+            Self::Calculus(calculus) => match &calculus.operation {
+                Operation::Derivative { at, .. } => 1 + at.steps(),
+                Operation::Integral { from, to } => 1 + from.steps() + to.steps(),
+            },
         }
-        Expr::Binary { op, lhs, rhs } => {
-            let own = match op {
-                BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => 1,
-                BinaryOp::Pow => 8,
-                BinaryOp::Permutations => 40,
-                BinaryOp::Combinations => 800,
-            };
-            own + steps(lhs) + steps(rhs)
-        }
-        Expr::Call { function, args } => {
-            let own = if *function == BuiltIn::NthRoot { 16 } else { 4 };
-            own + args.iter().map(steps).sum::<u64>()
-        }
-        Expr::Calculus(calculus) => match &calculus.operation {
-            Operation::Derivative { at, .. } => 1 + steps(at),
-            Operation::Integral { from, to } => 1 + steps(from) + steps(to),
-        },
     }
 }
 
