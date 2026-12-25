@@ -113,6 +113,8 @@ impl Domain for FloatDomain {
             BinaryOp::Div if b == 0.0 => Err(CalcError::DivideByZero),
             BinaryOp::Div => Ok(a / b),
             BinaryOp::Pow if a == 0.0 && b < 0.0 => Err(CalcError::DivideByZero),
+            // `powf` calls x^0 and 1^x 1, even where x is no real number.
+            BinaryOp::Pow if a.is_nan() || b.is_nan() => Ok(f64::NAN),
             BinaryOp::Pow => Ok(a.powf(b)),
             BinaryOp::Permutations => permutations(a, b),
             BinaryOp::Combinations => combinations(a, b),
@@ -157,6 +159,8 @@ impl Domain for FloatDomain {
             Function::Abs => Ok(x.abs()),
             Function::Int => Ok(x.floor()),
             Function::Round => round_to(x, args.get(1).copied().unwrap_or(0.0)),
+            // `f64::min` and `f64::max` would drop a missing value and return the other.
+            Function::Min | Function::Max if x.is_nan() || args[1].is_nan() => Ok(f64::NAN),
             Function::Min => Ok(x.min(args[1])),
             Function::Max => Ok(x.max(args[1])),
             Function::NthRoot => nth_root(x, args[1]),
@@ -308,6 +312,9 @@ fn combinations(n: f64, r: f64) -> Result<f64, CalcError> {
 fn nth_root(index: f64, x: f64) -> Result<f64, CalcError> {
     if index == 0.0 {
         return Err(CalcError::DomainError);
+    }
+    if index.is_nan() || x.is_nan() {
+        return Ok(f64::NAN);
     }
     if x == 0.0 && index < 0.0 {
         return Err(CalcError::DivideByZero);

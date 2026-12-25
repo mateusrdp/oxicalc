@@ -253,6 +253,7 @@ fn errors_keep_the_line_and_ans() {
     for (input, message) in [
         ("exp(710)", "ERR: OVERFLOW"),
         ("sqrt(-2)", "ERR: NONREAL ANS"),
+        ("max(sqrt(-4),1)", "ERR: NONREAL ANS"),
         ("1/0", "ERR: DIVIDE BY 0"),
         ("foo", "ERR: UNDEFINED"),
         ("2+*3", "ERR: SYNTAX"),
