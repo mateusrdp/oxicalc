@@ -233,8 +233,7 @@ and ours, so users would have to stay with the one they chose.
 Slint 1.19 is offered under GPL-3.0-only, a royalty-free licence or a paid one.
 
 - **On the desktop, Android and iOS** we use the royalty-free licence (D-003). It asks for Slint's
-  badge near the downloads, which the web site and the README show (D-055). Do
-  not remove it.
+  badge near the downloads, which the web site shows (D-055). Do not remove it from there.
 - **On F-Droid the royalty-free licence does not count as free software**: it
   forbids embedded use and offering Slint on its own. The GPL option is accepted.
   Our code is GPL-3.0-or-later, so it can be combined with Slint under
