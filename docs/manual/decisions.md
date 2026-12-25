@@ -161,6 +161,11 @@ the registry marks them.
 | Two windows: the one you set and the one you see (D-051) | You can always go back; dragging never writes to disk | A view reached by dragging is not saved |
 | Slope and area belong to the trace cursor (D-092) | One key more, and both follow the cursor | One area at a time |
 | Grid spacing is automatic (D-051) | Always readable | It cannot be set |
+| 3D has functions and a window of its own (D-095) | `y` stays a variable in 2D, and old files load unchanged | One switch more |
+| Own renderer for surfaces, without the graphics card (D-094) | No new library, the same picture everywhere, tested without a screen | Outlines are not smoothed |
+| The same quality while turning (D-094) | No timers, and nothing jumps when you let go | Four very wavy surfaces turn at less than 60 frames a second in a large window |
+| Surfaces end where they leave the box (D-096) | Poles become openings instead of walls | A steep surface can seem to have holes |
+| Arrows follow the screen (D-098) | ▲ always leads away from you | The axis they move along depends on the view |
 
 ## Mobile
 

@@ -140,7 +140,7 @@ Choices take effect at once. The two limits take effect with **Enter** or **✓*
 
 ## What is saved, and where
 
-Settings, variables, the memory, lists, matrices, graph functions, the graph window and the table setup
+Settings, variables, the memory, lists, matrices, graph functions, the graph windows and the table setup
 are saved at once and are there the next time. The history, `ans` and what you typed into panels are not.
 
 | System | Folder |

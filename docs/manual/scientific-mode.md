@@ -8,7 +8,7 @@ choose a topic:
 | **√** | Calculator | [Functions, exact results, constants, variables, solver, polynomials, derivatives, integrals](scientific-calculator.md) |
 | **σ** | Statistics | [Lists, summaries, regression, distributions](scientific-statistics.md) |
 | **[ ]** | Matrices | [Editor and operations](scientific-matrices.md) |
-| **∿** | Graphs | [Functions, window, tracing, table](scientific-graphs.md) |
+| **∿** | Graphs | [Functions, window, tracing, table](scientific-graphs.md), and [3D](scientific-surfaces.md) |
 
 The input line, the history, `ans` and the variables are shared by the first three topics, so you can carry a result from
 one to the next. The graph topic uses the display for the plot; the functions there can use `ans` and the variables.

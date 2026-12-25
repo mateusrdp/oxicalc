@@ -38,7 +38,7 @@ flowchart TB
     app["app.rs: routes input, updates the window"]
     panels["panels/ and form.rs: one Panel per tool"]
     model["model.rs: settings, variables, lists, matrices, graph, history, ans"]
-    plot["plot.rs: what graph mode shows"]
+    plot["plot.rs, space.rs: what graphs show in 2D and 3D"]
     math["math/: numerical methods, pure functions"]
     core["oxicalc-core: parse and evaluate"]
     files[("TOML files")]
@@ -93,7 +93,10 @@ With a panel open, step 2 leads to `Panels::enter` instead. It selects the first
 | `format.rs`, `approx.rs` | Numbers and errors as text; fractions that match a decimal |
 | `history.rs` | Calculations of the session, and recalling them |
 | `constants.rs`, `picker.rs` | The constants, and the searchable list |
-| `plot.rs`, `graph.rs` | The state of the plot, and what of it is saved |
+| `plot.rs`, `space.rs` | The state of the plots in 2D and in 3D |
+| `graphing.rs` | What both share: evaluating with limited work, and describing values |
+| `graph.rs` | What is saved of them |
+| `picture.rs` | Memory for the picture of the surfaces |
 | `config.rs`, `variables.rs`, `lists.rs`, `matrices.rs`, `storage.rs` | Contents of the state files, and reading and writing them |
 | `math/` | See [Numerical methods](mathematics.md) |
 | `ui_tests.rs`, `ui_tests/manual.rs` | Tests in the real window, without a screen |
@@ -109,7 +112,7 @@ therefore cannot drift apart.
 | `variables.toml` | Variables and the memory | `a = 42`, `b = "2/3"`, `c = 0.1`, `d = "√2/2"`, `z = "3+4i"` |
 | `lists.toml` | `l1` to `l6` | `l1 = [31.0, 28.0]` |
 | `matrices.toml` | `a` to `j` and `ans`, as rows | `a = [[1, "1/2"], [0.5, 2]]` |
-| `graph.toml` | Functions, window, table | `[[functions]]` with `expression` and `enabled` |
+| `graph.toml` | Functions, windows, table, and whether 2D or 3D is shown | `[[functions]]` and `[[surfaces]]` with `expression` and `enabled` |
 
 - **A whole number** without a point is exact. **Text** is an exact or a complex number as the calculator writes it, and is read by the engine itself. Inside of text, too, a number with a point or an exponent is a float: `"√2/2+0.5i"`. **A number with a
   point** is a float.
