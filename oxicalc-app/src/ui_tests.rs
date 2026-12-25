@@ -1271,6 +1271,17 @@ fn slope_and_area_are_shown_by_touch_on_the_smallest_phone() {
             assert_eq!(calc.readout().1, "x = 1   y = 2");
             // The slope of a slope is not calculated. The area under 2x up to 1 is 1.
             assert_eq!(calc.ui.get_graph_note(), "area 0 … 1 = 1");
+            let (start, end) = (
+                calc.place("area 0 … 1 = 1", 0.0, 0.0),
+                calc.place("area 0 … 1 = 1", 1.0, 1.0),
+            );
+            let (top, bottom) = (calc.place("Plot", 0.0, 0.0), calc.place("Plot", 1.0, 1.0));
+            assert!(start.x >= top.x && start.y >= top.y, "{start:?}");
+            assert!(end.x <= bottom.x && end.y <= bottom.y, "{end:?}");
+            assert!(
+                end.x - start.x > 80.0 && end.y - start.y > 10.0,
+                "it is seen"
+            );
         }
     }
 }

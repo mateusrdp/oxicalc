@@ -124,25 +124,34 @@ component PlotView inherits Rectangle {
         background: Theme.canvas;
     }
 
-    // Over the plot and not above it, which would move the curve away from the finger that
+    // On the plot and not above it, which would move the curve away from the finger that
     // has just tapped it.
-    VerticalLayout {
-        x: 4px;
-        y: parent.height - self.height - 4px;
-        height: self.preferred-height;
-        width: min(self.preferred-width, parent.width - 8px);
+    if root.note != "" || root.scene.warning != "": Rectangle {
+        x: parent.width - self.width - 4px;
+        y: 4px;
+        width: min(notes.preferred-width, parent.width - 8px);
+        height: notes.preferred-height;
+        border-radius: Theme.radius;
+        background: Theme.canvas.with-alpha(80%);
 
-        for text[i] in [root.note, root.scene.warning]: Rectangle {
-            visible: text != "";
-            background: Theme.canvas.with-alpha(80%);
-            border-radius: Theme.radius;
+        notes := VerticalLayout {
+            padding: 4px;
 
-            if text != "": Text {
-                width: 100%;
-                text: text;
-                color: i == 0 ? Theme.text : Theme.error;
+            if root.note != "": Text {
+                text: root.note;
+                color: Theme.text;
                 font-family: Theme.font;
                 font-size: 15px;
+                horizontal-alignment: right;
+                overflow: elide;
+            }
+
+            if root.scene.warning != "": Text {
+                text: root.scene.warning;
+                color: Theme.error;
+                font-family: Theme.font;
+                font-size: 15px;
+                horizontal-alignment: right;
                 overflow: elide;
             }
         }
