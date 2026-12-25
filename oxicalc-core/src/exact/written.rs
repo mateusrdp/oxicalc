@@ -1,10 +1,13 @@
 //! Reading numbers in the form in which they are written.
 
+use std::cmp::Ordering;
 use std::str::FromStr;
 
 use super::{ComplexDomain, Number};
+use crate::calculus::Calculus;
 use crate::domain::{AngleUnit, Domain, FloatDomain};
 use crate::error::CalcError;
+use crate::eval::Scope;
 use crate::function::Function;
 use crate::parser::{BinaryOp, UnaryOp};
 use crate::{Settings, evaluate};
@@ -14,6 +17,7 @@ use crate::{Settings, evaluate};
 struct WrittenDomain;
 
 impl Domain for WrittenDomain {
+    type Constant = Number;
     type Value = Number;
 
     fn literal(text: &str) -> Option<Number> {
@@ -36,6 +40,18 @@ impl Domain for WrittenDomain {
         ComplexDomain::imaginary_unit()
     }
 
+    fn constant(constant: &Number) -> Number {
+        constant.clone()
+    }
+
+    fn integer(value: i32) -> Number {
+        ComplexDomain::integer(value)
+    }
+
+    fn sign(x: &Number) -> Result<Ordering, CalcError> {
+        ComplexDomain::sign(x)
+    }
+
     fn unary(op: UnaryOp, x: &Number) -> Result<Number, CalcError> {
         ComplexDomain::unary(op, x)
     }
@@ -46,6 +62,11 @@ impl Domain for WrittenDomain {
 
     fn call(function: Function, args: &[Number], angle: AngleUnit) -> Result<Number, CalcError> {
         ComplexDomain::call(function, args, angle)
+    }
+
+    /// No number is written as one, and reading a file must not take long.
+    fn calculus(_: &Calculus<Number>, _: &Scope<Number>) -> Result<Number, CalcError> {
+        Err(CalcError::DomainError)
     }
 }
 

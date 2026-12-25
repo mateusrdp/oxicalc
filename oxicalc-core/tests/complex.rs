@@ -8,8 +8,8 @@
 use std::f64::consts::{FRAC_PI_2, LOG10_2, PI};
 
 use oxicalc_core::{
-    AngleUnit, CalcError, ComplexDomain, DEFAULT_MAX_DEPTH, Domain, ExactDomain, FloatDomain,
-    Number, Settings, evaluate, parse,
+    AngleUnit, CalcError, ComplexDomain, Domain, ExactDomain, FloatDomain, Number, Settings,
+    evaluate,
 };
 
 fn compute<D: Domain<Value = Number>>(input: &str, angle: AngleUnit) -> Result<Number, CalcError> {
@@ -514,11 +514,8 @@ fn the_other_domains_stay_real() {
     let five = |name: &str| (name == "i").then(|| Number::Exact(5.into()));
     let value = evaluate::<ExactDomain>("2i+1", Settings::default(), &five);
     assert_eq!(value, Ok(Number::Exact(11.into())));
-    let tree = parse::<FloatDomain>("2i+1", DEFAULT_MAX_DEPTH).unwrap();
-    assert_eq!(
-        tree.eval::<FloatDomain>(AngleUnit::Rad, &|_| Some(5.0)),
-        Ok(11.0)
-    );
+    let value = evaluate::<FloatDomain>("2i+1", Settings::default(), &|_| Some(5.0));
+    assert_eq!(value, Ok(11.0));
     // A complex number from elsewhere is refused, even where floats ignore a NaN.
     let unit = |_: &str| ComplexDomain::imaginary_unit();
     for input in [
@@ -528,11 +525,12 @@ fn the_other_domains_stay_real() {
         assert_eq!(value, Err(CalcError::NonReal), "{input}");
     }
     for (input, expected) in [("conj(-3)", -3.0), ("imag(-3)", 0.0), ("arg(-3)", 180.0)] {
-        let tree = parse::<FloatDomain>(input, DEFAULT_MAX_DEPTH).unwrap();
-        assert_eq!(
-            tree.eval::<FloatDomain>(AngleUnit::Deg, &|_| None),
-            Ok(expected)
-        );
+        let degrees = Settings {
+            angle: AngleUnit::Deg,
+            ..Settings::default()
+        };
+        let value = evaluate::<FloatDomain>(input, degrees, &|_| None);
+        assert_eq!(value, Ok(expected), "{input}");
     }
 }
 

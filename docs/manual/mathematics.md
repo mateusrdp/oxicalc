@@ -106,4 +106,7 @@ Bareiss' method keeps every intermediate value a whole number of known size. It 
 - **Simplification:** points that lie within a tenth of a pixel of the line are left out. It cannot be seen and makes drawing two to five times as fast.
 - **Window** (`window.rs`): grid lines are 1, 2 or 5 times a power of ten apart. Values such as 3·0.1 are shown as 0.3 and not 0.30000000000000004.
 
-Ten curves take 0.1 to 0.6 ms to sample. **Limitation:** a spike thinner than a pixel, with both ends at the same height, is not noticed.
+- **Slope and area** (`curve.rs`, `plot.rs`): the engine's `deriv` and `integral` around the traced function. What is shaded is sampled per column, like the curve.
+- **Integrals in functions** are allowed 24 million steps for the whole plot and a relative error of 10⁻⁶. Every column gets the same share of two thirds of them, so a part that diverges cannot use up what the rest needs. The last third is for looking between the columns.
+
+Ten curves take 0.1 to 0.6 ms to sample. Integrals that never converge, in all ten of them, take under 0.1 s. **Limitation:** a spike thinner than a pixel, with both ends at the same height, is not noticed.

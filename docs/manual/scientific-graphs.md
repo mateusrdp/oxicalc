@@ -8,6 +8,7 @@ Choose **ƒ**, then **∿**. Graphs show how one quantity depends on another: wh
 - [Choosing what to see: the window](#choosing-what-to-see-the-window)
 - [Moving and zooming](#moving-and-zooming)
 - [Reading values: trace](#reading-values-trace)
+- [Slope and area](#slope-and-area)
 - [The table](#the-table)
 - [Example: can the boat leave the harbour?](#example-can-the-boat-leave-the-harbour)
 - [How curves are drawn](#how-curves-are-drawn)
@@ -28,12 +29,13 @@ Choose **ƒ**, then **∿**. Graphs show how one quantity depends on another: wh
 | **Δx** | **Ctrl+B** | Table setup |
 | Table, or **∿** while the table is open | **Ctrl+T** | Switches between plot and table |
 | Crosshair | **T** | Trace on or off |
+| **∫** | **A** | Area from here on, or no area |
 | **+**, **−** | `+`, `-` | Zoom in or out by a factor of 2 |
 | **1:1** | `0` | Back to the window you set last |
 | **±10** | `S` | Standard window: −10 to 10 in both directions |
 | **◀ ▲ ▼ ▶** | Arrow keys | Move the plot; with trace on, move the cursor; in the table, scroll |
 | | **Page Up**, **Page Down** | Ten table rows up or down |
-| | **Esc** | Ends the trace or closes the table |
+| | **Esc** | Ends the area, then the trace, or closes the table |
 
 ## Entering functions: Y=
 
@@ -114,6 +116,38 @@ Trace puts a cursor on a curve and shows its coordinates.
 <img width="300" src="images/graph-throw.png" alt="The parabola of the throw and the height of the rim. The cursor is at x = 4.85, y = 3.037708037">
 
 **The answer.** At 4.80 m the ball is at 3.08 m, and at 4.85 m at 3.04 m. She should stand about 4.8 m from the rim.
+
+## Slope and area
+
+While trace is on, the plot shows **dy/dx**, the slope of the curve at the cursor. It is the [derivative](scientific-calculator.md#derivatives-and-integrals), calculated without rounding steps, and *undefined* at kinks and jumps.
+
+To measure an area:
+
+1. Move the trace cursor to where the area starts, and press **∫** or **A**. Without a cursor, the area starts in the middle of the plot.
+2. Move the cursor. What lies between the curve and the x axis is shaded, and its size is shown.
+3. Press **∫** again, or **Esc**, to end it.
+
+The size is the integral: what lies below the axis counts as negative. For the area without signs, plot `abs(…)` of the function.
+
+Functions can contain `deriv` and `integral` themselves. `deriv(x^3-3x,x,x)` draws the derivative of x³ − 3x, and `integral(sin(t),t,0,x)` the area under the sine from 0 to x. For such functions dy/dx is not shown.
+While the plot is drawn, integrals get less time than on the input line. Where that is not enough, or an integral is infinite, the curve has a gap and the plot says *no convergence in parts*.
+
+### Example: from one tram stop to the next
+
+**The setting.** A tram takes 60 seconds to the next stop. Its speed after x seconds is about 15·sin²(πx/60) metres a second. How far is it, and how hard does the tram accelerate after 15 seconds?
+
+**The solution.** The distance is the area under the speed, and the acceleration its slope.
+
+**With the calculator.** The settings row has to show **2π**.
+
+1. Press **Y=**. Y1: `15sin(πx/60)^2`. Press **∿**.
+2. Set the window to `0`, `60`, `0` and `20`.
+3. Press **T**, hold **◀** until x = 0, and press **A**.
+4. Hold **▶** until x = 15, read the slope, and go on to x = 60.
+
+<img width="300" src="images/graph-area.png" alt="The speed of the tram with the area from 0 to 15 shaded, dy/dx = 0.7853981634 and area 40.88027561">
+
+**The answer.** After 15 seconds the tram accelerates by 0.79 m/s² and has gone 41 m. At x = 60 the area is 450: the stops are 450 m apart.
 
 ## The table
 

@@ -301,19 +301,18 @@ A setting in SETUP, "Complex results": off (the default), a+bi or r∠θ.
 
 Out of scope: complex matrices, lists, solver and graphs.
 
-## v0.12 — Calculus  (hard)
+## v0.12 — Calculus  (hard) — done (D-086 to D-093, journal 016)
 
-- [ ] `deriv(f, x, a)`, with an optional 4th argument 2 for the second derivative, and
+- [x] `deriv(f, x, a)`, with an optional 4th argument 2 for the second derivative, and
       `integral(f, x, a, b)`. Values only, no formulas
-- [ ] Derivatives by automatic differentiation: a `Dual<D>` domain over any `Domain`. A
-      prototype gave exact results (the slope of x³/3 at 2/3 is 4/9) at about twice the cost
-      of evaluating f. The evaluator must reach it through a `Domain` method that `Dual` does
-      not support, or the generic types recurse forever
-- [ ] Integrals by adaptive Gauss–Kronrod on floats, with an error if they do not converge
-      and an evaluation limit, which is lower in plots
-- [ ] Both usable in Y=; dy/dx in trace, area on the plot
-- [ ] Learned in v0.11: a function of an expression needs its own node in `Expr`, because
-      `Domain::call` only sees values. Decide what `deriv` does with complex results on
+- [x] A node of their own in `Expr`, in which the variable is bound
+- [x] Derivatives by automatic differentiation: a `Dual<D>` domain over any `Domain`, exact
+      where the function is
+- [x] An error where there is no slope; real functions only, also with complex results on
+- [x] Integrals by adaptive Gauss–Kronrod on floats, with an error if they do not converge
+      and a limit on the work, which is lower in plots
+- [x] Both usable in Y=; dy/dx in trace, area on the plot
+- [x] Keys for both and for `x`, on the smallest supported phone too
 
 Out of scope: a CAS, infinite limits, derivatives of integrals.
 

@@ -11,9 +11,11 @@ use std::fmt;
 
 use super::Number::{self, Exact, Float, Pi, Root};
 use super::rational::Rational;
-use super::{ExactDomain, compare};
+use super::{ExactDomain, compare, real_calculus};
+use crate::calculus::Calculus;
 use crate::domain::{AngleUnit, Domain};
 use crate::error::CalcError;
+use crate::eval::Scope;
 use crate::function::Function;
 use crate::parser::{BinaryOp, UnaryOp};
 
@@ -59,6 +61,7 @@ impl Number {
 pub struct ComplexDomain;
 
 impl Domain for ComplexDomain {
+    type Constant = Number;
     type Value = Number;
 
     fn literal(text: &str) -> Option<Number> {
@@ -75,6 +78,18 @@ impl Domain for ComplexDomain {
 
     fn imaginary_unit() -> Option<Number> {
         Some(Number::complex(ZERO, ONE))
+    }
+
+    fn constant(constant: &Number) -> Number {
+        constant.clone()
+    }
+
+    fn integer(value: i32) -> Number {
+        ExactDomain::integer(value)
+    }
+
+    fn sign(x: &Number) -> Result<Ordering> {
+        ExactDomain::sign(x)
     }
 
     fn unary(op: UnaryOp, x: &Number) -> Result {
@@ -139,6 +154,11 @@ impl Domain for ComplexDomain {
                 Err(CalcError::DomainError)
             }
         }
+    }
+
+    /// Of real functions only: a complex value on the way is refused with `NonReal`.
+    fn calculus(calculus: &Calculus<Number>, scope: &Scope<Number>) -> Result {
+        real_calculus::<Self>(calculus, scope)
     }
 }
 

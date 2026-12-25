@@ -7,6 +7,7 @@ the registry marks them.
 - [Technology and licence](#technology-and-licence)
 - [The engine](#the-engine)
 - [Exact arithmetic](#exact-arithmetic)
+- [Derivatives and integrals](#derivatives-and-integrals)
 - [How results are shown](#how-results-are-shown)
 - [State and files](#state-and-files)
 - [Interface](#interface)
@@ -47,7 +48,7 @@ the registry marks them.
 | Degrees are reduced before they become radians (D-042) | `cos(90)` is exactly 0 | Radians cannot profit: π/2 has no exact float. The exact domain solves that |
 | Open parentheses close themselves; `x(x+1)` multiplies (D-042) | Less to type | A forgotten parenthesis in the middle is not noticed. `x2` has to stay an error |
 | `nPr` and `nCr` are words between two numbers (D-018) | Written as in textbooks | The names cannot be used for anything else |
-| Length and nesting are limited, at most 1024 and 512 (D-013, D-043) | No input can crash the app | Extremely long formulas have to be split |
+| Length, nesting and height of the tree are limited (D-013, D-043, D-093) | No input can crash the app | Extremely long formulas have to be split |
 
 ## Exact arithmetic
 
@@ -70,6 +71,17 @@ the registry marks them.
 | Real numbers take the old path first (D-081) | Real calculations are as fast as before | Two domains to keep in step |
 | Mathematica's principal values (D-082) | Agrees with books, mpmath and the TI-84 | `(-8)^(1/3)` differs from `nthroot(3,-8)` |
 | Only the display has r∠θ (D-084) | Files and typed input have one form | `5∠53°` cannot be typed |
+
+## Derivatives and integrals
+
+| Decision | Benefit | Limitation |
+|---|---|---|
+| A node of their own in the tree (D-086) | The variable is bound like in mathematics, and mistakes have a place in the input | A new kind of node in every walk over the tree |
+| Automatic differentiation (D-087) | Exact slopes, no step size, two to four times the cost of the function | No derivatives of derivatives or integrals |
+| An error at every kink and jump (D-088) | No slope that is only a guess | `x*abs(x)` at 0 is refused although it has one |
+| Real functions only (D-089) | One meaning, also with complex results on | No complex derivatives or contour integrals |
+| Gauss–Kronrod with a substitution (D-090) | Singular ends work, smooth functions take 21 values | Decimals only; a very narrow peak can be missed |
+| Work is counted, not timed (D-091) | The same result on every device, and nothing freezes | A hard integral is refused although more time would solve it |
 
 ## How results are shown
 
@@ -147,6 +159,7 @@ the registry marks them.
 | Curves are fetched when a frame is drawn (D-050) | No timers; unchanged plots cost nothing | The view has to know when they are out of date, hence the revision number |
 | Breaks at poles and jumps (D-052) | No false vertical lines | More calculation at steep places; spikes thinner than a pixel can be missed |
 | Two windows: the one you set and the one you see (D-051) | You can always go back; dragging never writes to disk | A view reached by dragging is not saved |
+| Slope and area belong to the trace cursor (D-092) | One key more, and both follow the cursor | One area at a time |
 | Grid spacing is automatic (D-051) | Always readable | It cannot be set |
 
 ## Mobile

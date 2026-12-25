@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use oxicalc_core::{BinaryOp, ComplexDomain, Domain as _, Number};
+use oxicalc_core::{BinaryOp, ComplexDomain, Domain as _, Effort, Number};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
@@ -102,6 +102,7 @@ impl App {
 
     /// Carry out a command other than entering text.
     fn run(&mut self, ui: &AppWindow, command: Command, text: &str) {
+        self.model.effort = Effort::default();
         if self.run_in_picker(command) {
             return;
         }
@@ -178,6 +179,7 @@ impl App {
             // Only graph mode has these.
             Command::Table
             | Command::Trace
+            | Command::Area
             | Command::ZoomIn
             | Command::ZoomOut
             | Command::ZoomReset
@@ -440,6 +442,7 @@ impl App {
         ui.set_graph_detail(readout.detail.into());
         ui.set_graph_slot(readout.slot.map_or(-1, |slot| slot as i32));
         ui.set_graph_is_error(readout.is_error);
+        ui.set_graph_note(readout.note.into());
         ui.set_table_open(plot.table_open());
         ui.set_graph_revision(plot.revision());
     }
@@ -460,15 +463,15 @@ impl App {
         };
         let view = plot.view();
         let (cursor_x, cursor_y) = plot.marker().unwrap_or((-1.0, -1.0));
+        let drawing = plot.draw(width, height);
+        let line = |(slot, commands): (usize, String)| PlotLine {
+            slot: slot as i32,
+            commands: commands.into(),
+        };
         GraphScene {
-            lines: list(
-                plot.paths(width, height)
-                    .into_iter()
-                    .map(|(slot, commands)| PlotLine {
-                        slot: slot as i32,
-                        commands: commands.into(),
-                    }),
-            ),
+            lines: list(drawing.lines.into_iter().map(line)),
+            areas: list(drawing.area.into_iter().map(line)),
+            warning: drawing.warning.into(),
             columns: ticks(plot.grid_columns(width)),
             rows: ticks(plot.grid_rows(height)),
             // Without an axis in view, its labels stay at the nearest edge.

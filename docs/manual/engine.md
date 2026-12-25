@@ -1,6 +1,6 @@
 # The engine
 
-`oxicalc-core` turns text into a number. It has no dependencies and about 4000 lines without its tests, two thirds of which are the exact arithmetic.
+`oxicalc-core` turns text into a number. It has no dependencies and about 5000 lines without its tests, more than half of which are the exact arithmetic.
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
 
 - **Implied multiplication** is decided from the next token: an opening parenthesis, a root or a name starts a new factor. A number after a name does not, so `x2` stays an error.
 - **Open parentheses** are closed by the end of the input.
-- **All recursion** passes through one function, `expression`. One depth check there protects the stack, whatever the input looks like.
+- **All recursion** passes through one function, `expression`. One depth check there protects the stack from nesting. The height of the tree is counted too, because a flat chain such as `1+1+1` recurses when it is evaluated.
 
 The result is `Expr<V>`, a tree that already holds values of the domain instead of text. Evaluating it thousands of times, as graphs do, never reads a number again. `bind` replaces variables by their
 values for the same reason, and `check_variables` finds unknown names before a long calculation starts.
@@ -45,16 +45,23 @@ The parser and evaluator do not know what a number is. They work with any type t
 
 ```rust
 pub trait Domain {
+    type Constant: Clone;
     type Value: Clone;
-    fn literal(text: &str) -> Option<Self::Value>;
-    fn pi() -> Option<Self::Value>;
-    fn e() -> Option<Self::Value>;
-    fn imaginary_unit() -> Option<Self::Value> { None }
+    fn literal(text: &str) -> Option<Self::Constant>;
+    fn pi() -> Option<Self::Constant>;
+    fn e() -> Option<Self::Constant>;
+    fn imaginary_unit() -> Option<Self::Constant> { None }
+    fn constant(constant: &Self::Constant) -> Self::Value;
+    fn integer(value: i32) -> Self::Value;
+    fn sign(x: &Self::Value) -> Result<Ordering, CalcError>;
     fn unary(op: UnaryOp, x: &Self::Value) -> Result<Self::Value, CalcError>;
     fn binary(op: BinaryOp, a: &Self::Value, b: &Self::Value) -> Result<Self::Value, CalcError>;
     fn call(function: Function, args: &[Self::Value], angle: AngleUnit) -> Result<Self::Value, CalcError>;
+    fn calculus(calculus: &Calculus<Self::Constant>, scope: &Scope<Self::Value>) -> Result<Self::Value, CalcError>;
 }
 ```
+
+A tree holds constants. They are the domain's values, except in `Dual`, which can so evaluate a tree of the domain below it.
 
 `call` receives the angle unit because only the domain can reduce an angle without losing precision.
 
@@ -133,6 +140,38 @@ It was checked against `num-bigint`, SymPy and mpmath with hundreds of thousands
 - **The other domains refuse complex numbers** with `NonReal`. As floats they are NaN, but `min` and `max` ignore a NaN.
 
 It was compared with mpmath on 45 000 random expressions, in degrees and in radians. They only differed where a result lies exactly on a cut because π is exact here.
+
+## Derivatives and integrals
+
+Functions get values, but `deriv` and `integral` need the expression. They are a node of their own in the tree, `Expr::Calculus`, with a body, the name of its variable, and where to evaluate. `bind` and `check_variables` leave that name alone inside of the body, and evaluating
+looks it up from the inside out.
+
+**Derivatives** (`dual.rs`) are automatic: `Dual<D>` is a domain over any other one, whose values carry their slope along. Each operation applies the rule for its slope, with the operations of `D`. So `ExactDomain` gives exact slopes without another line of code, and `Dual<Dual<D>>` gives
+second derivatives.
+
+- **A missing slope is not a slope of 0.** What does not depend on the variable has none, which saves work and lets `abs(0)` or `5!` be used in a derivative.
+- **Where the value exists and the rule fails,** there is no derivative: 1/(2√x) divides by zero at 0. At kinks and jumps the rules ask `Domain::sign`.
+- **The types would never end** if `Dual<D>` calculated derivatives itself, because that takes `Dual<Dual<D>>`. A nested one is therefore refused, unless it does not depend on the variable: then `D` calculates it.
+
+**Integrals** (`quadrature.rs`) are calculated with floats, by the rule of Gauss and Kronrod with 10 and 21 points. The difference between the two tells the error. The parts with more than their share of it are halved, until the sum is within 10⁻¹¹ of ∫|f|.
+
+- **A substitution** (Kahan's, from the HP-34C) flattens both ends, so that 1/√x becomes a constant.
+- **A point without a value** becomes the end of two parts, which gets the same treatment. More than ten of them mean that the function is undefined on a part of the way.
+- **The ends of each part are checked** against the polynomial through its points. A jump between the last point and the end would otherwise go unnoticed.
+- **Where floats are too coarse** to tell places apart, the integral is refused. A pole looks like a harmless staircase there.
+
+**Effort.** Integrals inside of each other multiply their work: five of them take 21⁵ values at least. Everything that is calculated together shares an `Effort`, a number of steps that each value costs. It belongs to the `Scope`, next to the variables. Steps are counted, not timed, so a result does not depend
+on the device.
+
+| | Time |
+|---|---|
+| `deriv(x^3/3,x,2/3)`, exact, parsing included | 1.2 µs |
+| `integral(x^2,x,0,1)` | 1.3 µs |
+| `integral(sin(1000x),x,0,10)`, 1600 periods | 2.4 ms |
+| The slowest derivative found, 1024 characters | 0.22 s |
+| An integral that runs out of steps | 0.2 s |
+
+These were measured on two cloud cores. About 110 000 random derivatives and over 20 000 integrals were compared with mpmath.
 
 ## Errors
 
