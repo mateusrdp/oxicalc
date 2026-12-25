@@ -5,6 +5,12 @@ use crate::config::{
 use crate::form::{Field, Form};
 use crate::model::Model;
 
+/// The manual on the default branch, which has the pages of the latest release.
+const MANUAL: &str = concat!(
+    env!("CARGO_PKG_REPOSITORY"),
+    "/blob/main/docs/manual/README.md"
+);
+
 /// Preferences. Choices apply at once; the limits apply on submit.
 pub struct Settings {
     form: Form,
@@ -49,6 +55,7 @@ impl Panel for Settings {
             choice("Theme", config.theme),
             Field::number("Max input length", &config.max_input_length().to_string()),
             Field::number("Max nesting", &config.max_expression_depth().to_string()),
+            Field::link("Manual", "Open in the browser", MANUAL),
         ]);
     }
 
@@ -78,5 +85,23 @@ impl Panel for Settings {
             .config
             .update(|config| config.set_limits(length, depth));
         Ok(Outcome::Close)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::panels::{PanelKind, Panels};
+
+    #[test]
+    fn enter_on_the_manual_opens_it_and_keeps_setup_open() {
+        let mut model = Model::load(None);
+        let mut panels = Panels::default();
+        panels.open(PanelKind::Settings, &model);
+        panels.edit(|form| form.step(-1));
+        assert_eq!(panels.enter(&mut model), Some(Outcome::Link(MANUAL)));
+        assert!(panels.current().is_some());
+        panels.edit(|form| form.step(-1));
+        assert_eq!(panels.enter(&mut model), Some(Outcome::Close));
     }
 }

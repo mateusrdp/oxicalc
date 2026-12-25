@@ -636,6 +636,7 @@ export component AppWindow inherits Window {
                         close => { root.run(Command.close, ""); }
                         select(row) => { root.panel-select(row); }
                         cycle(row, delta) => { root.panel-cycle(row, delta); }
+                        enter => { root.run(Command.enter, ""); }
                     }
                 }
 

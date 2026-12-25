@@ -3344,11 +3344,13 @@ dependencies = [
  "libm",
  "nalgebra",
  "oxicalc-core",
+ "png",
  "serde",
  "slint",
  "slint-build",
  "statrs",
  "toml",
+ "webbrowser",
 ]
 
 [[package]]

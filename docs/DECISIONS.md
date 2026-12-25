@@ -828,7 +828,7 @@ One sample per pixel column, plus bisection where neighbours need a closer look:
 
 D-003 takes Slint under its royalty-free licence. That asks for the `AboutSlint`
 widget in the app or the Slint badge on a public page near the downloads. The
-badge is on the Pages site and in the README, so the app needs no About screen.
+badge is on the Pages site, so the app needs no About screen.
 F-Droid needs the GPL option instead; see `docs/PACKAGING.md`.
 
 ## D-056 — Constants are named in braces (accepted, 2026-12-24)
@@ -1142,3 +1142,25 @@ keypad's keys.
   below has the same height. On the smallest phone a button is 39 px wide, and 33 on its
   side, like the keypad's keys there.
 - That leaves 58 px more to the display and the keypad in scientific mode on phones.
+
+## D-078 — The manual is a page on GitHub, opened from Setup (accepted, 2026-12-25)
+
+- **`docs/manual`, in Markdown.** GitHub shows it without a build step or a site to publish. The
+  link in the app leads to `main`, which has the manual of the latest release.
+- **`webbrowser` opens it**, as a direct dependency of `oxicalc-app`. Slint's own
+  `Platform.open-url` was considered first: it needs no Rust code, but Slint 1.19 does not
+  implement it on Android, where it always fails. Its desktop and iOS backend calls the same
+  crate, so nothing new is linked there; `Cargo.lock` gained no package.
+- **A link is a kind of form row** (`Field::link`), so it is reached by keyboard and touch like the
+  others. Enter on it opens the page and leaves the panel open. If no browser is found, the
+  panel shows the address.
+- A copy of the manual inside the app was rejected: 5 MB of pictures and a viewer to write.
+
+## D-079 — The manual's examples are UI tests (accepted, 2026-12-25)
+
+- `ui_tests/manual.rs` works through every example in the real window and checks the results, so
+  the manual fails CI when the app changes.
+- With `OXICALC_SCREENSHOTS` set, the same tests draw the pictures, with the software renderer of
+  `i-slint-backend-testing` (feature `renderer-software`). Xvfb and injected key presses were used
+  before for single pictures; they need waiting times and cannot click a key by its name.
+- `png` writes them. It is a dev-dependency that Slint already brings along.
