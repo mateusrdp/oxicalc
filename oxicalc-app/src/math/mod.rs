@@ -1,6 +1,7 @@
 //! Numerical methods behind the calculator modes. Pure functions: no UI, no
 //! storage, no shared state.
 
+pub mod complex_roots;
 pub mod curve;
 pub mod distributions;
 pub mod factor;

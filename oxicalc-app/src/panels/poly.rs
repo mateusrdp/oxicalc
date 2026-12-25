@@ -1,8 +1,10 @@
-use oxicalc_core::{Number, Rational};
+use oxicalc_core::{BinaryOp, ComplexDomain, Domain as _, Function, Number, Rational};
 
 use super::{Outcome, Panel, has_form, value_list};
-use crate::config::NumberFormat;
+use crate::config::{NumberFormat, Style};
 use crate::form::{Field, Form};
+use crate::format::format_number;
+use crate::math::complex_roots::{MAX_DEGREE, upper_roots};
 use crate::math::factor::{Factorization, factor};
 use crate::math::poly;
 use crate::math::radicals::{Form as RootForm, Root, Roots, real_roots};
@@ -11,7 +13,8 @@ use crate::model::Model;
 /// Longest root shown with radicals, in characters.
 const LONGEST_RADICAL: usize = 60;
 
-/// Real roots and factors of a polynomial given by its coefficients.
+/// Roots and factors of a polynomial given by its coefficients. The roots are the real
+/// ones, unless the setting allows complex results.
 pub struct Poly {
     form: Form,
 }
@@ -46,23 +49,33 @@ impl Panel for Poly {
             Some(factorization) => real_roots(factorization),
             None => numeric_roots(&coefficients)?,
         };
-        let mut lines: Vec<String> = found
-            .roots
-            .iter()
+        let complex = if model.config.is_complex() {
+            complex_roots(&coefficients, factorization.as_ref())
+        } else {
+            ComplexRoots::default()
+        };
+        let real = found.roots.iter().map(|root| describe(root, model));
+        let not_real = complex.roots.iter();
+        let not_real = not_real.map(|root| describe_complex(root, model.config.display()));
+        let mut lines: Vec<String> = real
+            .chain(not_real)
             .enumerate()
-            .map(|(i, root)| format!("x{} {}", subscript(i + 1), describe(root, model)))
+            .map(|(i, root)| format!("x{} {root}", subscript(i + 1)))
             .collect();
         if lines.is_empty() {
             lines.push("No real roots".into());
         }
-        if found.approximate {
+        if complex.too_many {
+            lines.push(format!("Complex roots only up to degree {MAX_DEGREE}"));
+        }
+        if found.approximate || complex.approximate {
             lines.push("Repeated or very close roots are approximate".into());
         }
         lines.extend(factorization.as_ref().and_then(factor_line));
         Ok(Outcome::Result {
             card: lines.join("\n"),
             value: match &found.roots[..] {
-                [root] => Some(match &root.form {
+                [root] if complex.roots.is_empty() => Some(match &root.form {
                     RootForm::Rational(value) => Number::Exact(value.clone()),
                     _ => Number::Float(root.value),
                 }),
@@ -93,6 +106,103 @@ fn numeric_roots(coefficients: &[Number]) -> Result<Roots, String> {
         roots: found.roots.into_iter().map(decimal).collect(),
         approximate: found.approximate,
     })
+}
+
+/// The roots that are not real.
+#[derive(Debug, Default)]
+struct ComplexRoots {
+    /// In pairs of conjugates.
+    roots: Vec<Number>,
+    approximate: bool,
+    /// The degree is too high to look for them.
+    too_many: bool,
+}
+
+/// The factors' roots are simple, so they are found with all digits. Without factors,
+/// the polynomial has to do.
+fn complex_roots(coefficients: &[Number], factorization: Option<&Factorization>) -> ComplexRoots {
+    let mut found = ComplexRoots::default();
+    let Some(factorization) = factorization else {
+        found.add(coefficients);
+        return found;
+    };
+    for (factor, _) in &factorization.factors {
+        let coefficients = factor.coefficients().iter().rev();
+        let coefficients: Vec<Number> = coefficients
+            .map(|c| Number::from(Rational::from(c.clone())))
+            .collect();
+        found.add(&coefficients);
+    }
+    found
+}
+
+impl ComplexRoots {
+    /// Add the roots of the polynomial with `coefficients`, highest degree first.
+    fn add(&mut self, coefficients: &[Number]) {
+        let exact = !coefficients.iter().any(|c| matches!(c, Number::Float(_)));
+        if let [a, b, c] = coefficients
+            && exact
+            && a.to_f64() != 0.0
+        {
+            self.roots.extend(quadratic(a, b, c).into_iter().flatten());
+            return;
+        }
+        let coefficients: Vec<f64> = coefficients.iter().map(Number::to_f64).collect();
+        let Some(found) = upper_roots(&coefficients) else {
+            self.too_many = true;
+            return;
+        };
+        self.approximate |= found.approximate;
+        self.roots.extend(found.roots.iter().flat_map(|root| {
+            [root.im, -root.im].map(|im| Number::complex(root.re.into(), im.into()))
+        }));
+    }
+}
+
+/// The roots of ax² + bx + c if they are not real. Exact wherever the engine is.
+fn quadratic(a: &Number, b: &Number, c: &Number) -> Option<[Number; 2]> {
+    let compute = |op, a: &Number, b: &Number| ComplexDomain::binary(op, a, b).ok();
+    // x = m ± √(m² − c/a) with m = −b/2a
+    let middle = compute(
+        BinaryOp::Div,
+        b,
+        &compute(BinaryOp::Mul, a, &Number::Exact((-2).into()))?,
+    )?;
+    let square = compute(BinaryOp::Mul, &middle, &middle)?;
+    let square = compute(BinaryOp::Sub, &square, &compute(BinaryOp::Div, c, a)?)?;
+    let angle = oxicalc_core::AngleUnit::Rad;
+    let distance = ComplexDomain::call(Function::Sqrt, &[square], angle).ok()?;
+    let is_complex = matches!(distance, Number::Complex(_));
+    is_complex.then_some([
+        compute(BinaryOp::Add, &middle, &distance)?,
+        compute(BinaryOp::Sub, &middle, &distance)?,
+    ])
+}
+
+/// As [`describe`]. A decimal is not exact, unless both parts are fractions.
+fn describe_complex(root: &Number, style: Style) -> String {
+    let is_rational = match root {
+        Number::Complex(z) => [z.real(), z.imaginary()]
+            .iter()
+            .all(|part| matches!(part, Number::Exact(_))),
+        _ => false,
+    };
+    let text = format_number(root, style);
+    if is_rational && style.polar.is_none() {
+        return format!("= {text}");
+    }
+    let decimal = format_number(
+        root,
+        Style {
+            number_format: NumberFormat::Float,
+            ..style
+        },
+    );
+    if text != decimal && text.chars().count() <= LONGEST_RADICAL {
+        format!("= {text} ≈ {decimal}")
+    } else {
+        format!("≈ {decimal}")
+    }
 }
 
 /// `= 1/2`, `= √2 ≈ 1.414213562` or, when only decimals are wanted or possible,

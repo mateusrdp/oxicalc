@@ -629,6 +629,44 @@ fn complex_values_are_stored_and_survive_a_restart() {
 }
 
 #[test]
+fn complex_roots_of_polynomials() {
+    let mut stored = complex_config(ComplexResults::Rectangular);
+    stored.number_format = NumberFormat::Frac;
+    let calc = Calculator::new(stored);
+    let solve = |coefficients: &str| {
+        calc.control("p");
+        calc.click("AC");
+        calc.enter(coefficients);
+        calc.card()
+    };
+    assert_eq!(
+        solve("1 0 1"),
+        "x₁ = i\nx₂ = -i\nIrreducible over the rationals"
+    );
+    assert_eq!(
+        solve("1 0 0 -1"),
+        "x₁ = 1\nx₂ = -1/2+√3i/2 ≈ -0.5+0.8660254038i\nx₃ = -1/2-√3i/2 ≈ -0.5-0.8660254038i\nFactored: (x-1)(x²+x+1)"
+    );
+    // Quadratic with roots as coefficients, and Newton's cubic: Python's mpmath.
+    assert_eq!(
+        solve("1 √2 1"),
+        "x₁ = -√2/2+√2i/2 ≈ -0.7071067812+0.7071067812i\nx₂ = -√2/2-√2i/2 ≈ -0.7071067812-0.7071067812i"
+    );
+    let cubic = solve("1 0 -2 -5");
+    assert!(
+        cubic.contains(
+            "≈ 2.094551482\nx₂ ≈ -1.047275741+1.135939889i\nx₃ ≈ -1.047275741-1.135939889i\n"
+        ),
+        "{cubic}"
+    );
+    // A repeated factor is listed once.
+    assert_eq!(solve("1 0 2 0 1"), "x₁ = i\nx₂ = -i\nFactored: (x²+1)²");
+    assert_eq!(solve("0 3 -1"), "x₁ = 1/3");
+    calc.enter("ans*3");
+    assert_eq!(calc.result(), "1");
+}
+
+#[test]
 fn a_long_exact_result_is_complete_in_the_history() {
     let mut stored = config(Mode::Scientific);
     stored.number_format = NumberFormat::Frac;
