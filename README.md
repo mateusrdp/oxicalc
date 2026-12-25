@@ -80,8 +80,8 @@ results that cannot be exact carry about 15 significant digits, of which ten are
 ## Status
 
 Pre-alpha. v0.1–v0.10 are done: basic, scientific and finance modes,
-packages for Linux, mobile apps, and exact arithmetic. Before 1.0 it has to be tried on
-real phones. See [ROADMAP.md](ROADMAP.md).
+packages for Linux, mobile apps, and exact arithmetic. The Android app is in use on a real
+phone and works well there. See [ROADMAP.md](ROADMAP.md).
 
 ## Manual
 
