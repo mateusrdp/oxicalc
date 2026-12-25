@@ -4,7 +4,9 @@ Basic: everyday arithmetic, percent, powers, roots and a memory.
 
 Scientific:
 * functions, exact fractions and square roots, variables and physical constants
-* graphs with trace, pinch to zoom and a table of values
+* derivatives, integrals and complex numbers
+* graphs with trace, pinch to zoom, zeros, peaks and intersections, and a table of values
+* 3D graphs of functions of two variables
 * matrices up to 10 by 10, with exact results
 * statistics, regressions and distributions
 * equation solver, exact roots and factors of polynomials
