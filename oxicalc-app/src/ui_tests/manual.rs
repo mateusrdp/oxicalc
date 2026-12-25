@@ -657,7 +657,18 @@ fn graphs() {
             &[Type("2.1+1.4sin(2π(x-3)/12.4)"), Type("1.5")],
             ["0", "24", "0", "4"],
         );
-        calc.trace_to("x = 14.6   y = 1.547901803");
+        // By hand: 3 + 12.4·(π + asin(3/7))/2π and 3 + 12.4·(2π − asin(3/7))/2π.
+        for (place, what) in [
+            ("x = 2.125905623   y = 1.5", "meets Y2"),
+            ("x = 6.1   y = 3.5", "maximum"),
+            ("x = 10.07409438   y = 1.5", "meets Y2"),
+            ("x = 12.3   y = 0.7", "minimum"),
+            ("x = 14.52590562   y = 1.5", "meets Y2"),
+        ] {
+            calc.keys("p");
+            assert_eq!(calc.readout().1, place);
+            assert_eq!(calc.note().lines().next(), Some(what));
+        }
         calc.picture("graph-tide");
 
         let calc = plot(radians, &[Type("15sin(πx/60)^2")], ["0", "60", "0", "20"]);
@@ -679,6 +690,13 @@ fn graphs() {
         calc.picture("graph-area");
         move_to(Key::RightArrow, "60");
         assert!(calc.ui.get_graph_note().ends_with("area 0 … 60 = 450"));
+
+        let calc = open(degrees);
+        calc.control("y");
+        calc.fill(&[Type("1/(x-2)"), Type("x^2")]);
+        calc.press(Key::Return);
+        calc.keys("f");
+        assert_eq!(calc.readout().1, "y: -10 … 105");
 
         let calc = open(degrees);
         calc.control("y");

@@ -79,7 +79,7 @@ results that cannot be exact carry about 15 significant digits, of which ten are
 
 ## Status
 
-Pre-alpha. v0.1–v0.13 are done: basic, scientific and finance modes,
+Pre-alpha. v0.1–v0.14 are done: basic, scientific and finance modes,
 packages for Linux, mobile apps, exact arithmetic, complex numbers, derivatives and integrals, and 3D graphs. The Android app is in use on a real
 phone and works well there. See [ROADMAP.md](ROADMAP.md).
 

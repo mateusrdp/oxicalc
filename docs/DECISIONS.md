@@ -1474,3 +1474,46 @@ surfaces 2.6, 3.9 and 5.1 ms.
 - `min`, `x^0`, `1^x` and `nthroot(x,1)` had the same fault and are corrected with it.
 - It costs 2 of about 500 instructions per value of a graph.
 - Curves of such functions now have a gap where they had a wrong value.
+
+## D-100 — Curves count every value as work (accepted, 2026-12-26)
+
+- D-091 only counted integrals. A Y= row full of 999nCr499 took 0.6 s per frame for 400 columns and
+  would have taken 27 s for ten curves at 1800. Now `Expr::steps` counts there too, as for
+  surfaces (D-097), out of the same 24 million steps.
+- **A curve that is too long for one sample per pixel gets fewer**, evenly spread, but at least 16.
+  Up to about 900 steps per value, which is a formula of some 2000 characters in each of ten rows,
+  nothing changes.
+- **Looking between the columns ends when the steps do.** The line is then joined instead of having
+  a gap: a missing detail is better than a hole that is not there.
+- **Measured** at 1800×900: 0.09 s for one such curve and 0.28 s for ten. Their table takes 0.33 s, as
+  the only thing left that is not limited; fewer rows would be a different table.
+
+## D-101 — Fit (accepted, 2026-12-26)
+
+- **F, or the key ↕**, sets y in 2D and z in 3D from the values over what is in view. x stays: only the
+  user knows which part matters.
+- **It changes the view, not the stored window**, like zooming, so RESET leads back. WINDOW starts from
+  the view and can keep it.
+- **Poles are cut.** Quantiles alone cannot tell e^x or x²⁰, whose ends should be seen, from 1/x.
+  So a value far outside the middle 90 % is looked at closely: where the function grows more than
+  a hundredfold within one sample's distance, it is a pole.
+- Each function gets its own range, and the axis has room for all. A pole of one cannot hide another.
+- Four per cent of room and round ends. A constant gets a range around it. If there is nothing to
+  see, nothing happens.
+
+## D-102 — Points of interest (accepted, 2026-12-26)
+
+- **One key, P**, moves the trace cursor to the next zero, minimum, maximum or intersection to the
+  right, and round to the first again. The TI-84 has a menu and asks for bounds and a guess each
+  time. A name on the plot says what was found.
+- **At the same place** they come in the order above, one per press.
+- **Changes of sign between 500 samples**, then Brent's method, which the solver uses too. Extremes come
+  from the exact slopes (D-087) and are as precise as zeros; from the values alone, half of the
+  digits would be lost.
+- **Poles, jumps and gaps** change signs too. A root counts if the function has shrunk to a millionth,
+  an extreme if values near it approach its own.
+- **Round numbers are preferred** if they are as good a root: 0.7, not 0.7000000000000001. At a zero, y
+  is shown as 0, and the slope at an extreme too, instead of what rounding leaves.
+- **Not found:** points closer together than a 500th of the window, places where curves only touch,
+  and extremes of functions with `deriv` or `integral`, whose slopes are not calculated.
+- The work is limited as for drawing; what does not fit is not found.

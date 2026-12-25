@@ -107,7 +107,9 @@ Bareiss' method keeps every intermediate value a whole number of known size. It 
 - **Window** (`window.rs`): grid lines are 1, 2 or 5 times a power of ten apart. Values such as 3·0.1 are shown as 0.3 and not 0.30000000000000004.
 
 - **Slope and area** (`curve.rs`, `plot.rs`): the engine's `deriv` and `integral` around the traced function. What is shaded is sampled per column, like the curve.
-- **Integrals in functions** are allowed 24 million steps for the whole plot and a relative error of 10⁻⁶. Every column gets the same share of two thirds of them, so a part that diverges cannot use up what the rest needs. The last third is for looking between the columns.
+- **Limited work:** all curves together may take 24 million steps, and integrals in them have a relative error of 10⁻⁶. Every column gets the same share of two thirds of the steps, so a part that diverges cannot use up what the rest needs. The last third is for looking between the columns. A function that is too long for one sample per pixel gets fewer, but at least 16.
+- **Points of interest** (`points.rs`): 500 samples of the curve, its slope, and its distance from the others. A change of sign leads to the point by Brent's method. It counts if the function has really become small there, which it does not at a pole or a jump; an extreme counts if values nearby come close to it. If a round number is as good a root, it is taken.
+- **Fit** (`fit.rs`): the range from the least to the greatest of 400 samples. If a value is far beyond the middle nine tenths of them and the function grows more than a hundredfold next to it, it belongs to a pole, and the range ends shortly beyond the middle.
 
 Ten curves take 0.1 to 0.6 ms to sample. Integrals that never converge, in all ten of them, take under 0.1 s. **Limitation:** a spike thinner than a pixel, with both ends at the same height, is not noticed.
 

@@ -30,6 +30,7 @@ Choose **ƒ**, then **∿**, then **3D**. A 3D graph shows how one quantity depe
 | **Z▶** | **N** | Trace the next surface |
 | **+**, **−** | `+`, `-` | Zoom in or out by a factor of 2 |
 | **1:1** | `0` | Back to the window you set last, seen from the usual side |
+| **↕** | **F** | Fit: chooses the range of z so that all surfaces can be seen |
 | **±10** | `S` | Standard window: −10 to 10 in all directions |
 | **◀ ▲ ▼ ▶** | Arrow keys | Turn the plot; with trace on, move the cursor |
 | | **Esc** | Ends the trace |
@@ -58,7 +59,7 @@ The front of the plot follows your finger. You can look at it from above, which 
 
 ## Choosing what to see: the window
 
-The window has a range for z as well. A surface ends where it leaves the box, at the top and at the bottom too. If the plot is empty or flat, look up a few values with [trace](#reading-values-trace) and set **Zmin** and **Zmax** to fit them.
+The window has a range for z as well. A surface ends where it leaves the box, at the top and at the bottom too. If the plot is empty or flat, press **↕** or **F**: it finds the range of z for the x and y in view. Where a surface goes to infinity, the range is chosen for the rest of it.
 
 ## Reading values: trace
 

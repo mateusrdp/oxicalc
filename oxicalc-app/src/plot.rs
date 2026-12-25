@@ -9,15 +9,21 @@ use crate::Command;
 use crate::format::exact;
 use crate::graph::{Functions, Graph, NAMES, TableSetup};
 use crate::graphing::{
-    self, DRAWING_STEPS, GRID, LABEL_HEIGHT, LABEL_WIDTH, Readout, Sampler, VALUE_STEPS,
-    VALUE_TOLERANCE, ZOOM_OUT, describe, describe_range, describe_slope, precise,
+    self, DRAWING_STEPS, FIT_SAMPLES, GRID, LABEL_HEIGHT, LABEL_WIDTH, Readout, Sampler,
+    VALUE_STEPS, VALUE_TOLERANCE, ZOOM_OUT, affordable_samples, describe, describe_range,
+    describe_slope, precise,
 };
-use crate::math::curve;
+use crate::math::curve::{self, Subject};
+use crate::math::fit;
+use crate::math::points::{self, Curves, Feature};
 use crate::math::window::{Span, Window, nth, round_step};
 use crate::storage::Stored;
 
 /// Fraction of the window an arrow key pans by.
 const PAN: f64 = 0.1;
+/// Samples across the window for finding points of interest. Two that are closer to each
+/// other can be missed.
+const POINT_SAMPLES: usize = 500;
 /// Rows that Page Up and Page Down move the table by.
 const PAGE: i64 = 10;
 
@@ -96,6 +102,21 @@ impl Curve {
         self.value(x, &precise())
     }
 
+    /// Steps that a value takes without the integrals in it.
+    fn steps(&self) -> u64 {
+        let formulas = self.formulas.as_ref();
+        formulas.map_or(1, |formulas| formulas.value.steps())
+    }
+
+    /// How to sample the function on this many columns with a share of the steps.
+    fn sampler(&self, steps: u64, columns: usize) -> (Sampler, usize) {
+        let columns = affordable_samples(steps, self.steps(), columns);
+        (
+            Sampler::new(steps, columns as u64 + 2, self.steps()),
+            columns,
+        )
+    }
+
     fn slope(&self, x: f64) -> Result<f64, CalcError> {
         self.evaluate(|formulas| &formulas.slope, &|_| Some(x), &precise())
     }
@@ -112,6 +133,37 @@ pub type Sources = graphing::Sources<Functions>;
 struct Trace {
     slot: usize,
     x: f64,
+    /// What the search for points of interest has led to, until the cursor moves on.
+    finding: Option<Finding>,
+}
+
+impl Trace {
+    fn new(slot: usize, x: f64) -> Self {
+        Self {
+            slot,
+            x,
+            finding: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Finding {
+    /// The cursor is there. A curve that is met is given by its slot.
+    Point(Feature),
+    Nothing,
+}
+
+impl Finding {
+    fn describe(self) -> String {
+        match self {
+            Self::Point(Feature::Zero) => "zero".into(),
+            Self::Point(Feature::Minimum) => "minimum".into(),
+            Self::Point(Feature::Maximum) => "maximum".into(),
+            Self::Point(Feature::Meets(slot)) => format!("meets {}", NAMES[slot]),
+            Self::Nothing => "nothing special in view".into(),
+        }
+    }
 }
 
 /// The curves as SVG path commands, each with its slot.
@@ -178,6 +230,10 @@ impl Plot {
     pub fn set_curves(&mut self, curves: Vec<Curve>, sources: Sources) {
         self.curves = curves;
         self.sources = Some(sources);
+        // What was special about the cursor's place need not be any more.
+        if let Some(trace) = &mut self.trace {
+            trace.finding = None;
+        }
         self.first_column = self.first_column.min(self.last_column());
         self.trace = self.trace.and_then(|trace| {
             let still_on = self.curve(trace.slot).is_some();
@@ -229,6 +285,15 @@ impl Plot {
                     None => self.trace.map(|trace| trace.x),
                     Some(_) => None,
                 };
+            }
+            Command::NextPoint => {
+                self.table_open = false;
+                self.trace_next_point();
+            }
+            Command::ZoomFit => {
+                if let Some(y) = self.fitting_range() {
+                    self.show_window(Window { y, ..self.view });
+                }
             }
             Command::ZoomIn => self.show_window(self.view.zoomed(self.anchor(), 1.0 / ZOOM_OUT)),
             Command::ZoomOut => self.show_window(self.view.zoomed(self.anchor(), ZOOM_OUT)),
@@ -300,21 +365,103 @@ impl Plot {
             .filter_map(|curve| Some((distance(curve)?, curve.slot)))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((_, slot)) = nearest {
-            self.trace = Some(Trace { slot, x });
+            self.trace = Some(Trace::new(slot, x));
             self.changed();
         }
     }
 
     fn start_trace(&self) -> Option<Trace> {
-        Some(Trace {
-            slot: self.curves.first()?.slot,
-            x: self.view.x.stepped(self.view.x.at(0.5), 0),
-        })
+        let x = self.view.x.stepped(self.view.x.at(0.5), 0);
+        Some(Trace::new(self.curves.first()?.slot, x))
+    }
+
+    /// Move the trace cursor to the next zero, extreme or intersection in view, or to the
+    /// first one if there is no cursor.
+    fn trace_next_point(&mut self) {
+        let Some(trace) = self.trace.or_else(|| self.start_trace()) else {
+            return;
+        };
+        let start = self.trace.map(|trace| {
+            let found = match trace.finding {
+                Some(Finding::Point(feature)) => Some(feature),
+                Some(Finding::Nothing) | None => None,
+            };
+            (trace.x, found)
+        });
+        self.trace = Some(match self.next_point(trace.slot, start) {
+            Some(point) => Trace {
+                x: point.x,
+                finding: Some(Finding::Point(point.feature)),
+                ..trace
+            },
+            None => Trace {
+                finding: Some(Finding::Nothing),
+                ..trace
+            },
+        });
+    }
+
+    fn next_point(
+        &self,
+        slot: usize,
+        start: Option<(f64, Option<Feature>)>,
+    ) -> Option<points::Point> {
+        let curve = self.curve(slot)?;
+        // Every curve gets the same share, and the slopes of this one another.
+        let share = DRAWING_STEPS / (self.curves.len() as u64 + 1);
+        // A slope takes about nine times as long as its function.
+        let longest = self.curves.iter().map(Curve::steps).max()?;
+        let samples = affordable_samples(share, 9 * longest, POINT_SAMPLES);
+        let sampler =
+            |curve: &Curve| Sampler::new(share, samples as u64 + 1, curve.steps()).precise();
+        let (values, slopes) = (sampler(curve), sampler(curve));
+        let value = |x| values.limited(|effort| curve.value(x, effort));
+        let slope = |x| {
+            let slope =
+                |effort: &Effort| curve.evaluate(|formulas| &formulas.slope, &|_| Some(x), effort);
+            slopes.limited(slope)
+        };
+        let others = self.curves.iter().filter(|other| other.slot != slot);
+        let others: Vec<_> = others
+            .map(|other| {
+                let sampler = sampler(other);
+                let value = move |x| sampler.limited(|effort| other.value(x, effort));
+                (other.slot, value)
+            })
+            .collect();
+        let others: Vec<(usize, curve::Function)> = others
+            .iter()
+            .map(|(slot, value)| (*slot, value as curve::Function))
+            .collect();
+        let curves = Curves {
+            value: &value,
+            slope: &slope,
+            others: &others,
+        };
+        points::next(&curves, self.view.x, samples, start)
+    }
+
+    /// The y axis that suits the functions over the x axis in view.
+    fn fitting_range(&self) -> Option<Span> {
+        let share = DRAWING_STEPS / self.curves.len().max(1) as u64;
+        fit::axis(self.curves.iter().filter_map(|curve| {
+            let (sampler, samples) = curve.sampler(share, FIT_SAMPLES);
+            let function = |(x, _): fit::Place| sampler.limited(|effort| curve.value(x, effort));
+            let places = (0..=samples).map(|i| (self.view.x.at(i as f64 / samples as f64), 0.0));
+            let samples = fit::Samples {
+                values: places
+                    .filter_map(|place| Some((place, function(place)?)))
+                    .collect(),
+                function: &function,
+                distance: (self.view.x.width() / samples as f64, 0.0),
+            };
+            samples.range()
+        }))
     }
 
     fn step_trace(&mut self, steps: i64) {
         if let Some(trace) = &mut self.trace {
-            trace.x = self.view.x.stepped(trace.x, steps);
+            *trace = Trace::new(trace.slot, self.view.x.stepped(trace.x, steps));
             self.view.x = self.view.x.revealing(trace.x);
         }
     }
@@ -325,7 +472,7 @@ impl Plot {
             && let Some(index) = self.curves.iter().position(|c| c.slot == trace.slot)
         {
             let next = (index as isize + delta).rem_euclid(self.curves.len() as isize);
-            trace.slot = self.curves[next as usize].slot;
+            *trace = Trace::new(self.curves[next as usize].slot, trace.x);
         }
     }
 
@@ -385,13 +532,18 @@ impl Plot {
         if let Some(trace) = self.trace
             && let Some(curve) = self.curve(trace.slot)
         {
-            let y = describe(curve.at(trace.x), format);
+            let y = match trace.finding {
+                // Not what rounding has left of it.
+                Some(Finding::Point(Feature::Zero)) => Ok(0.0),
+                _ => curve.at(trace.x),
+            };
+            let y = describe(y, format);
             return Readout {
                 title: title(trace.slot),
                 detail: format!("x = {}   y = {y}", format(trace.x)),
                 slot: Some(trace.slot),
                 is_error: false,
-                note: self.note(curve, trace.x, format),
+                note: self.note(curve, trace, format),
             };
         }
         Readout {
@@ -401,15 +553,22 @@ impl Plot {
         }
     }
 
-    /// The slope at the trace cursor and the area up to it.
-    fn note(&self, curve: &Curve, x: f64, format: &dyn Fn(f64) -> String) -> String {
-        let slope = describe_slope("dy/dx", curve.slope(x), format);
+    /// What is special about the trace cursor's place, the slope there and the area up to it.
+    fn note(&self, curve: &Curve, trace: Trace, format: &dyn Fn(f64) -> String) -> String {
+        let x = trace.x;
+        let slope = match (trace.finding, curve.slope(x)) {
+            // Not what rounding has left of it. At a kink there is none.
+            (Some(Finding::Point(Feature::Minimum | Feature::Maximum)), Ok(_)) => Ok(0.0),
+            (_, slope) => slope,
+        };
+        let slope = describe_slope("dy/dx", slope, format);
         let area = self.area_from.map(|start| {
             let (from, to) = (start.min(x), start.max(x));
             let area = describe(curve.integral(from, to), format);
             format!("area {} … {} = {area}", format(from), format(to))
         });
-        let lines: Vec<String> = slope.into_iter().chain(area).collect();
+        let finding = trace.finding.map(Finding::describe);
+        let lines: Vec<String> = finding.into_iter().chain(slope).chain(area).collect();
         lines.join("\n")
     }
 
@@ -419,11 +578,15 @@ impl Plot {
         let shaded = self.trace.zip(self.area_from);
         let shares = self.curves.len() + usize::from(shaded.is_some());
         let share = DRAWING_STEPS / shares.max(1) as u64;
-        let columns = width as u64 + 2;
+        let wanted = width.ceil() as usize;
         for curve in self.curves.iter().filter(|curve| curve.formulas.is_ok()) {
-            let sampler = Sampler::new(share, columns, 0);
-            let value = |x| sampler.value(|effort| curve.value(x, effort));
-            let lines = curve::lines(&value, &self.view, width, height);
+            let (sampler, columns) = curve.sampler(share, wanted);
+            let subject = Subject {
+                value: &|x| sampler.value(|effort| curve.value(x, effort)),
+                columns,
+                may_refine: &|| sampler.has_steps(),
+            };
+            let lines = curve::lines(&subject, &self.view, width, height);
             drawing.lines.push((curve.slot, path_commands(&lines)));
             if sampler.gave_up() && drawing.warning.is_empty() {
                 drawing.warning = format!("{}: no convergence in parts", NAMES[curve.slot]);
@@ -432,10 +595,14 @@ impl Plot {
         if let Some((trace, start)) = shaded
             && let Some(curve) = self.curve(trace.slot)
         {
-            let sampler = Sampler::new(share, columns, 0);
-            let value = |x| sampler.value(|effort| curve.value(x, effort));
+            let (sampler, columns) = curve.sampler(share, wanted);
+            let subject = Subject {
+                value: &|x| sampler.value(|effort| curve.value(x, effort)),
+                columns,
+                may_refine: &|| sampler.has_steps(),
+            };
             let size = (width, height);
-            let outlines = curve::area(&value, &self.view, size, start, trace.x);
+            let outlines = curve::area(&subject, &self.view, size, start, trace.x);
             drawing.area = Some((curve.slot, path_commands(&outlines)));
         }
         drawing
@@ -602,7 +769,7 @@ mod tests {
         let mut plot = plot(&["x", "-x", "ln(x)"]);
         // A quarter from the left x is −5; near the top, −x = 5 is closest.
         plot.trace_at(0.2502, 0.2);
-        assert_eq!(plot.trace, Some(Trace { slot: 1, x: -5.0 }));
+        assert_eq!(plot.trace, Some(Trace::new(1, -5.0)));
         assert_eq!(plot.marker(), Some((0.25, 0.25)));
         plot.trace_at(0.2502, 0.9);
         assert_eq!(plot.trace.unwrap().slot, 0);
@@ -634,6 +801,142 @@ mod tests {
         assert_eq!(plot.trace.unwrap().slot, 0);
         plot.set_curves(Vec::new(), sources);
         assert_eq!(plot.trace, None);
+    }
+
+    /// Press POINT this often, and collect where it leads to.
+    fn points(plot: &mut Plot, times: usize) -> Vec<(f64, String)> {
+        let point = |_| {
+            run(plot, &[Command::NextPoint]);
+            let trace = plot.trace.unwrap();
+            (trace.x, trace.finding.unwrap().describe())
+        };
+        (0..times).map(point).collect()
+    }
+
+    fn found(x: f64, what: &str) -> (f64, String) {
+        (x, what.to_string())
+    }
+
+    /// x³ − 3x by hand: zeros at 0 and ±√3, extremes at ±1. It meets x at 0 and ±2.
+    #[test]
+    fn points_of_interest_come_one_after_the_other() {
+        let mut plot = plot(&["x^3-3x", "x"]);
+        let root = 3_f64.sqrt();
+        let once = [
+            found(-2.0, "meets Y2"),
+            found(-root, "zero"),
+            found(-1.0, "maximum"),
+            found(0.0, "zero"),
+            found(0.0, "meets Y2"),
+            found(1.0, "minimum"),
+            found(root, "zero"),
+            found(2.0, "meets Y2"),
+        ];
+        let twice = points(&mut plot, 16);
+        for (index, (got, want)) in twice.iter().zip(once.iter().cycle()).enumerate() {
+            assert!((got.0 - want.0).abs() < 4e-16, "{index}: {got:?} {want:?}");
+            assert_eq!(got.1, want.1, "{index}");
+        }
+        // From a cursor in between, on.
+        run(&mut plot, &[Command::Trace, Command::Trace, Command::Right]);
+        assert_eq!(plot.trace, Some(Trace::new(0, 0.1)));
+        assert_eq!(points(&mut plot, 1), [found(1.0, "minimum")]);
+        // The other function has its own.
+        run(&mut plot, &[Command::Newer]);
+        assert_eq!(plot.trace, Some(Trace::new(1, 1.0)));
+        assert_eq!(points(&mut plot, 1), [found(2.0, "meets Y1")]);
+    }
+
+    #[test]
+    fn points_are_described_without_what_rounding_has_left() {
+        let mut plot = plot(&["x^2-2", "cos(x)"]);
+        let graph = Graph::default();
+        let format = |v: f64| format!("{v}");
+        run(&mut plot, &[Command::Trace, Command::NextPoint]);
+        assert_eq!(plot.readout(&graph, &format).note, "minimum\ndy/dx = 0");
+        let mut readout = plot.readout(&graph, &format);
+        while !readout.note.starts_with("zero") {
+            run(&mut plot, &[Command::NextPoint]);
+            readout = plot.readout(&graph, &format);
+        }
+        assert!(readout.detail.ends_with("y = 0"), "{}", readout.detail);
+        run(&mut plot, &[Command::Right]);
+        assert!(plot.readout(&graph, &format).note.starts_with("dy/dx"));
+    }
+
+    #[test]
+    fn a_search_can_end_without_a_point() {
+        let mut empty = plot(&[]);
+        run(&mut empty, &[Command::NextPoint]);
+        assert_eq!(empty.trace, None);
+        let mut plot = plot(&["e^x"]);
+        assert_eq!(
+            points(&mut plot, 1),
+            [found(0.0, "nothing special in view")]
+        );
+    }
+
+    #[test]
+    fn fit_shows_all_functions() {
+        let mut plot = plot(&["x^2", "1/x"]);
+        run(&mut plot, &[Command::ZoomFit]);
+        // 1/x is −4 to 4, but for its pole. With 4 % beyond, in steps of 5:
+        assert_eq!((plot.view.y.min(), plot.view.y.max()), (-10.0, 105.0));
+        assert_eq!((plot.view.x.min(), plot.view.x.max()), (-10.0, 10.0));
+        run(&mut plot, &[Command::ZoomReset]);
+        assert_eq!(plot.view, Window::default(), "the stored window stays");
+        let mut plot = self::plot(&["sqrt(x-20)"]);
+        run(&mut plot, &[Command::ZoomFit]);
+        assert_eq!(plot.view, Window::default(), "there is nothing to fit");
+    }
+
+    /// Functions that take long get fewer samples, and none less than a shape.
+    #[test]
+    fn long_functions_are_sampled_less_often() {
+        let samples = |text: &str, count: usize| {
+            let plot = plot(&vec![text; count]);
+            plot.curves[0].sampler(DRAWING_STEPS / count as u64, 1800).1
+        };
+        assert_eq!(samples("sin(x)/x+cos(2x)", 10), 1800);
+        let long = format!("({}0)/9E9", "x*x+".repeat(400));
+        assert_eq!(samples(&long, 1), 1800);
+        assert!((600..1800).contains(&samples(&long, 10)));
+        let choices = format!("({}0)*0+x", "999nCr499/1E300+".repeat(300));
+        assert_eq!(samples(&choices, 10), 16);
+        // It is still the line it should be.
+        let drawing = plot(&[&choices]).draw(400.0, 400.0);
+        assert_eq!(drawing.lines[0].1, "M0.00 400.00L400.00 0.00");
+    }
+
+    /// Times for docs/journal/018: `cargo test --release -p oxicalc-app plot -- --ignored
+    /// --nocapture`.
+    #[test]
+    #[ignore = "measures instead of testing"]
+    fn times() {
+        let time = |run: &mut dyn FnMut()| {
+            let once = |_| {
+                let start = std::time::Instant::now();
+                run();
+                start.elapsed()
+            };
+            (0..5).map(once).min().unwrap()
+        };
+        let choices = format!("({}0)*0+x", "999nCr499/1E300+".repeat(500));
+        let endless = "integral(integral(integral(sin(9x*s*t*u),s,0,9),t,0,9),u,0,9)";
+        let area = "integral(sin(t),t,0,x)";
+        for function in ["x^3-3x", "sin(50x)", "tan(9x)", area, endless, &choices] {
+            println!("{}", &function[..function.len().min(50)]);
+            for count in [1, 10] {
+                let mut plot = plot(&vec![function; count]);
+                let drawing = time(&mut || drop(plot.draw(1800.0, 900.0)));
+                let point = time(&mut || run(&mut plot, &[Command::NextPoint]));
+                let fit = time(&mut || run(&mut plot, &[Command::ZoomFit]));
+                let table = time(&mut || drop(plot.table(TableSetup::default(), 20, &exact)));
+                println!(
+                    "  {count}: drawn {drawing:.2?}, point {point:.2?}, fit {fit:.2?}, table {table:.2?}"
+                );
+            }
+        }
     }
 
     /// e^x from Abramowitz & Stegun, table 4.4: e^0.1 = 1.10517 09181,
