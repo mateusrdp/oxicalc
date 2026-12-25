@@ -422,3 +422,25 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
 - The slowest inputs come from variables, not from what is typed: a line has room for about
   3000 bits, a variable for 20 000. Search with a few of each kind near the limits.
 - `nalgebra::Complex` is `num_complex::Complex`: complex floats without a new dependency.
+
+## 2026-12-25 — calculus (generic types, measuring, quadrature)
+
+- A generic type that instantiates itself around itself (`Dual<D>` → `Dual<Dual<D>>`) does not
+  compile. Let the outer one hand the work down to `D`, so that every path gets shorter.
+- With `lto`, a benchmark that passes one closure and one constant gets both compiled into the
+  function it measures. That made v0.11 look 25 % faster than any graph was. Hide them with
+  `black_box`, the reference to the closure included.
+- Cloud machines switch between two clock speeds about 20 % apart. Lines whose code did not change
+  jump by the same amount. Count instructions with callgrind before believing a slowdown.
+- `sub …,%rsp` in `objdump -d` shows the stack frame of a recursive function. A rare branch that
+  builds a `Vec` cost every level 180 bytes; `#[inline(never)]` on it made all of them faster.
+- Debug builds need three to four times the stack of release builds. Tests of deep recursion run in
+  a thread with 4 MB, which stands for the 1 MB of an iOS main thread.
+- mpmath's `quad` returns wrong values with small error estimates across kinks, jumps and poles. As a
+  reference, compute twice with different subdivisions and believe it only where both agree.
+- Adaptive quadrature can converge to a wrong value without noticing: jumps between the last point
+  and the end of a part, and poles where neighbouring floats give the same x.
+- In Slint, an element whose child has `width: 100%` gets no preferred size from it. The text was
+  there for tests that read the property and invisible on the screen: look for it with
+  `ElementHandle` and check its size.
+- UI tests find elements behind an open panel as well. Search by role where a label is not unique.

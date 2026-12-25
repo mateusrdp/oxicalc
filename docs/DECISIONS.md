@@ -1267,3 +1267,111 @@ Replaces "real roots only" of D-035 and D-069 while complex results are on.
   the real ones are. Two copies are recognized by the point between them being a root, too.
 - **Degree 200 is the limit**, about 5 ms. The card says so above it.
 - The complex floats are nalgebra's, which is there anyway.
+
+## D-086 — `deriv` and `integral` are a node of their own (accepted, 2026-12-25)
+
+- **`Expr::Calculus`**, boxed, so the other nodes keep their size: a function (a body and the name
+  of its variable) and an operation (a derivative with order and place, or an integral with its
+  limits). `Domain::calculus` gets the node; `Domain::call` still only sees values.
+- **The name is bound in the body only.** `bind` and `check_variables` skip it there, and
+  evaluating looks names up from the inside out: in `integral(x,x,0,x)` the limit is the outer x.
+  Any variable name will do, but no constant and not `i` while it is the imaginary unit.
+- **Mistakes are syntax errors with a place**, not `ERR: ARGUMENT`: the second argument is a name
+  and no value, so the caret can go to it. The order has to be written as `1` or `2`.
+- **`Domain::Constant`** is new: what a tree holds. It is the value itself except in `Dual`, which
+  evaluates the tree of the domain below it without copying it.
+- `eval` takes a `Scope`: angle unit, variables and effort. An ordinary graph takes 6 to 12 % fewer
+  instructions per value than in v0.11, because calls with two arguments left the evaluator's
+  frame. Exact lines take the same, within 0.5 % (callgrind).
+
+## D-087 — Derivatives by dual numbers (accepted, 2026-12-25)
+
+- **`Dual<D>`** carries a slope along and works with the operations of `D`, so slopes are exact
+  where the domain is. `Dual<Dual<D>>` gives the second derivative; formulas of its own would have
+  been a second set to test. Three new functions of `Domain` are enough: `constant`, `integer` and
+  `sign`.
+- **A slope that is missing** means "does not depend on the variable". Counting it as 0 would
+  refuse `x*5!`, and calculate more.
+- **`Dual` does not calculate derivatives**, or its type would contain itself. A derivative or an
+  integral inside of one is evaluated by `D` if it does not depend on the variable, and is
+  ERR: NESTED DERIVATIVE otherwise. That includes derivatives of integrals (out of scope).
+- **Per degree** in degrees: `deriv(sin(x),x,0)` is π/180. The function is the one that is typed.
+- **Cost:** 1.2 µs instead of 0.6 for an exact line, 1.9 for the second derivative. The slowest
+  line of 1024 characters found takes 0.22 s, less than the slowest without a derivative (D-083).
+
+## D-088 — No slope is an error (accepted, 2026-12-25)
+
+- ERR: NO DERIVATIVE at 0 for `abs` and `arg`, at whole numbers for `int`, halfway for `round`,
+  where both are equal for `min` and `max`, and wherever the function has a value and the rule
+  fails, as at the vertical tangent of √x. If the function has no value, its own error is shown.
+- Between their jumps, `int` and `round` are constant, and so is their slope of 0.
+- `n!`, nPr and nCr of the variable have no derivative. The gamma function would be one, but they
+  are only defined for whole numbers here.
+- **The parts decide, not the whole.** x·|x| at 0 is refused although it has a slope. Telling such
+  cases apart needs limits, and a guess is worse than an error.
+- At the end of the domain a value counts if the rule gives one: `deriv(x^1.5,x,0)` is 0.
+
+## D-089 — Both are real (accepted, 2026-12-25)
+
+With complex results on, everything inside of the body is calculated in `ExactDomain`, and a complex
+number on the way is ERR: NONREAL ANS. Only the place and the limits may be calculated with complex
+numbers. A complex derivative does not exist for `abs`, `conj`, `real`, `imag` and `arg`, and an
+integral between complex limits needs a path. `deriv(sqrt(x),x,-1)` therefore stays an error.
+
+## D-090 — Integrals: Gauss–Kronrod with a substitution (accepted, 2026-12-25)
+
+- **10 and 21 points with QUADPACK's error estimate**, on floats. All parts with more than the
+  average of the allowed error are halved in one round, which needs no priority queue.
+- **x = a + (b−a)·s²(3−s)/4** flattens both ends (Kahan's method for the HP-34C). ∫ 1/√x takes one
+  round; without it 66. Polynomials up to degree 9 are still exact.
+- **A point without a value** ends two new parts, with the substitution on both sides. sin(x)/x
+  and 1/√|x| across 0 work. More than ten such points mean that the function is not defined.
+- **Accepted** when the error is below 10⁻¹¹ of ∫|f|. Relative to the result, ∫ sin over a period
+  could never be. A result below 10⁻¹⁵ of ∫|f| is 0, for it has no correct digit.
+- **Refused** (ERR: NO CONVERGENCE) after 200 rounds, 2000 parts, or where a part is only 100 steps
+  between floats wide.
+- **Found by comparing with mpmath**, both wrong without an error at first, and both in QUADPACK's
+  method too: a jump just inside the end of a part, which no point sees (∫ of a step was off by
+  10⁻⁶), and a pole, which becomes a staircase and looks converged (∫ 1/x⁴ across 0 was 10⁴⁸). The
+  first is caught by comparing the ends with the polynomial through the points, the second by the
+  limit on the width.
+- **Known limits:** a peak much narrower than the interval can be missed, and 1/√|x−1/3| across 1/3
+  is refused, because no float is close enough to 1/3.
+
+## D-091 — Work is counted (accepted, 2026-12-25)
+
+- **`Effort`** is a number of steps, shared by everything that is calculated together: a command,
+  a whole panel, a whole solution. Each value of a function costs what its tree does, with more for
+  powers, factorials and nCr. A clock would give results that depend on the device.
+- **Input line and panels:** 50 million steps, 0.2 s on a cloud core. The app renews it with every
+  command.
+- **Plots:** 24 million steps for all curves and a relative error of 10⁻⁶. Each column of pixels
+  gets the same share of two thirds; what is between columns gets the rest. All columns are sampled
+  before looking between them. With one budget for all, the left half of `integral(1/t,t,1,x)`,
+  which diverges, left nothing for ln x on the right.
+- **Trace and table:** 250 000 steps and full precision for each number, less in a large table.
+- What does not converge is a gap in the curve, a message on the plot, and *no convergence* in trace
+  and table. *undefined* would be wrong for an integral that only takes too long.
+- **Measured:** ten curves of four nested integrals at 1800 pixels take 0.09 s, their table less
+  than 0.2 s.
+
+## D-092 — Slope and area in trace (accepted, 2026-12-25)
+
+- **dy/dx is shown whenever trace is on.** It costs a microsecond and needs no key.
+- **One key, ∫ or A**, starts the area at the cursor; moving the cursor changes it, on touch by
+  tapping. Limits typed into a panel, as on the TI-84, would have been a second way to do what
+  `integral` does.
+- The number is the integral from left to right, negative below the axis. Its name on the plot is
+  *area*, which more people know; the manual says how to leave the signs out.
+- The text is on the plot, not above it. A third line there would move the curve under the finger.
+- **Keys:** d/dx and ∫ join the rows of functions and `x` the bottom row, which had none although
+  both need it; = is narrower for it. With complex results on, 10ˣ gives up its place: 24 keys fit
+  three rows of the smallest phone, and it is three keys to type.
+
+## D-093 — The height of a tree is limited (accepted, 2026-12-25)
+
+- Evaluating recurses along flat chains too. A panel row of 8192 characters, `1+1+1…`, needed 3 MB
+  of stack, and iOS gives the main thread 1 MB. A tree may now be 1024 levels high, enough for the
+  longest input line, and a function in a derivative or an integral 512, because slopes of slopes
+  are four values.
+- The parser keeps the height of the last tree in one field. The deepest inputs take 0.5 MB.
