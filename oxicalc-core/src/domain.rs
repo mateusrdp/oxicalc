@@ -1,5 +1,5 @@
-//! Numeric domains: the parser and evaluator work in any [`Domain`], so an
-//! exact backend can be added without touching either.
+//! Numeric domains: the parser and evaluator work in any [`Domain`]. This is the
+//! float one; the exact one is in [`crate::exact`].
 
 use crate::error::CalcError;
 use crate::function::Function;

@@ -2,11 +2,64 @@
 
 use crate::approx::faithful_fraction;
 use crate::config::{Notation, NumberFormat};
-use oxicalc_core::CalcError;
+use oxicalc_core::{BinaryOp, CalcError, Domain as _, ExactDomain, Integer, Number, Rational};
 
-/// Format a computed value. NaN and infinity become the TI-84's messages for a
-/// non-real result and an overflow. Fractions fall back to `notation` when no
-/// faithful one exists.
+/// Longest exact result shown, in characters; 200! still fits. Longer ones are
+/// shown as decimals.
+const LONGEST_EXACT: usize = 400;
+
+/// Format the value of an expression. As fractions, only what is exact is written
+/// that way, so a decimal says that the result was rounded.
+pub fn format_number(value: &Number, notation: Notation, number_format: NumberFormat) -> String {
+    let exact = !matches!(value, Number::Float(_));
+    if exact && number_format == NumberFormat::Frac && decimal_digits(value) <= LONGEST_EXACT {
+        return value.to_string();
+    }
+    let nearest = value.to_f64();
+    let is_zero = matches!(value, Number::Exact(x) if x.is_zero());
+    if exact && !is_zero && !nearest.is_normal() {
+        return format_parts(scaled_parts(value), notation);
+    }
+    format_result(nearest, notation, NumberFormat::Float)
+}
+
+/// Longest exact entry of a matrix shown, in characters. Two columns of them fit next
+/// to each other on a small phone.
+const LONGEST_ENTRY: usize = 20;
+
+/// [`format_number`] for a table. An exact entry that would make its column hard to
+/// read is an approximation there, and marked as one.
+pub fn format_entry(value: &Number, notation: Notation, number_format: NumberFormat) -> String {
+    let text = format_number(value, notation, number_format);
+    if text.chars().count() <= LONGEST_ENTRY {
+        return text;
+    }
+    format!("≈{}", format_number(value, notation, NumberFormat::Float))
+}
+
+/// About how many digits an exact number is written with. Counting bits spares long
+/// numbers a conversion that would be thrown away.
+fn decimal_digits(value: &Number) -> usize {
+    (value.bits() as f64 * std::f64::consts::LOG10_2) as usize
+}
+
+/// [`sci_parts`] of an exact value outside the range of `f64`.
+fn scaled_parts(x: &Number) -> Parts {
+    let exponent = (x.log2() as f64 * std::f64::consts::LOG10_2) as i32;
+    let power = Rational::from(Integer::from(10).pow(exponent.unsigned_abs()));
+    let operation = if exponent < 0 {
+        BinaryOp::Mul
+    } else {
+        BinaryOp::Div
+    };
+    let scaled = ExactDomain::binary(operation, x, &power.into());
+    let (sign, digits, rest) = sci_parts(scaled.map_or(0.0, |x| x.to_f64()));
+    (sign, digits, exponent + rest)
+}
+
+/// Format the result of a numerical method. NaN and infinity become the TI-84's
+/// messages for a non-real result and an overflow. Fractions are the best match for
+/// the value, and fall back to `notation` when there is no faithful one.
 pub fn format_result(v: f64, notation: Notation, number_format: NumberFormat) -> String {
     if v.is_nan() {
         return "ERR: NONREAL ANS".into();
@@ -26,10 +79,14 @@ pub fn format_result(v: f64, notation: Notation, number_format: NumberFormat) ->
             format!("{numerator}/{denominator}")
         };
     }
+    format_parts(sci_parts(v), notation)
+}
+
+fn format_parts(parts: Parts, notation: Notation) -> String {
     match notation {
-        Notation::Normal => format_normal(v),
-        Notation::Sci => format_sci(v),
-        Notation::Eng => format_eng(v),
+        Notation::Normal => format_normal(parts),
+        Notation::Sci => format_sci(parts),
+        Notation::Eng => format_eng(parts),
     }
 }
 
@@ -65,8 +122,7 @@ pub fn err_message(err: &CalcError) -> &'static str {
 /// is classified by what would
 /// actually be shown — e.g. 9999999999.5 rounds to 1.000000000E10 and shows
 /// as `1E10`.
-fn format_normal(v: f64) -> String {
-    let (sign, digits, exp) = sci_parts(v);
+fn format_normal((sign, digits, exp): Parts) -> String {
     if !(-3..=9).contains(&exp) {
         return e_notation(sign, &digits, 1, exp);
     }
@@ -94,15 +150,13 @@ fn format_normal(v: f64) -> String {
 
 /// SCI notation: `d.dddddddddE<exp>`, 10 significant digits,
 /// exponent without leading zeros and signed only when negative.
-fn format_sci(v: f64) -> String {
-    let (sign, digits, exp) = sci_parts(v);
+fn format_sci((sign, digits, exp): Parts) -> String {
     e_notation(sign, &digits, 1, exp)
 }
 
 /// ENG notation: 1–3 digits before the decimal point, exponent
 /// a multiple of 3 (e.g. 12345.67 → `12.34567E3`).
-fn format_eng(v: f64) -> String {
-    let (sign, digits, exp) = sci_parts(v);
+fn format_eng((sign, digits, exp): Parts) -> String {
     // Largest multiple of 3 not exceeding exp (floor division for negatives).
     let eng_exp = exp.div_euclid(3) * 3;
     // exp - eng_exp ∈ {0, 1, 2}, so the point sits after 1–3 digits.
@@ -110,9 +164,12 @@ fn format_eng(v: f64) -> String {
     e_notation(sign, &digits, point, eng_exp)
 }
 
+/// Sign, 10 significant digits and base-10 exponent.
+type Parts = (&'static str, String, i32);
+
 /// Split a `{:.9e}` rendering into sign, the 10 significant digits (dot
 /// removed) and the base-10 exponent.
-fn sci_parts(v: f64) -> (&'static str, String, i32) {
+fn sci_parts(v: f64) -> Parts {
     let s = format!("{v:.9e}");
     let (mantissa, exp_str) = s
         .split_once('e')
@@ -229,10 +286,55 @@ mod tests {
     }
 
     #[test]
+    fn values_of_expressions() {
+        let show = |input, notation, number_format| {
+            let settings = oxicalc_core::Settings::default();
+            let value =
+                oxicalc_core::evaluate::<oxicalc_core::ExactDomain>(input, settings, &|_| None);
+            format_number(&value.unwrap(), notation, number_format)
+        };
+        for (input, fraction, decimal) in [
+            ("1/3", "1/3", "0.3333333333"),
+            ("-6/4", "-3/2", "-1.5"),
+            ("0", "0", "0"),
+            ("2π/3", "2π/3", "2.094395102"),
+            ("2^64", "18446744073709551616", "1.844674407E19"),
+            ("sqrt(8)", "2√2", "2.828427125"),
+            ("(1+√5)/2", "(1+√5)/2", "1.618033989"),
+            // Not exact, so not a fraction, however close one is.
+            ("e", "2.718281828", "2.718281828"),
+            ("sqrt(-1)", "ERR: NONREAL ANS", "ERR: NONREAL ANS"),
+            // 1000! ≈ 4.0238726E2567 (OEIS A000142), far beyond an f64.
+            ("1000!", "4.023872601E2567", "4.023872601E2567"),
+            ("-1/1000!", "-2.485168143E-2568", "-2.485168143E-2568"),
+            ("1E500/3", "3.333333333E499", "3.333333333E499"),
+            ("1E500π", "3.141592654E500", "3.141592654E500"),
+            // Within the limits of roots, but not of f64: Python's mpmath.
+            (
+                "(1+√2+√18446744073709551557)*2^999",
+                "2.301047214E310",
+                "2.301047214E310",
+            ),
+            ("(√2-1)^780/2^999", "5.081591713E-600", "5.081591713E-600"),
+        ] {
+            assert_eq!(show(input, Notation::Normal, NumberFormat::Frac), fraction);
+            assert_eq!(show(input, Notation::Normal, NumberFormat::Float), decimal);
+        }
+        let eng = show("1000!", Notation::Eng, NumberFormat::Float);
+        assert_eq!(eng, "402.3872601E2565");
+        let longest = show("200!", Notation::Normal, NumberFormat::Frac);
+        assert_eq!(longest.len(), 375);
+    }
+
+    #[test]
     fn exact_text_evaluates_back_to_the_value() {
         for value in [5.0, -0.1, 1e300, -2.5e-300, f64::MAX, 1.0 / 3.0] {
             let text = exact(value);
-            let back = oxicalc_core::evaluate(&text, Default::default(), &|_| None);
+            let back = oxicalc_core::evaluate::<oxicalc_core::FloatDomain>(
+                &text,
+                Default::default(),
+                &|_| None,
+            );
             assert_eq!(back, Ok(value), "{text}");
         }
         assert_eq!(exact(48.0), "48");

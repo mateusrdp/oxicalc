@@ -965,3 +965,180 @@ Owner's request, for every system.
   a tooltip shows it on the desktop, so the symbols need not be guessed there.
 - `symbol` in `keypad.rs` is the only table for the keys. Symbols that Android's fonts
   lack are drawn as paths (`symbols.slint`) instead of adding a font to the app.
+
+## D-066 — Exact numbers are our own code (accepted, 2026-12-24)
+
+`oxicalc-core` gets its own integers and fractions of any size (`exact/`), and stays
+without dependencies (D-007, D-008). Compared on the same machine:
+
+| | `num-rational` 0.4 | `rug` 1 (GMP) | own code |
+|---|---|---|---|
+| 1/3 + 5/7 | 221 ns | 70 ns | 21 ns |
+| gcd of two 10 000-bit numbers | 587 µs | 76 µs | 96 µs |
+| Added to a stripped program | 86 KB | 329 KB | 30 KB |
+| Android and iOS | plain Rust | C build of GMP; cross-compiling is untested and needs the feature `force-cross` | plain Rust |
+
+- Everyday fractions decide how fast the calculator feels. Values up to 64 bits are
+  held inline, without the heap; both crates allocate for each of them.
+- Reducing fractions is the slowest step with large numbers, hence Lehmer's gcd.
+  Multiplication and division are the schoolbook ones: at the size limit the faster
+  algorithms gain little.
+- Larger ones are boxed. That keeps a value at 40 bytes, which halved the time above
+  and the stack that the longest lines need.
+- The price is about 600 lines to maintain. They agreed with `num-bigint` in 400 000
+  rounds of random operations, biased towards the limbs that cause carries.
+
+## D-067 — The exact domain, and its limits (accepted, 2026-12-24)
+
+- **The `Domain` trait did not change** (D-008): tokenizer, parser and evaluator are as
+  they were. It already owned the angle unit (D-042), which exact angles need. Only
+  `evaluate` became generic.
+- **A value is a fraction, a multiple of π, or a float.** What is not rational is
+  computed by the float domain from the nearest floats, so it is what it was before.
+- **The input line is exact, repeated evaluation is not.** Graphs, the equation solver,
+  statistics, matrices and finance keep using floats. Their speed did not change.
+- **Sine, cosine and tangent are exact** where they are rational: by Niven's theorem
+  only at multiples of 15°, where they are 0, ±1/2 or ±1. So are their inverses.
+- **At most 10 000 bits**, about 3000 digits, so that 1000! fits. Beyond it, results
+  are floats. Powers are refused by their size before they are computed. The slowest line
+  of 1024 characters found takes 0.1 s on a desktop.
+- `(-8)^(1/3)` stays non-real, as for floats; `nthroot(3,-8)` is −2.
+
+## D-068 — How exact results are shown (accepted, 2026-12-24)
+
+- **In fraction format, a fraction means exact and a decimal means rounded.** The
+  approximation of D-016 no longer applies to the input line: e was 1084483/398959 and
+  is 2.718281828 again. Panels still use it, because their results are floats.
+- Results over 400 digits are decimals. Others are complete in the history, where they
+  wrap, and cut off in the result line.
+- Constants in braces are floats, because most are measured. π is exact.
+- **Two keys:** `π`, and `a/b` ("EXACT"), which switches between exact and decimal.
+  Phones need it most: the row with that switch is hidden on small screens (D-063).
+- The history keeps the text of its results. It was written again with every key press,
+  which long exact numbers would make noticeable.
+
+## D-069 — Factoring and roots in radicals (accepted, 2026-12-24)
+
+- **Zassenhaus' method**, complete for every polynomial within the limits: degree 40 and
+  512 bits per coefficient. Kronecker's method is shorter but hopeless above degree 8 or
+  so; the lattice methods only pay at much higher degrees. It agreed with SymPy on 1 469
+  random products. The slowest case found takes 0.2 s, for 3000 characters of
+  coefficients.
+- **Roots are taken from the factors.** Each is simple there, so repeated roots are exact
+  now, which floats limit to half the digits (D-044).
+- **Radicals:** always for degree 2; Cardano for cubics with one real root; Ferrari for
+  quartics whose resolvent has a rational root. Three irrational roots of a cubic cannot
+  be written with real radicals, and nested cube roots would help nobody. Those, higher
+  degrees and forms over 60 characters are decimals, marked with ≈.
+- Real roots only, as before. With irrational coefficients, or beyond the limits, the
+  numerical method of D-044 is used.
+
+## D-070 — Exact variables in the file (accepted, 2026-12-24)
+
+`variables.toml` holds whole numbers as `42`, other exact ones as text such as `"2/3"` or
+`"5π/6"`, and floats as before. The text is an expression, read by the engine itself.
+Files of earlier versions load unchanged. v0.8 cannot read a file with such text and
+would start with empty variables.
+
+## D-071 — Exact square roots: sums of up to four terms (accepted, 2026-12-24)
+
+A new kind of exact number is a sum of whole multiples of square roots over a common
+denominator, such as `(1+√5)/2` or `√2+√3`. Compared with `a+b√d`, one root per number:
+
+| | one root | sums |
+|---|---|---|
+| Add / multiply / divide `(1+√5)/2` | 50 / 162 / 335 ns | 127 / 167 / 518 ns |
+| Size of a value | 40 bytes, boxed | 40 bytes, boxed |
+| √2+√3, sin 15°, tan 7.5° | floats | exact |
+
+- Sums cost next to nothing more, against about 600 ns for a whole input line.
+- **Four terms** are what two different roots need: 1, √a, √b, √ab. Calculating with any
+  two roots never leaves the form, and every tangent in D-072 fits. One more root, a cube
+  root or a nested one gives a float, rounded once from the exact value where possible.
+- **Limits:** 1000 bits per coefficient, about 300 digits, and 64 bits under a root. A
+  division gives up when the divisor grows beyond 4000 bits. The slowest line of 1024
+  characters with roots takes 0.08 s, less than the 0.09 s of `nCr` in v0.9.
+- Squares of primes below 1000 are taken out of a root. A larger one can stay under it,
+  as `√(1009²·1013)`: right, only less simple. Roots that differ by such a square are
+  still recognized as the same.
+- `radicals.rs` uses this type (`Surd`) instead of its own.
+- The `Domain` trait did not change.
+- 60 000 random expressions agreed with mpmath at 120 digits, and every conversion to a
+  float was the nearest one.
+
+## D-072 — Which trigonometric values are exact (accepted, 2026-12-24)
+
+- Sines and cosines at multiples of 15° and at those of 18° where they need no nested
+  root (sin 18°, sin 54°, cos 36°, cos 72°); tangents at multiples of 7.5°. Their
+  inverses are the same tables read backwards.
+- **That is all there are** at rational degrees: a number is a sum of square roots only if
+  applying any automorphism of its field twice leaves it as it is. Checked for all
+  fractions of a turn with denominators up to 720.
+- Replaces the rule of D-067, which knew the rational values only.
+
+## D-073 — Signs, order and rounding without floats (accepted, 2026-12-24)
+
+- abs, int, round, min and max enclose an irrational number between two integers over a
+  power of two, and double the precision until both ends give the same answer. That ends,
+  because the terms are linearly independent, so a sum is zero only if it has no terms.
+- The same gives the nearest float, so nothing is lost where terms cancel.
+- π takes part: `min(π, 3.14159265358979323847)` is right now, and `int(10^30π)` is exact.
+  Its digits come from Machin's formula and are kept, because computing them takes longer
+  than using them.
+
+## D-074 — `√` in expressions and files (accepted, 2026-12-24)
+
+- The engine reads `√` as a prefix operator that binds tighter than `^`, as its bar would
+  end there: `√2^2` is 2, `√4!` is √24, `2√2/3` is (2√2)/3. So every exact result can be
+  typed, copied and stored as it is shown. Writing `sqrt(2)` in the files only would have
+  meant a second way to write numbers.
+- **`variables.toml`** holds such numbers as text, as in D-070. v0.8 and v0.9 cannot read
+  them and start with empty variables.
+- **`matrices.toml`** uses the same entries: `1`, `"1/2"`, `0.5`. Files of v0.8 and v0.9
+  load unchanged; their entries are floats and stay floats until they are typed again.
+  Older versions read whole numbers and floats, but reject a file with text in it and
+  start with empty matrices. They overwrite it when a matrix is saved.
+
+## D-075 — Exact matrices (accepted, 2026-12-24)
+
+Extends D-037 and D-049, which now apply to matrices with a float in them.
+
+- **Entries may hold square roots** and multiples of π, not only fractions. Rotations and
+  symmetric matrices need them, and it costs one elimination of 40 lines over the exact
+  domain.
+- **Fractions are eliminated in whole numbers** (Bareiss): every entry is a minor of the
+  matrix, so nothing has to be reduced on the way. That is about five times faster than
+  fractions, and the size of the numbers is known.
+- **Singular means determinant 0**, and RREF has no tolerance.
+- One float entry makes a result float, by nalgebra, with the rules of D-049. So does a
+  result that is not exact, or beyond the limits: entries of 1330 bits, about 400 digits
+  and the longest shown in full, and 10 000 bits on the way.
+- Slowest 10×10 cases found, on a desktop: inverse 30 ms, RREF 6 ms, product 7 ms. With
+  1-digit entries of the form a+b√2 the inverse takes 1.4 ms.
+- An entry holds either kind of number, so a float matrix is converted for nalgebra and
+  back. That adds 0.5 to 1.2 µs to an operation on a 10×10 one. Keeping float matrices in
+  a type of their own would save it, but lose the exact entries of mixed ones.
+- 4000 random matrices up to 8×8 agreed with SymPy, about a quarter of them with
+  roots.
+
+## D-076 — How exact matrices are shown (accepted, 2026-12-24)
+
+- The rule of D-068 holds for matrices too: a fraction is exact, a decimal is rounded.
+- In a table, an exact entry of more than 20 characters is a decimal marked with ≈, so
+  that two columns fit on a small phone. EDIT shows it in full, and so does the card of a
+  determinant.
+- The card keeps its values, so the a/b key switches it.
+- The editor keeps the entries that were not edited. A float would otherwise turn into
+  the decimal fraction that it is shown as.
+
+## D-077 — One row for modes, topics and setup (accepted, 2026-12-25)
+
+Owner's request: they are not needed often, so they should not be larger than the
+keypad's keys.
+
+- Eight equal places in one row: three modes, four topics, setup. The topics' places stay
+  empty in basic and finance mode, so no button moves when the mode changes.
+- 36 px high on phones instead of the 44 of D-063, 28 on desktops. The number format row
+  below has the same height. On the smallest phone a button is 39 px wide, and 33 on its
+  side, like the keypad's keys there.
+- That leaves 58 px more to the display and the keypad in scientific mode on phones.

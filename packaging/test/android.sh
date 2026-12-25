@@ -57,8 +57,8 @@ done
 scale=2
 screen() {
     width=$1 height=$2
-    local tab=0.13
-    [[ $3 != scientific ]] || tab=0.40
+    local tab=0.06
+    [[ $3 != scientific ]] || tab=0.19
     adb shell am force-stop "$app_id"
     adb shell wm density $((160 * scale))
     adb shell wm size $((width * scale))x$((height * scale))
@@ -114,15 +114,27 @@ memory() {
 screen 360 640 basic
 calculate
 screenshot small
-[[ $(memory) == 42.0 ]] || fail "7 × 6 gave '$(memory)' in the memory instead of 42"
+[[ $(memory) == 42 ]] || fail "7 × 6 gave '$(memory)' in the memory instead of 42"
 screen 800 1280 basic
 calculate
 screenshot large
-[[ $(memory) == 84.0 ]] || fail "the memory is '$(memory)' instead of 84 after a restart"
+[[ $(memory) == 84 ]] || fail "the memory is '$(memory)' instead of 84 after a restart"
 
 # The tightest layout, upright and on its side.
 screen 360 640 scientific
 screenshot scientific
+
+# Exact results, typed as on an attached keyboard. The picture shows whether the
+# system has all the signs that they are written with.
+adb shell input keycombination CTRL_LEFT F
+adb shell input text pi/2+pi/3
+adb shell input keyevent ENTER
+adb shell input keycombination CTRL_LEFT P
+adb shell input text 1,-1,-1,-2,2,2
+adb shell input keyevent ENTER
+adb shell cat "$state/config.toml" | grep -q 'number_format = "frac"' || fail "Ctrl+F did not switch to exact results"
+screenshot exact
+
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 adb shell am wait-for-broadcast-idle >/dev/null

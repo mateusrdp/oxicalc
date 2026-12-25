@@ -3,11 +3,11 @@ OxiCalc is a fast calculator inspired by the TI-84 series. It works offline, ask
 Basic: everyday arithmetic, percent, powers, roots and a memory.
 
 Scientific:
-* functions, fractions, variables and physical constants
+* functions, exact fractions and square roots, variables and physical constants
 * graphs with trace, pinch to zoom and a table of values
-* matrices up to 10 by 10
+* matrices up to 10 by 10, with exact results
 * statistics, regressions and distributions
-* equation solver and polynomial roots
+* equation solver, exact roots and factors of polynomials
 
 Finance: loans and savings, amortization, interest, NPV and IRR, depreciation, margins, markups and tax.
 

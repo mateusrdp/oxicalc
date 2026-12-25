@@ -15,7 +15,7 @@
 //!
 //! "item N" and "SN" cite `docs/superpowers/specs/2026-12-18-v0.2-ti84-research.md`.
 
-use oxicalc_core::{AngleUnit, CalcError, Settings, evaluate};
+use oxicalc_core::{AngleUnit, CalcError, FloatDomain, Settings, evaluate};
 
 #[derive(Debug)]
 enum Golden {
@@ -525,7 +525,7 @@ fn golden_values() {
             angle,
             ..Settings::default()
         };
-        let got = evaluate(input, settings, &|name| (name == "x").then_some(3.0));
+        let got = evaluate::<FloatDomain>(input, settings, &|name| (name == "x").then_some(3.0));
         let matches = match (&expected, &got) {
             (Golden::Exact(want), Ok(got)) => got == want,
             (Golden::Value(want), Ok(got)) => (got - want).abs() < 1e-9,
@@ -545,7 +545,7 @@ fn golden_values() {
 fn huge_counts_terminate() {
     // These would loop for 2^53 or more steps without the overflow exits.
     for input in ["1E300!", "1E300nPr1E300", "10000nCr5000", "1E300nCr5E299"] {
-        let got = evaluate(input, Settings::default(), &|_| None);
+        let got = evaluate::<FloatDomain>(input, Settings::default(), &|_| None);
         assert_eq!(got, Ok(f64::INFINITY), "{input}");
     }
 }

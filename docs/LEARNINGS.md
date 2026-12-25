@@ -363,3 +363,36 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   long. Do not run two simulators at once there.
 - Keep Xcode's results out of `target`: `rust-cache` restores them and `xcodebuild`
   refuses to overwrite.
+
+## 2026-12-24 — exact arithmetic (engine, polynomials, measuring)
+
+- The size of the value type multiplies in a recursive evaluator. Boxing the rare large
+  case took a value from 72 to 40 bytes, which halved small operations as well as the
+  stack of a debug build, where a line of 1024 characters had overflowed the 2 MB
+  that Rust gives a thread by default.
+- With only one integer `From` implementation, `2.into()` infers its type. A second one
+  makes every literal ambiguous.
+- Check own arithmetic against an established library with limbs of all ones, all zeros
+  and a lone top bit; plain random numbers hardly ever reach the correction steps.
+- In Zassenhaus' method, sums of square roots (Swinnerton-Dyer polynomials) are the worst
+  case. Checking the constant term before multiplying out made them 20 times faster.
+- `f64::powi(-n)` is 0 where `2^n` overflows. Scale by a power of two in two steps near
+  the ends of the range.
+- `adb shell input keycombination CTRL_LEFT F` and `input text` type into the app like an
+  attached keyboard, which saves working out where the keys are.
+- This machine's timings vary by a factor of two. Run the old and the new benchmark in
+  turns and compare the best runs.
+
+## 2026-12-24 — exact roots and matrices (engine, measuring)
+
+- A sum of square roots of different square-free numbers is zero only if all its
+  coefficients are. That makes equality structural, and every sign decidable by adding
+  digits until the enclosure excludes zero.
+- To tell whether a benchmark got slower or its code only moved, build both versions with
+  `RUSTFLAGS="-C llvm-args=-align-all-functions=6 -C llvm-args=-align-all-nofallthru-blocks=5"`.
+  3 ns of 47 on graphs vanished that way; the machine code was the same.
+- In fraction-free Gauss–Jordan elimination the rows above a pivot keep non-zero entries in
+  the columns without a pivot, left of the current one. They have to be scaled as well.
+- `f64` reads whole numbers from TOML, so `[1, 2]` loads where `[1.0, 2.0]` was written.
+- `CARGO_PROFILE_BENCH_STRIP=false` keeps the symbols for `nm` and `objdump`.
+- UI tests need the debug profile: `build.rs` leaves the element names out of release builds.

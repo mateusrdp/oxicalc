@@ -387,11 +387,88 @@ fn polynomial_roots() {
     let calc = Calculator::in_mode(Mode::Scientific);
     calc.control("p");
     calc.enter("1, 0 -1/4");
-    assert_eq!(calc.card(), "x₁ = -0.5\nx₂ = 0.5");
+    assert_eq!(
+        calc.card(),
+        "x₁ = -0.5\nx₂ = 0.5\nFactored: 1/4(2x-1)(2x+1)"
+    );
+    let solve = |coefficients: &str| {
+        calc.control("p");
+        calc.click("AC");
+        calc.enter(coefficients);
+        calc.card()
+    };
+    assert_eq!(
+        solve("1 0 1"),
+        "No real roots\nIrreducible over the rationals"
+    );
+    assert_eq!(
+        solve("1 -1 -1"),
+        "x₁ ≈ -0.6180339887\nx₂ ≈ 1.618033989\nIrreducible over the rationals"
+    );
+    // Irrational coefficients leave only the numerical method.
+    assert_eq!(solve("1 0 -π^2"), "x₁ ≈ -3.141592654\nx₂ ≈ 3.141592654");
+    assert_eq!(solve("0 3 -1"), "x₁ = 0.3333333333");
+    calc.enter("ans*3");
+    assert_eq!(calc.result(), "1", "a single root is kept exact");
+}
+
+#[test]
+fn polynomial_roots_in_exact_form() {
+    let mut stored = config(Mode::Scientific);
+    stored.number_format = NumberFormat::Frac;
+    let calc = Calculator::new(stored);
     calc.control("p");
-    calc.click("AC");
-    calc.enter("1 0 1");
-    assert_eq!(calc.card(), "No real roots");
+    calc.enter("1 1/2 -3 -3/2");
+    assert_eq!(
+        calc.card(),
+        "x₁ = -√3 ≈ -1.732050808\nx₂ = -1/2\nx₃ = √3 ≈ 1.732050808\nFactored: 1/2(2x+1)(x²-3)"
+    );
+}
+
+#[test]
+fn exact_results_are_shown_and_kept() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    calc.click("EXACT 1 ÷ 3 + 1 ÷ 6 ENTER");
+    assert_eq!(calc.result(), "1/2");
+    calc.click("π ÷ 6 ENTER STO q EXACT");
+    assert_eq!(calc.result(), "0.5235987756", "the key switches back");
+    calc.control("f");
+    calc.click("DEG asin 1 ÷ 2 ENTER");
+    assert_eq!(calc.result(), "π/6");
+    calc.enter("sin(q)");
+    assert_eq!(calc.result(), "1/2");
+    calc.enter("sqrt(8)");
+    assert_eq!(calc.result(), "2√2");
+    calc.enter("ans^2+√2*0");
+    assert_eq!(calc.result(), "8", "kept exact in ans");
+    calc.enter("ln(2)");
+    assert_eq!(calc.result(), "0.6931471806", "not exact, so a decimal");
+    calc.enter("30!");
+    assert_eq!(calc.result(), "265252859812191058636308480000000");
+    // The header's switch and the history follow the key.
+    calc.click("EXACT");
+    assert!(calc.offers("DECIMAL"));
+    assert_eq!(calc.ui.get_history().row_data(0).unwrap().result, "0.5");
+}
+
+#[test]
+fn a_long_exact_result_is_complete_in_the_history() {
+    let mut stored = config(Mode::Scientific);
+    stored.number_format = NumberFormat::Frac;
+    let calc = Calculator::new(stored);
+    calc.enter("1/3");
+    let height = |calc: &Calculator| {
+        let row = ElementQuery::from_root(&calc.ui)
+            .match_type_name("HistoryRow")
+            .find_all();
+        row.last().unwrap().size().height
+    };
+    let one_line = height(&calc);
+    calc.enter("100!");
+    assert!(
+        height(&calc) > one_line + 40.0,
+        "158 digits need several lines"
+    );
 }
 
 #[test]
@@ -512,7 +589,7 @@ fn stored_preferences_are_shown_at_startup() {
     assert_eq!(calc.ui.get_mode(), 1);
     assert_eq!(calc.ui.get_angle(), "RAD");
     calc.click("asin 1 ENTER");
-    assert_eq!(calc.result(), "573204/364913", "π/2 as a fraction");
+    assert_eq!(calc.result(), "π/2");
 }
 
 /// A matrix mode calculator with [A] and [B] typed into the editor.
@@ -648,6 +725,72 @@ fn matrix_results_are_reused_and_stored() {
     calc.press(Key::Return);
     assert_eq!(calc.card(), "[C] ÷ [Ans] → [Ans]  (2×2)");
     assert_eq!(calc.table(), "1 0\n0 1");
+}
+
+#[test]
+fn exact_matrix_results_follow_the_key() {
+    let calc = with_matrices(&["1/2, 1/3", "√2, 0"], &["1, 0", "0, 1"]);
+    calc.operate(5);
+    assert_eq!(calc.card(), "det [A] = -0.4714045208");
+    calc.click("EXACT");
+    assert_eq!(calc.card(), "det [A] = -√2/3");
+    calc.enter("ans*3");
+    assert_eq!(calc.result(), "-√2", "a determinant is exact in ans");
+    calc.operate(1);
+    assert_eq!(calc.card(), "inverse [A] → [Ans]  (2×2)");
+    assert_eq!(calc.table(), "0 √2/2\n3 -3√2/4");
+    calc.click("EXACT");
+    assert_eq!(calc.table(), "0 0.7071067812\n3 -1.060660172");
+    // The editor shows what is stored, whatever the key says.
+    calc.control("g");
+    calc.first_row();
+    calc.press(Key::LeftArrow);
+    calc.press(Key::LeftArrow);
+    assert_eq!(calc.row_value("Matrix"), "[Ans]");
+    assert_eq!(calc.row_value("Row 2"), "3, -3√2/4");
+}
+
+#[test]
+fn long_exact_entries_are_marked_approximations() {
+    let calc = with_matrices(&["1/1234567891, 1", "0, 1/9876543211"], &["1, 0", "0, 1"]);
+    calc.click("EXACT");
+    calc.operate(4);
+    assert_eq!(calc.card(), "transpose [A] → [Ans]  (2×2)");
+    assert_eq!(calc.table(), "1/1234567891 0\n1 1/9876543211");
+    calc.operate(1);
+    calc.control("o");
+    assert_eq!(calc.row_value("Operation"), "Determinant");
+    calc.press(Key::Return);
+    assert_eq!(
+        calc.card(),
+        "det [A] = 1/12193263122374638001",
+        "a single number is never cut"
+    );
+    calc.operate(1);
+    assert_eq!(
+        calc.table().lines().next(),
+        Some("1234567891 ≈-1.219326312E19")
+    );
+}
+
+/// Editing one entry must not turn the float next to it into the decimal fraction
+/// that it is shown as.
+#[test]
+fn the_editor_leaves_other_entries_alone() {
+    let calc = with_matrices(&["ln(2), 1/3", "0.5, 1"], &["1, 0", "0, 1"]);
+    calc.control("g");
+    calc.first_row();
+    calc.press(Key::LeftArrow);
+    assert_eq!(calc.row_value("Row 1"), "0.6931471805599453, 1/3");
+    assert_eq!(calc.row_value("Row 2"), "1/2, 1");
+    for _ in 0..4 {
+        calc.press(Key::DownArrow);
+    }
+    calc.press(Key::Backspace);
+    calc.enter("7");
+    calc.click("EXACT");
+    calc.operate(4);
+    assert_eq!(calc.table(), "0.6931471806 1/2\n1/3 7");
 }
 
 #[test]
@@ -1180,6 +1323,13 @@ fn the_memory_adds_up_results() {
     assert_eq!(calc.result(), "25");
     calc.click("MC");
     assert_eq!(calc.ui.get_memory(), "");
+    // Ten dimes are a dollar, which floats miss by 1E-16.
+    calc.enter("0.1");
+    for _ in 0..10 {
+        calc.click("M+");
+    }
+    calc.enter("m-1");
+    assert_eq!(calc.result(), "0");
 }
 
 #[test]
@@ -1314,6 +1464,37 @@ impl Calculator {
 }
 
 #[test]
+fn the_header_is_one_row_whose_buttons_keep_their_places() {
+    let places = |mode| {
+        let calc = Calculator::on_phone(config(mode), 360.0, 616.0);
+        [
+            "BASIC",
+            "SCIENTIFIC",
+            "FINANCE",
+            "CALC",
+            "STAT",
+            "MATRIX",
+            "GRAPH",
+            "SETUP",
+        ]
+        .map(|label| {
+            let button = ElementHandle::find_by_accessible_label(&calc.ui, label).next()?;
+            Some(button.absolute_position())
+        })
+    };
+    let scientific = places(Mode::Scientific).map(Option::unwrap);
+    assert!(scientific.iter().all(|place| place.y == scientific[0].y));
+    assert!(scientific.is_sorted_by(|a, b| a.x < b.x));
+    for mode in [Mode::Basic, Mode::Finance] {
+        let shown = places(mode);
+        assert!(shown[3..7].iter().all(Option::is_none), "no topics");
+        for i in [0, 1, 2, 7] {
+            assert_eq!(shown[i], Some(scientific[i]));
+        }
+    }
+}
+
+#[test]
 fn every_control_fits_and_suits_a_finger() {
     // The smallest phone still common, a current one, and both on their side,
     // without the system bars. The limits are what the smallest leaves the
@@ -1348,6 +1529,25 @@ fn every_control_fits_and_suits_a_finger() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn a_result_card_leaves_the_line_in_view_on_the_smallest_phone() {
+    let mut stored = config(Mode::Scientific);
+    stored.key_height = 48.0;
+    let calc = Calculator::on_phone(stored, 360.0, 616.0);
+    calc.control("p");
+    calc.enter("1 -10 35 -50 24");
+    assert_eq!(calc.card().lines().count(), 5);
+    let line_end = calc.place("Expression", 0.0, 1.0).y;
+    assert!(line_end < calc.place("Constants", 0.0, 0.0).y);
+    for button in buttons(&calc.ui) {
+        assert!(
+            button.size().height >= 31.0,
+            "{:?}",
+            button.accessible_label()
+        );
     }
 }
 

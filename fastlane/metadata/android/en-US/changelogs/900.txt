@@ -1,0 +1,3 @@
+Exact results: fractions and multiples of π, with a key to switch between them and decimals.
+Polynomials are factored, and their roots are written with square and cube roots where possible.
+New π key.

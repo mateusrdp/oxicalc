@@ -14,12 +14,12 @@
       works from the keyboard and from the on-screen keypad.
     </p>
     <ul>
-      <li>Basic and scientific calculation, with variables and fractions</li>
+      <li>Basic and scientific calculation, with variables, exact fractions and square roots</li>
       <li>Function graphs with trace, zoom and a table of values</li>
       <li>Matrices up to 10 by 10</li>
       <li>Statistics, regressions and distributions</li>
       <li>Loans, savings and interest</li>
-      <li>Equation solver and polynomial roots</li>
+      <li>Equation solver, roots and factors of polynomials</li>
     </ul>
   </description>
   <launchable type="desktop-id">io.github.mateusrdp.oxicalc.desktop</launchable>
