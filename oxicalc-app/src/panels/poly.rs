@@ -99,7 +99,7 @@ fn numeric_roots(coefficients: &[Number]) -> Result<Roots, String> {
 /// `≈ 1.414213562`.
 fn describe(root: &Root, model: &Model) -> String {
     let decimal = || model.format_number(&Number::Float(root.value));
-    let exact = model.config.display().1 == NumberFormat::Frac;
+    let exact = model.config.display().number_format == NumberFormat::Frac;
     match &root.form {
         RootForm::Rational(value) => {
             format!("= {}", model.format_number(&Number::Exact(value.clone())))

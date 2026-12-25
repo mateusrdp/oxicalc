@@ -2,7 +2,7 @@
 
 use oxicalc_core::Number;
 
-use crate::config::{Notation, NumberFormat};
+use crate::config::Style;
 use crate::format::format_number;
 
 /// One calculation. The value is kept next to its text, so the display can follow
@@ -21,29 +21,28 @@ pub struct History {
     /// Index of the recalled entry, and the unfinished line it replaced.
     recalled: Option<(usize, String)>,
     /// How the results are written.
-    display: (Notation, NumberFormat),
+    style: Style,
 }
 
 impl History {
     pub fn push(&mut self, expression: &str, value: Number) {
-        let (notation, number_format) = self.display;
         self.entries.push(Entry {
             expression: expression.to_string(),
-            result: format_number(&value, notation, number_format),
+            result: format_number(&value, self.style),
             value,
         });
         self.recalled = None;
     }
 
-    /// Write the results in this notation. Does nothing if they already are, because
+    /// Write the results in this style. Does nothing if they already are, because
     /// writing long exact ones again with every key press would be felt.
-    pub fn set_display(&mut self, notation: Notation, number_format: NumberFormat) {
-        if self.display == (notation, number_format) {
+    pub fn set_style(&mut self, style: Style) {
+        if self.style == style {
             return;
         }
-        self.display = (notation, number_format);
+        self.style = style;
         for entry in &mut self.entries {
-            entry.result = format_number(&entry.value, notation, number_format);
+            entry.result = format_number(&entry.value, style);
         }
     }
 
@@ -82,6 +81,7 @@ impl History {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Notation;
 
     #[test]
     fn recall_walks_both_ways_and_restores_the_draft() {
@@ -103,7 +103,10 @@ mod tests {
         let mut history = History::default();
         history.push("1000", 1000.0.into());
         assert_eq!(history.entries()[0].result, "1000");
-        history.set_display(Notation::Sci, NumberFormat::Float);
+        history.set_style(Style {
+            notation: Notation::Sci,
+            ..Style::default()
+        });
         history.push("20", 20.0.into());
         let results: Vec<_> = history.entries().iter().map(|e| &e.result).collect();
         assert_eq!(results, ["1E3", "2E1"]);

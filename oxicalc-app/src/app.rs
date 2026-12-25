@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use oxicalc_core::{BinaryOp, Domain as _, ExactDomain, Number};
+use oxicalc_core::{BinaryOp, ComplexDomain, Domain as _, Number};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
@@ -21,6 +21,7 @@ use crate::model::Model;
 use crate::panels::{Outcome, PanelKind, Panels};
 use crate::picker::{Picker, Row};
 use crate::plot::GridLine;
+use crate::variables::Variables;
 use crate::{
     AppWindow, Command, ConstantRow, FormRow, GraphScene, HistoryItem, PlotLine, TableColumn,
     Theme, ThemeChoice, Tick,
@@ -44,10 +45,16 @@ const PICKER_PAGE: isize = 8;
 enum KeypadView {
     Basic,
     Finance,
-    Scientific(Topic, KeypadLayout),
+    Scientific {
+        topic: Topic,
+        layout: KeypadLayout,
+        complex: bool,
+    },
     Panel(&'static str, Mode),
     Functions(&'static str, KeypadLayout),
-    Graph { table_open: bool },
+    Graph {
+        table_open: bool,
+    },
     Letters(Prompt),
     Search,
 }
@@ -231,7 +238,8 @@ impl App {
         };
         let zero = Number::Exact(0.into());
         let memory = self.memory().unwrap_or(&zero);
-        if let Ok(sum) = ExactDomain::binary(operation, memory, value)
+        // Real numbers have real sums, so this suits every setting.
+        if let Ok(sum) = ComplexDomain::binary(operation, memory, value)
             && sum.is_finite()
         {
             self.model.variables.update(|variables| {
@@ -307,7 +315,7 @@ impl App {
     }
 
     fn store(&mut self, name: &str) {
-        let Some(name) = crate::variables::Variables::key(name) else {
+        let Some(name) = Variables::key(name).filter(|_| self.model.is_variable(name)) else {
             return;
         };
         self.prompt = None;
@@ -328,7 +336,11 @@ impl App {
 
     fn change_config(&mut self, change: impl FnOnce(&mut crate::config::Config)) {
         self.model.config.update(change);
-        // The visible result follows the new notation.
+        self.rewrite_result();
+    }
+
+    /// Make the visible result follow a change of notation.
+    fn rewrite_result(&mut self) {
         if let Some(value) = &self.model.ans
             && !self.result.1
             && !self.result.0.is_empty()
@@ -379,8 +391,8 @@ impl App {
         ui.set_result(self.result.0.as_str().into());
         ui.set_result_is_error(self.result.1);
         ui.set_has_ans(self.model.ans.is_some());
-        let (notation, number_format) = config.display();
-        self.card.set_display(notation, number_format);
+        let style = config.display();
+        self.card.set_style(style);
         ui.set_card(self.card.text().into());
         sync(
             &self.column_rows,
@@ -394,7 +406,7 @@ impl App {
             }
             .into(),
         );
-        self.model.history.set_display(notation, number_format);
+        self.model.history.set_style(style);
         sync(
             &self.history_rows,
             self.model
@@ -540,7 +552,11 @@ impl App {
                 Mode::Scientific if config.topic == Topic::Graph => KeypadView::Graph {
                     table_open: self.model.plot.table_open(),
                 },
-                Mode::Scientific => KeypadView::Scientific(config.topic, config.keypad_layout),
+                Mode::Scientific => KeypadView::Scientific {
+                    topic: config.topic,
+                    layout: config.keypad_layout,
+                    complex: config.is_complex(),
+                },
             },
         };
         if self.shown_keypad == Some(view) {
@@ -550,13 +566,21 @@ impl App {
         let keypad = match view {
             KeypadView::Basic => Keypad::basic(),
             KeypadView::Finance => Keypad::finance(),
-            KeypadView::Scientific(topic, layout) => Keypad::scientific(topic, layout),
+            KeypadView::Scientific {
+                topic,
+                layout,
+                complex,
+            } => Keypad::scientific(topic, layout, complex),
             KeypadView::Panel(action, mode) => Keypad::panel(action, mode),
             KeypadView::Functions(action, layout) => Keypad::functions(action, layout),
             KeypadView::Search => Keypad::search(),
             KeypadView::Graph { table_open } => Keypad::graph(table_open),
-            KeypadView::Letters(Prompt::Store) => Keypad::letters(None),
-            KeypadView::Letters(Prompt::Recall) => Keypad::letters(Some(&self.model.variables)),
+            KeypadView::Letters(Prompt::Store) => {
+                Keypad::letters(&|name| self.model.is_variable(name))
+            }
+            KeypadView::Letters(Prompt::Recall) => {
+                Keypad::letters(&|name| self.model.variable(name).is_some())
+            }
         };
         ui.set_key_rows(keypad.rows);
         ui.set_keys(Rc::new(VecModel::from(keypad.keys)).into());
@@ -696,7 +720,7 @@ fn handle(ui: &AppWindow, app: &RefCell<App>, command: Command, text: SharedStri
             };
         }
         Command::Letter if app.borrow().prompt == Some(Prompt::Recall) => {
-            if app.borrow().model.variables.get(&text).is_none() {
+            if app.borrow().model.variable(&text).is_none() {
                 return;
             }
             app.borrow_mut().prompt = None;
@@ -811,6 +835,8 @@ fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     }));
     ui.on_panel_cycle(on!(app, row: i32, delta: i32 => {
         app.panels.cycle(row as usize, delta as isize, &mut app.model);
+        // SETUP can have changed how it is written.
+        app.rewrite_result();
     }));
     ui.on_graph_key(on!(app, text: SharedString => {
         if let Some(command) = graph_key(&text) {

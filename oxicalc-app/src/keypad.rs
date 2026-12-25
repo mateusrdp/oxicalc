@@ -3,7 +3,6 @@
 use slint::platform::Key as NamedKey;
 
 use crate::config::{KeypadLayout, Mode, Topic};
-use crate::variables::Variables;
 use crate::{Command, KeyRole, KeySpec};
 
 /// A key one share wide.
@@ -132,6 +131,13 @@ const FULL: &[&[Key]] = &[
         typed("π", "π"),
     ],
 ];
+/// What the rows of `FULL` gain when results can be complex. Three rows of up to eight
+/// keys still suit a finger on the smallest phone, and a fourth row would not.
+const COMPLEX: &[&[Key]] = &[
+    &[typed("i", "i"), typed("conj", "conj(")],
+    &[typed("arg", "arg(")],
+    &[typed("real", "real("), typed("imag", "imag(")],
+];
 const EXTRA_SCIENTIFIC: &[Key] = &[
     operator("!", "!"),
     operator("nPr", "nPr"),
@@ -157,6 +163,9 @@ fn symbol(label: &'static str) -> &'static str {
         "abs" => "|x|",
         "round" => "≈",
         "exp" => "eˣ",
+        "conj" => "z*",
+        "real" => "Re",
+        "imag" => "Im",
         "10^" => "10ˣ",
         "EE" => "E",
         "LIST" => "{ }",
@@ -248,14 +257,20 @@ impl Keypad {
 
     /// The input line's keypad in scientific mode. Its calculator always has
     /// every function; next to the other topics' tools, `layout` decides.
-    pub fn scientific(topic: Topic, layout: KeypadLayout) -> Self {
+    pub fn scientific(topic: Topic, layout: KeypadLayout, complex: bool) -> Self {
         let mut rows = match topic {
             Topic::Stat => vec![specs(STAT)],
             Topic::Matrix => vec![specs(MATRIX)],
             Topic::Calculate | Topic::Graph => vec![],
         };
         if topic == Topic::Calculate || layout == KeypadLayout::Full {
+            let functions = rows.len();
             rows.extend(FULL.iter().map(|row| specs(row)));
+            if complex {
+                for (row, keys) in rows[functions..].iter_mut().zip(COMPLEX) {
+                    row.extend(specs(keys));
+                }
+            }
         }
         rows.extend(core());
         rows.push(vec![
@@ -329,15 +344,14 @@ impl Keypad {
         Self::new(rows)
     }
 
-    /// Letters for choosing a variable. For recall, unset ones are disabled.
-    pub fn letters(recall: Option<&Variables>) -> Self {
+    /// Letters for choosing a variable. Those that are not `available` are disabled.
+    pub fn letters(available: &dyn Fn(&str) -> bool) -> Self {
         let cancel = named("CANCEL", NamedKey::Escape, KeyRole::Edit, 4.0);
         Self::alphabet('a', vec![cancel], |letter| {
-            let unset = recall.is_some_and(|variables| variables.get(letter).is_none());
-            let role = if unset {
-                KeyRole::Disabled
-            } else {
+            let role = if available(letter) {
                 KeyRole::Digit
+            } else {
+                KeyRole::Disabled
             };
             (Command::Letter, role)
         })
@@ -536,12 +550,13 @@ mod tests {
             Keypad::functions("PLOT", KeypadLayout::Full),
             Keypad::graph(false),
             Keypad::search(),
-            Keypad::letters(None),
-            Keypad::letters(Some(&Variables::default())),
+            Keypad::letters(&|_| true),
+            Keypad::letters(&|_| false),
         ];
         for &topic in Topic::ALL {
             for &layout in KeypadLayout::ALL {
-                keypads.push(Keypad::scientific(topic, layout));
+                keypads.push(Keypad::scientific(topic, layout, false));
+                keypads.push(Keypad::scientific(topic, layout, true));
             }
         }
         keypads
@@ -590,10 +605,8 @@ mod tests {
     }
 
     #[test]
-    fn recall_offers_only_stored_variables() {
-        let mut variables = Variables::default();
-        variables.set("q", 1.0.into());
-        let enabled: Vec<_> = Keypad::letters(Some(&variables))
+    fn letters_offers_only_what_is_available() {
+        let enabled: Vec<_> = Keypad::letters(&|name| name == "q")
             .keys
             .into_iter()
             .filter(|key| key.role == KeyRole::Digit)

@@ -10,7 +10,9 @@ use slint::platform::{
 use slint::{ComponentHandle, LogicalPosition, Model as _, SharedString};
 
 use crate::app::App;
-use crate::config::{AngleUnit, Config, Cycle, KeypadLayout, Mode, NumberFormat, Topic};
+use crate::config::{
+    AngleUnit, ComplexResults, Config, Cycle, KeypadLayout, Mode, NumberFormat, Topic,
+};
 use crate::graph::Graph;
 use crate::history::History;
 use crate::lists::Lists;
@@ -46,30 +48,41 @@ impl Calculator {
     }
 
     fn with_lists(config: Config, lists: Lists) -> Self {
-        // The testing platform is per thread, and test threads are reused.
+        Self::use_testing_platform();
+        Self::start(config, lists)
+    }
+
+    /// With the state files in `dir`, as after starting the app.
+    fn with_files(dir: &std::path::Path) -> Self {
+        Self::use_testing_platform();
+        Self::attach(Model::load(Some(dir)))
+    }
+
+    /// It is per thread, and test threads are reused.
+    fn use_testing_platform() {
         std::thread_local! {
             static PLATFORM: () = i_slint_backend_testing::init_no_event_loop();
         }
         PLATFORM.with(|()| ());
-        Self::start(config, lists)
     }
 
     /// Open the window on the platform this thread has.
     fn start(config: Config, lists: Lists) -> Self {
+        Self::attach(Model {
+            config: Stored::in_memory(config),
+            variables: Stored::in_memory(Variables::default()),
+            lists: Stored::in_memory(lists),
+            matrices: Stored::in_memory(Matrices::default()),
+            graph: Stored::in_memory(Graph::default()),
+            plot: Plot::default(),
+            history: History::default(),
+            ans: None,
+        })
+    }
+
+    fn attach(model: Model) -> Self {
         let ui = AppWindow::new().unwrap();
-        let app = App::attach(
-            &ui,
-            Model {
-                config: Stored::in_memory(config),
-                variables: Stored::in_memory(Variables::default()),
-                lists: Stored::in_memory(lists),
-                matrices: Stored::in_memory(Matrices::default()),
-                graph: Stored::in_memory(Graph::default()),
-                plot: Plot::default(),
-                history: History::default(),
-                ans: None,
-            },
-        );
+        let app = App::attach(&ui, model);
         ui.show().unwrap();
         ui.window()
             .dispatch_event(WindowEvent::WindowActiveChanged(true));
@@ -339,7 +352,7 @@ fn setup_applies_choices_at_once_and_limits_on_done() {
     let calc = Calculator::on_topic(Topic::Stat);
     calc.control("m");
     let keys = calc.ui.get_keys().row_count();
-    for _ in 0..5 {
+    for _ in 0..6 {
         calc.press(Key::DownArrow);
     }
     calc.press(Key::RightArrow);
@@ -465,6 +478,154 @@ fn exact_results_are_shown_and_kept() {
     calc.click("EXACT");
     assert!(calc.offers("DECIMAL"));
     assert_eq!(calc.ui.get_history().row_data(0).unwrap().result, "0.5");
+}
+
+fn complex_config(results: ComplexResults) -> Config {
+    let mut config = config(Mode::Scientific);
+    config.complex_results = results;
+    config
+}
+
+#[test]
+fn complex_results_are_switched_in_setup() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    calc.enter("sqrt(-4)");
+    assert_eq!(calc.result(), "ERR: NONREAL ANS");
+    calc.press(Key::Escape);
+    calc.enter("i");
+    assert_eq!(calc.result(), "ERR: UNDEFINED", "i is a variable");
+    assert!(!calc.offers("conj"));
+    calc.press(Key::Escape);
+    calc.enter("5");
+    calc.click("STO i");
+    let choose = |option: &str| {
+        calc.control("m");
+        for _ in 0..5 {
+            calc.press(Key::DownArrow);
+        }
+        while calc.row_value("Complex results") != option {
+            calc.press(Key::RightArrow);
+        }
+        calc.press(Key::Escape);
+    };
+    choose("a+bi");
+    calc.enter("sqrt(-4)");
+    assert_eq!(calc.result(), "2i");
+    calc.enter("3+4i");
+    assert_eq!(calc.result(), "3+4i");
+    // The other form is a matter of display, and follows the angle unit.
+    choose("r∠θ");
+    assert_eq!(calc.result(), "5∠53.13010235°");
+    let history = |row| calc.ui.get_history().row_data(row).unwrap().result;
+    assert_eq!(
+        (history(1), history(2)),
+        ("2∠90°".into(), calc.result().into())
+    );
+    calc.click("DEG");
+    assert_eq!(calc.result(), "5∠0.927295218");
+    // Off again: the variable is back, and what is complex is refused.
+    choose("OFF");
+    calc.enter("2i");
+    assert_eq!(calc.result(), "10");
+    calc.enter("sqrt(-4)");
+    assert_eq!(calc.result(), "ERR: NONREAL ANS");
+}
+
+#[test]
+fn complex_numbers_are_typed_on_the_keypad() {
+    let calc = Calculator::new(complex_config(ComplexResults::Rectangular));
+    calc.click("( 1 + i ) ^ 2 ENTER");
+    assert_eq!(calc.result(), "2i");
+    calc.click("× i ENTER");
+    assert_eq!(calc.result(), "-2", "continues from a complex ans");
+    calc.click("conj 3 + 4 i ENTER");
+    assert_eq!(calc.result(), "3-4i");
+    for (key, result) in [("real", "3"), ("imag", "-4"), ("abs", "5")] {
+        calc.enter("3-4i");
+        calc.click(key);
+        calc.click("ans ENTER");
+        assert_eq!(calc.result(), result, "{key}");
+    }
+    calc.click("arg i ENTER");
+    assert_eq!(calc.result(), "90");
+    calc.enter("e^(i*pi)");
+    assert_eq!(calc.result(), "-1");
+    // Both parts follow the key and the number formats.
+    calc.enter("1/2+i*sqrt(3)/2");
+    assert_eq!(calc.result(), "0.5+0.8660254038i");
+    calc.click("EXACT");
+    assert_eq!(calc.result(), "1/2+√3i/2");
+    calc.click("EXACT NORMAL");
+    assert_eq!(calc.result(), "5E-1+8.660254038E-1i");
+    // Every tool that calculates with real numbers says so.
+    calc.enter("(1+i)!");
+    assert_eq!(calc.result(), "ERR: DOMAIN");
+    calc.control("1");
+    calc.press(Key::Escape);
+    calc.control("e");
+    calc.enter("x^2=4");
+    calc.control("e");
+    calc.press(Key::Tab);
+    calc.enter("i");
+    assert_eq!(calc.ui.get_panel_error(), "Guess: ERR: NONREAL ANS");
+}
+
+#[test]
+fn complex_values_are_stored_and_survive_a_restart() {
+    let dir = std::env::temp_dir().join(format!("oxicalc-{}-complex", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // As v0.10 left them.
+    let write = |file: &str, text: &str| std::fs::write(dir.join(file), text).unwrap();
+    write(
+        "config.toml",
+        "mode = \"scientific\"\nangle_unit = \"rad\"\n",
+    );
+    write("variables.toml", "a = 0.5\nb = \"√2/2\"\ni = 7\n");
+    let calc = Calculator::with_files(&dir);
+    calc.enter("2i");
+    assert_eq!(calc.result(), "14");
+    calc.control("m");
+    for _ in 0..5 {
+        calc.press(Key::DownArrow);
+    }
+    calc.press(Key::RightArrow);
+    calc.press(Key::Escape);
+    calc.enter("3+4i");
+    calc.click("STO z");
+    assert_eq!(calc.result(), "z = 3+4i");
+    calc.enter("b+a*i");
+    calc.click("STO i");
+    assert!(!calc.ui.get_prompt().is_empty(), "i is taken");
+    calc.click("c");
+    calc.enter("πi/3");
+    calc.click("STO d");
+    calc.click("FINANCE");
+    calc.enter("1-i");
+    calc.click("M+ M+");
+    assert_eq!(calc.ui.get_memory(), "M = 2-2i");
+    let file = std::fs::read_to_string(dir.join("variables.toml")).unwrap();
+    assert_eq!(
+        file,
+        "a = 0.5\nb = \"√2/2\"\nc = \"√2/2+0.5i\"\nd = \"πi/3\"\ni = 7\nm = \"2-2i\"\nz = \"3+4i\"\n"
+    );
+
+    let calc = Calculator::with_files(&dir);
+    assert_eq!(calc.ui.get_memory(), "M = 2-2i");
+    calc.click("SCIENTIFIC EXACT");
+    for (input, result) in [
+        ("z^2", "-7+24i"),
+        ("c", "√2/2+0.5i"),
+        ("e^d", "1/2+√3i/2"),
+        ("m*i", "2+2i"),
+    ] {
+        calc.enter(input);
+        assert_eq!(calc.result(), result, "{input}");
+    }
+    calc.click("RCL i");
+    assert_eq!(calc.input(), "", "the hidden variable is not offered");
+    calc.click("z ENTER");
+    assert_eq!(calc.result(), "3+4i");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -1521,28 +1682,33 @@ fn every_control_fits_and_suits_a_finger() {
         (616.0, 336.0),
         (868.0, 388.0),
     ] {
+        let mut configs = vec![complex_config(ComplexResults::Rectangular)];
         for &mode in Mode::ALL {
             for &topic in Topic::ALL {
                 let mut config = topic_config(topic);
                 config.mode = mode;
-                config.key_height = 48.0;
-                let calc = Calculator::on_phone(config, width, height);
-                let screen = format!("{mode:?} {topic:?} {width}x{height}");
-                for button in buttons(&calc.ui) {
-                    let label = button.accessible_label().unwrap();
-                    let (corner, size) = (button.absolute_position(), button.size());
-                    assert!(
-                        size.width >= 33.0 && size.height >= 31.0,
-                        "{label:?} is {size:?} on {screen}"
-                    );
-                    assert!(
-                        corner.x >= 0.0
-                            && corner.y >= 0.0
-                            && corner.x + size.width <= width
-                            && corner.y + size.height <= height,
-                        "{label:?} is at {corner:?} on {screen}"
-                    );
-                }
+                configs.push(config);
+            }
+        }
+        for mut config in configs {
+            config.key_height = 48.0;
+            let calc = Calculator::on_phone(config, width, height);
+            assert_eq!(calc.offers("conj"), config.is_complex());
+            let screen = format!("{:?} {:?} {width}x{height}", config.mode, config.topic);
+            for button in buttons(&calc.ui) {
+                let label = button.accessible_label().unwrap();
+                let (corner, size) = (button.absolute_position(), button.size());
+                assert!(
+                    size.width >= 33.0 && size.height >= 31.0,
+                    "{label:?} is {size:?} on {screen}"
+                );
+                assert!(
+                    corner.x >= 0.0
+                        && corner.y >= 0.0
+                        && corner.x + size.width <= width
+                        && corner.y + size.height <= height,
+                    "{label:?} is at {corner:?} on {screen}"
+                );
             }
         }
     }

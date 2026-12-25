@@ -135,6 +135,14 @@ impl Surd {
         &self.terms
     }
 
+    /// The value times the denominator.
+    pub(super) fn numerator(&self) -> Self {
+        Self {
+            terms: self.terms.clone(),
+            denominator: Integer::ONE,
+        }
+    }
+
     pub fn denominator(&self) -> &Integer {
         &self.denominator
     }

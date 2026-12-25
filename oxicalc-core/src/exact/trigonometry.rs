@@ -105,7 +105,7 @@ fn listed(function: Function, halves: i64) -> Option<Number> {
 /// The angles of the values above. The floats miss them by far less than half a
 /// degree, so the nearest one is the only candidate.
 pub(super) fn inverse(function: Function, x: &Number, angle: AngleUnit) -> Option<Number> {
-    if matches!(x, Pi(_) | Float(_)) {
+    if matches!(x, Pi(_) | Float(_) | Number::Complex(_)) {
         return None;
     }
     let forward = match function {

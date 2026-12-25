@@ -1,18 +1,21 @@
 //! The exact domain: rational numbers of any size, sums of their square roots, and
 //! rational multiples of π. Whatever is none of these falls back to `f64`, computed by
-//! [`FloatDomain`].
+//! [`FloatDomain`]. The complex domain on top of it is in [`complex`].
 
+mod complex;
 mod enclosure;
 mod integer;
 mod natural;
 mod rational;
 mod surd;
 mod trigonometry;
+mod written;
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt;
 
+pub use complex::{Complex, ComplexDomain, Imaginary};
 pub use integer::Integer;
 pub use rational::Rational;
 pub use surd::{Surd, Term};
@@ -50,6 +53,8 @@ pub enum Number {
     /// A multiple of π; never zero.
     Pi(Rational),
     Float(f64),
+    /// Not real. Boxed like `Root`, and only the [`ComplexDomain`] makes and takes it.
+    Complex(Box<Complex>),
 }
 
 impl Number {
@@ -70,13 +75,14 @@ impl Number {
         }
     }
 
-    /// The nearest `f64`; infinite beyond its range.
+    /// The nearest `f64`; infinite beyond its range, and NaN if the number is not real.
     pub fn to_f64(&self) -> f64 {
         match self {
             Self::Exact(value) => value.to_f64(),
             Self::Root(value) => value.to_f64(),
             Self::Pi(factor) => factor.to_f64() * std::f64::consts::PI,
             Self::Float(value) => *value,
+            Self::Complex(_) => f64::NAN,
         }
     }
 
@@ -91,6 +97,7 @@ impl Number {
                 bits.sum::<usize>() + x.denominator().bits()
             }
             Self::Float(_) => 0,
+            Self::Complex(z) => z.real().bits() + z.imaginary().bits(),
         }
     }
 
@@ -103,11 +110,13 @@ impl Number {
             Self::Root(value) => value.log2(),
             Self::Pi(factor) => of(factor) + 1,
             Self::Float(value) => value.abs().log2() as i64,
+            Self::Complex(z) => z.real().log2().max(z.imaginary().log2()),
         }
     }
 
-    /// Whether this is a number at all, neither an overflow nor non-real. An
-    /// exact one is, even beyond the range of `f64`.
+    /// Whether this is a number at all, neither an overflow nor the NaN of a missing
+    /// real result. An exact one is, even beyond the range of `f64`, and so is every
+    /// complex one.
     pub fn is_finite(&self) -> bool {
         match self {
             Self::Float(value) => value.is_finite(),
@@ -145,6 +154,7 @@ impl fmt::Display for Number {
             Self::Exact(value) => return value.fmt(f),
             Self::Root(value) => return value.fmt(f),
             Self::Float(value) => return value.fmt(f),
+            Self::Complex(value) => return value.fmt(f),
             Self::Pi(factor) => factor,
         };
         let numerator = factor.numerator();
@@ -184,14 +194,14 @@ impl Domain for ExactDomain {
     fn unary(op: UnaryOp, x: &Number) -> Result<Number, CalcError> {
         match exact_unary(op, x) {
             Some(value) => Ok(value),
-            None => FloatDomain::unary(op, &x.to_f64()).map(Number::Float),
+            None => FloatDomain::unary(op, &real(x)?).map(Number::Float),
         }
     }
 
     fn binary(op: BinaryOp, a: &Number, b: &Number) -> Result<Number, CalcError> {
         match exact_binary(op, a, b) {
             Some(value) => Ok(value),
-            None => FloatDomain::binary(op, &a.to_f64(), &b.to_f64()).map(Number::Float),
+            None => FloatDomain::binary(op, &real(a)?, &real(b)?).map(Number::Float),
         }
     }
 
@@ -207,6 +217,7 @@ impl Domain for ExactDomain {
             Function::Asin | Function::Acos | Function::Atan => {
                 trigonometry::inverse(function, &args[0], angle)
             }
+            Function::Arg => argument(&args[0], angle),
             _ => exact_call(function, args),
         };
         if let Some(value) = exact {
@@ -214,10 +225,18 @@ impl Domain for ExactDomain {
         }
         // No function takes more than two arguments, so none needs the heap.
         let result = match args {
-            [x, y] => FloatDomain::call(function, &[x.to_f64(), y.to_f64()], angle),
-            _ => FloatDomain::call(function, &[args[0].to_f64()], angle),
+            [x, y] => FloatDomain::call(function, &[real(x)?, real(y)?], angle),
+            _ => FloatDomain::call(function, &[real(&args[0])?], angle),
         };
         result.map(Number::Float)
+    }
+}
+
+/// The nearest float to a real number, for where the result is not exact.
+fn real(x: &Number) -> Result<f64, CalcError> {
+    match x {
+        Number::Complex(_) => Err(CalcError::NonReal),
+        x => Ok(x.to_f64()),
     }
 }
 
@@ -233,7 +252,7 @@ fn exact_unary(op: UnaryOp, x: &Number) -> Option<Number> {
         (UnaryOp::Percent, Root(x)) => x.times(&Rational::new(1.into(), 100.into())?).into(),
         (UnaryOp::Percent, Pi(factor)) => Number::multiple_of_pi(factor.checked_div(&100.into())?),
         (UnaryOp::Factorial, Exact(x)) => product((2..=count(x)?.to_i64()?).map(Integer::from))?,
-        (UnaryOp::Factorial, Root(_) | Pi(_)) | (_, Float(_)) => return None,
+        (UnaryOp::Factorial, Root(_) | Pi(_)) | (_, Float(_) | Number::Complex(_)) => return None,
     })
 }
 
@@ -273,7 +292,7 @@ fn as_surd(x: &Number) -> Option<Cow<'_, Surd>> {
     match x {
         Exact(x) => Some(Cow::Owned(x.clone().into())),
         Root(x) => Some(Cow::Borrowed(x)),
-        Pi(_) | Float(_) => None,
+        Pi(_) | Float(_) | Number::Complex(_) => None,
     }
 }
 
@@ -427,8 +446,22 @@ fn exact_call(function: Function, args: &[Number]) -> Option<Number> {
         }
         (Function::Log, [Exact(x)]) => Exact(exponent_of_ten(x)?.into()),
         (Function::Ln, [Exact(x)]) if *x == Rational::ONE => Exact(Rational::ZERO),
+        (Function::Conj | Function::Real, [Exact(_) | Root(_) | Pi(_)]) => args[0].clone(),
+        (Function::Imag, [Exact(_) | Root(_) | Pi(_)]) => Exact(Rational::ZERO),
         (Function::Exp, [Exact(x)]) if x.is_zero() => Exact(Rational::ONE),
         _ => return None,
+    })
+}
+
+/// The angle of a real number in the complex plane: half a turn for a negative one.
+fn argument(x: &Number, angle: AngleUnit) -> Option<Number> {
+    Some(if compare(x, &Exact(Rational::ZERO))?.is_ge() {
+        Exact(Rational::ZERO)
+    } else {
+        match angle {
+            AngleUnit::Deg => Exact(180.into()),
+            AngleUnit::Rad => Pi(Rational::ONE),
+        }
     })
 }
 
@@ -468,7 +501,7 @@ fn floor(x: &Number, scale: &Rational) -> Option<Integer> {
                 |n, d| n.div_mod(d).0,
             )
         }
-        Float(_) => None,
+        Float(_) | Number::Complex(_) => None,
     }
 }
 
