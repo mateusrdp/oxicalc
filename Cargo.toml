@@ -16,7 +16,7 @@ slint-build = "1.19"
 # Headless UI-testing platform (dev-dependency only). It does not follow
 # semver and must exactly match the slint version (its README), hence `=`. The
 # same goes for the core, which Slint has no public way to send touches to.
-i-slint-backend-testing = "=1.19.1"
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }
 i-slint-core = "=1.19.1"
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"

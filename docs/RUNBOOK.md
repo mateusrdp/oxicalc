@@ -21,6 +21,7 @@
 | Lint | `cargo clippy --all-targets -- -D warnings` |
 | Speed of the engine | `cargo bench -p oxicalc-core` |
 | Slowest matrices | `cargo test --release -p oxicalc-app slowest -- --ignored --nocapture` |
+| Pictures of the manual | `OXICALC_SCREENSHOTS=1 cargo test -p oxicalc-app manual` |
 | All gates | `cargo fmt --all --check && cargo clippy --all-targets -- -D warnings && cargo test --all` |
 
 ## CI

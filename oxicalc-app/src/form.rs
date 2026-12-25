@@ -1,4 +1,4 @@
-//! The form every panel is made of: labelled rows of typed text or choices.
+//! The form every panel is made of: labelled rows of typed text, choices or links.
 
 /// One row of a form.
 #[derive(Debug, Clone)]
@@ -20,6 +20,10 @@ enum Input {
     Choice {
         options: Vec<String>,
         selected: usize,
+    },
+    Link {
+        text: &'static str,
+        url: &'static str,
     },
 }
 
@@ -79,6 +83,14 @@ impl Field {
         }
     }
 
+    /// A row that opens a web page instead of holding a value.
+    pub fn link(label: &'static str, text: &'static str, url: &'static str) -> Self {
+        Self {
+            label,
+            input: Input::Link { text, url },
+        }
+    }
+
     pub fn label(&self) -> &'static str {
         self.label
     }
@@ -87,19 +99,28 @@ impl Field {
         matches!(self.input, Input::Choice { .. })
     }
 
+    /// The page the row opens; `None` if it holds a value.
+    pub fn url(&self) -> Option<&'static str> {
+        match self.input {
+            Input::Link { url, .. } => Some(url),
+            Input::Text { .. } | Input::Choice { .. } => None,
+        }
+    }
+
     /// Whether the row's switch is on; `None` if it has none.
     pub fn switch(&self) -> Option<bool> {
         match self.input {
             Input::Text { switch, .. } => switch,
-            Input::Choice { .. } => None,
+            Input::Choice { .. } | Input::Link { .. } => None,
         }
     }
 
-    /// The typed text or the chosen option.
+    /// The typed text, the chosen option or the link's text.
     pub fn value(&self) -> &str {
         match &self.input {
             Input::Text { value, .. } => value,
             Input::Choice { options, selected } => &options[*selected],
+            Input::Link { text, .. } => text,
         }
     }
 
@@ -142,11 +163,16 @@ impl Form {
         self.fields[row].value()
     }
 
-    /// Index of the option chosen in a choice row, 0 for a text row.
+    /// The page the selected row opens, if it is a link.
+    pub fn selected_url(&self) -> Option<&'static str> {
+        self.fields[self.selected].url()
+    }
+
+    /// Index of the option chosen in a choice row, 0 for any other.
     pub fn chosen(&self, row: usize) -> usize {
         match self.fields[row].input {
             Input::Choice { selected, .. } => selected,
-            Input::Text { .. } => 0,
+            Input::Text { .. } | Input::Link { .. } => 0,
         }
     }
 
@@ -208,6 +234,7 @@ impl Form {
                 *switch = switch.map(|on| !on);
                 false
             }
+            Input::Link { .. } => false,
         }
     }
 

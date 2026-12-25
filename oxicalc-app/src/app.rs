@@ -296,6 +296,12 @@ impl App {
             Some(Outcome::Matrix { heading, matrix }) => {
                 self.card.set(Content::Matrix { heading, matrix });
             }
+            Some(Outcome::Link(url)) => {
+                if webbrowser::open(url).is_err() {
+                    self.panels
+                        .fail(format!("ERR: NO BROWSER FOUND. See {url}"));
+                }
+            }
             Some(Outcome::Close) | None => {}
         }
     }
@@ -489,6 +495,7 @@ impl App {
                 label: field.label().into(),
                 value: field.value().into(),
                 choice: field.is_choice(),
+                link: field.url().is_some(),
                 switchable: field.switch().is_some(),
                 on: field.switch() == Some(true),
             }),

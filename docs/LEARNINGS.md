@@ -396,3 +396,15 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
 - `f64` reads whole numbers from TOML, so `[1, 2]` loads where `[1.0, 2.0]` was written.
 - `CARGO_PROFILE_BENCH_STRIP=false` keeps the symbols for `nm` and `objdump`.
 - UI tests need the debug profile: `build.rs` leaves the element names out of release builds.
+
+## 2026-12-25 — pictures from the headless testing backend
+
+- `i-slint-backend-testing` with the feature `renderer-software` and `renderer_name:
+  Some("software")` in `TestingBackendOptions` gives a working `Window::take_snapshot`, without
+  a display.
+- Its window ignores the scale factor in `set_size`: pass the physical size, then dispatch
+  `Resized` with the logical one.
+- `slint::platform::set_platform` is per thread. A test that needs another platform than the
+  others runs in a thread of its own.
+- `Platform.open-url` returns false on Android in Slint 1.19.1; the crate `webbrowser` works there,
+  because `android-activity` sets up `ndk-context`.

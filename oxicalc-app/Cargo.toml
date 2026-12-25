@@ -17,6 +17,8 @@ statrs = { version = "0.18", default-features = false }
 libm = "0.2"
 # Matrix storage and LU factorization (D-037, D-047).
 nalgebra = { version = "0.35", default-features = false, features = ["std"] }
+# Opens the manual. Slint uses it too, but not on Android (D-078).
+webbrowser = "1.2"
 oxicalc-core = { path = "../oxicalc-core" }
 
 [build-dependencies]
@@ -24,5 +26,7 @@ slint-build = { workspace = true }
 
 [dev-dependencies]
 i-slint-backend-testing = { workspace = true }
+# Writes the pictures of the manual.
+png = "0.18"
 # Names the phases of a touch, to play fingers on the window.
 i-slint-core = { workspace = true }

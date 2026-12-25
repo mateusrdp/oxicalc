@@ -2,12 +2,13 @@ import { Theme } from "theme.slint";
 import { Tile } from "keypad.slint";
 import { ScrollBar } from "scroll.slint";
 
-// One row of a panel's form. Choice rows cycle through fixed options; the
-// others hold typed text.
+// One row of a panel's form. Choice rows cycle through fixed options, links open a
+// web page, and the others hold typed text.
 export struct FormRow {
     label: string,
     value: string,
     choice: bool,
+    link: bool,
     // A text row can have an on/off switch.
     switchable: bool,
     on: bool,
@@ -20,6 +21,9 @@ component Row inherits Rectangle {
     callback cycle(int);
     // The row was selected and should be visible.
     callback reveal;
+
+    // Nothing can be typed into it.
+    property <bool> fixed: root.data.choice || root.data.link;
 
     changed selected => {
         if (self.selected) { root.reveal(); }
@@ -52,8 +56,8 @@ component Row inherits Rectangle {
 
         // The selected row wraps so that all of a long value stays visible.
         value := Text {
-            text: root.selected && !root.data.choice ? root.data.value + "▏" : root.data.value;
-            color: root.data.choice ? Theme.accent : Theme.text;
+            text: root.selected && !root.fixed ? root.data.value + "▏" : root.data.value;
+            color: root.fixed ? Theme.accent : Theme.text;
             font-family: Theme.font;
             font-size: 15px;
             horizontal-alignment: right;
@@ -106,6 +110,8 @@ export component PanelView inherits Rectangle {
     callback close;
     callback select(int);
     callback cycle(int, int);
+    // Do what Enter does on the selected row.
+    callback enter;
 
     background: Theme.canvas;
 
@@ -150,8 +156,10 @@ export component PanelView inherits Rectangle {
                         data: row;
                         selected: i == root.selected;
                         clicked => {
-                            // Tapping a choice changes it; tapping text focuses it.
+                            // Tapping a choice changes it, tapping a link opens it, and
+                            // tapping text focuses it.
                             if (row.choice) { root.cycle(i, 1); } else { root.select(i); }
+                            if (row.link) { root.enter(); }
                         }
                         cycle(delta) => { root.cycle(i, delta); }
                         reveal => {

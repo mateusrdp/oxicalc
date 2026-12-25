@@ -15,7 +15,7 @@ use crate::form::Form;
 use crate::math::matrix::Matrix;
 use crate::model::Model;
 
-/// What a successful submit leads to. All of them close the panel.
+/// What Enter leads to. All but `Link` close the panel.
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     Close,
@@ -40,6 +40,8 @@ pub enum Outcome {
         heading: String,
         matrix: Matrix,
     },
+    /// Open this web page.
+    Link(&'static str),
 }
 
 /// A form with a purpose. Panels live as long as the app, so their entries
@@ -161,6 +163,11 @@ impl Panels {
         &self.error
     }
 
+    /// Say in the open panel what went wrong.
+    pub fn fail(&mut self, error: String) {
+        self.error = error;
+    }
+
     /// Edit the open panel's form; any edit dismisses the error.
     pub fn edit(&mut self, change: impl FnOnce(&mut Form)) {
         self.error.clear();
@@ -178,9 +185,14 @@ impl Panels {
         }
     }
 
-    /// Enter: go to the first missing value, or submit once all are there.
+    /// Enter: follow the selected link, go to the first missing value, or submit once
+    /// all are there.
     pub fn enter(&mut self, model: &mut Model) -> Option<Outcome> {
         let panel = self.current_mut()?;
+        if let Some(url) = panel.form().selected_url() {
+            self.error.clear();
+            return Some(Outcome::Link(url));
+        }
         if panel.form_mut().select_missing() {
             self.error.clear();
             return None;

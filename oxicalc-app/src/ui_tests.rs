@@ -21,6 +21,8 @@ use crate::storage::Stored;
 use crate::variables::Variables;
 use crate::{AppWindow, FormRow, Theme};
 
+mod manual;
+
 fn config(mode: Mode) -> Config {
     let mut config = Config::default();
     config.mode = mode;
@@ -49,6 +51,11 @@ impl Calculator {
             static PLATFORM: () = i_slint_backend_testing::init_no_event_loop();
         }
         PLATFORM.with(|()| ());
+        Self::start(config, lists)
+    }
+
+    /// Open the window on the platform this thread has.
+    fn start(config: Config, lists: Lists) -> Self {
         let ui = AppWindow::new().unwrap();
         let app = App::attach(
             &ui,
@@ -344,6 +351,15 @@ fn setup_applies_choices_at_once_and_limits_on_done() {
     assert_ne!(calc.ui.get_keys().row_count(), keys);
     calc.keys("12345");
     assert_eq!(calc.input(), "123");
+}
+
+#[test]
+fn setup_links_to_the_manual() {
+    let calc = Calculator::new(Config::default());
+    calc.click("SETUP");
+    let links: Vec<_> = calc.rows().into_iter().filter(|row| row.link).collect();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].label, "Manual");
 }
 
 #[test]
