@@ -1,0 +1,6 @@
+3D graphs of functions of x and y: turn them with a finger, zoom with two, tap to trace.
+Derivatives and integrals, also in graphs, with slope and area while tracing.
+Complex numbers, switched on in Setup.
+Graphs: a key fits the range to the curves, another goes to the next zero, peak or intersection.
+Long formulas no longer hold up graphs.
+Fixed: max(sqrt(-4),1) and similar gave a number instead of an error.
