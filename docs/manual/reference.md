@@ -95,6 +95,7 @@ Results beyond that, and all others, are double-precision numbers with 15 to 17 
 | Nesting | 256 levels; up to 512 in Setup, and about 50 derivatives or integrals |
 | Operations in a row, such as `1+1+1` | 1024; 512 in a derivative or an integral |
 | Integrals | A quarter of a second for a line or a panel. In plots, a tenth for all functions together |
+| Long functions in plots | Drawn from fewer points, 16 at the least |
 | Row of a panel | 8192 bytes |
 | Decimal numbers | About ±1.8·10³⁰⁸. Exact numbers go beyond |
 | Exact results shown in full | 400 digits; 20 characters in a matrix |
@@ -161,7 +162,9 @@ On a Mac, use **⌘** instead of **Ctrl**.
 | **Ctrl+Y**, **Ctrl+W**, **Ctrl+B**, **Ctrl+T** | Functions, window, table setup, table |
 | **2**, **3** | 2D, 3D |
 | **T**, **A** | Trace, area (2D) |
+| **P** | Next zero, maximum, minimum or intersection (2D) |
 | **N** | Trace the next surface (3D) |
+| **F** | Fit the range of y or z |
 | **+**, **−**, **0**, **S** | Zoom in, zoom out, reset, standard window |
 | Arrow keys | Move the plot or the cursor, scroll the table, turn the plot in 3D |
 
@@ -190,6 +193,7 @@ On a computer, rest the pointer on a key to see its name. Screen readers read th
 | z\* | conj | Re, Im | real, imag |
 | d/dx | deriv | ∫ | integral; area in graphs |
 | Z= | Functions in 3D | Z▶ | Next surface |
+| Peak with a dot | Next zero, extreme or intersection | ↕ | Fit |
 
 ## Constants
 

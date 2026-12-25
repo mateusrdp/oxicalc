@@ -466,3 +466,13 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   on the result instead of `==` and `.ok()`, took them back.
 - A release build of the tests needs 3.5 GB and six minutes with debug information, two without.
 - `click("5")` in UI tests can hit a number on the plot. Search among the buttons (`click_keys`).
+
+## 2026-12-26 — finding points and ranges of curves, stacked pull requests
+
+- Quantiles cannot tell a pole from a steep end or a narrow spike. Look closer next to the greatest
+  sample instead: a pole goes on growing with every halving of the distance, the others stop.
+- Around an extreme, a float function has the same value over 10⁻⁸ of its width. To choose between two
+  candidates for the place, compare slopes.
+- Test expectations of transcendental places come from mpmath, not from reading them off a plot.
+- Pull requests that are stacked on another branch get no CI. Open them against `develop`, wait for the
+  checks, then change the base. GitHub moves the next one to `develop` when a merged branch is deleted.

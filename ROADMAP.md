@@ -332,3 +332,12 @@ Out of scope: a CAS, infinite limits, derivatives of integrals.
 - [x] `max(sqrt(-4),1)` and its relatives are ERR: NONREAL ANS
 
 Out of scope: parametric and implicit surfaces, contour maps.
+
+## v0.14 — Consolidation: fit and points of interest — done (D-100 to D-102, journal 018)
+
+- [x] Every value counts as work in 2D plots too, so no function can hold up the app
+- [x] A key that fits the range of y, or of z in 3D, to the values, also next to poles
+- [x] A key that moves the trace cursor to the next zero, extreme or intersection
+- [x] By keyboard and touch, on the smallest supported phone too
+
+Out of scope: extremes of surfaces, points where curves only touch, inflection points.
