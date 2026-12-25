@@ -47,6 +47,8 @@ From the first to be applied to the last. Operators in the same row run from lef
 | `int(x)` | Greatest whole number that is not above x | Any x |
 | `round(x)`, `round(x,d)` | x to d digits after the point; without d, a whole number | d from −15 to 15 |
 | `min(a,b)`, `max(a,b)` | Smaller, larger | Exactly two values |
+| `deriv(f,x,a)`, `deriv(f,x,a,2)` | Slope of f where the variable x is a, and slope of the slope | An expression, a name, a number. [Not everywhere](scientific-calculator.md#when-there-is-no-result) |
+| `integral(f,x,a,b)` | Integral of f from a to b | An expression, a name, two finite numbers |
 
 \* With [complex results](scientific-calculator.md#complex-numbers), these take every number, and all but `int`, `round`, `min` and `max` take complex ones. `ln(0)`, `log(0)`, `atan(i)` and `atan(-i)` remain errors.
 
@@ -89,7 +91,9 @@ Results beyond that, and all others, are double-precision numbers with 15 to 17 
 | What | Limit |
 |---|---|
 | Input line | 256 characters; up to 1024 in Setup. Typing and pasting beyond it are ignored |
-| Nesting | 256 levels; up to 512 in Setup |
+| Nesting | 256 levels; up to 512 in Setup, and about 50 derivatives or integrals |
+| Operations in a row, such as `1+1+1` | 1024; 512 in a derivative or an integral |
+| Integrals | A quarter of a second for a line or a panel. In plots, a tenth for all curves together |
 | Row of a panel | 8192 bytes |
 | Decimal numbers | About ±1.8·10³⁰⁸. Exact numbers go beyond |
 | Exact results shown in full | 400 digits; 20 characters in a matrix |
@@ -108,8 +112,9 @@ Results beyond that, and all others, are double-precision numbers with 15 to 17 
 | `ERR: DIVIDE BY 0` | Everywhere | Division by zero, or a price or cost of 0 |
 | `ERR: DOMAIN` | Everywhere | A value the function does not accept |
 | `ERR: NONREAL ANS` | Everywhere | The result is not a real number, or a complex one is used where only real ones are possible |
+| `ERR: NO DERIVATIVE`, `ERR: NESTED DERIVATIVE`, `ERR: NO CONVERGENCE` | Derivatives, integrals | [See there](scientific-calculator.md#when-there-is-no-result) |
 | `ERR: OVERFLOW` | Everywhere | The result is too large |
-| `ERR: EXPRESSION TOO DEEP` | Everywhere | More nesting than Setup allows |
+| `ERR: EXPRESSION TOO DEEP` | Everywhere | More nesting than Setup allows, or too many operations in a row |
 | `ERR: NOTHING TO STORE` | Variables | There is no last result yet |
 | `ERR: GUESS OUTSIDE THE LIMITS` | Solver | The guess has to lie between the lowest and the highest x |
 | `ERR: NO SOLUTION FOUND` | Solver, TVM | There is none, or the guess is too far away. In TVM, check the signs |
@@ -153,7 +158,7 @@ On a Mac, use **⌘** instead of **Ctrl**.
 | Graphs | |
 |---|---|
 | **Ctrl+Y**, **Ctrl+W**, **Ctrl+B**, **Ctrl+T** | Functions, window, table setup, table |
-| **T** | Trace |
+| **T**, **A** | Trace, area |
 | **+**, **−**, **0**, **S** | Zoom in, zoom out, reset, standard window |
 | Arrow keys | Move the plot or the cursor, scroll the table |
 
@@ -180,6 +185,7 @@ On a computer, rest the pointer on a key to see its name. Screen readers read th
 | ⌫, AC | Delete, clear | (−) | Negative number |
 | ≈, \|x\|, ⁿ√ | round, abs, nthroot | ␣ | Space |
 | z\* | conj | Re, Im | real, imag |
+| d/dx | deriv | ∫ | integral; area in graphs |
 
 ## Constants
 

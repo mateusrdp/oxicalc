@@ -69,7 +69,7 @@ The rules that keep it simple:
 
 1. The window's `FocusScope` in `app.slint` sees the key before the input line does and calls `run(Command.enter)`.
 2. `handle` in `app.rs` passes it to `App::run`. With no panel open, that is `App::evaluate`.
-3. `Model::evaluate` calls `oxicalc_core::evaluate::<ExactDomain>`, or `ComplexDomain` if complex results are on, with the settings and a function that looks up names: `ans`, constants in braces, and
+3. `Model::evaluate` parses the line and evaluates it in `ExactDomain`, or in `ComplexDomain` if complex results are on, with the settings, the effort that integrals may take, and a function that looks up names: `ans`, constants in braces, and
    variables.
 4. The tokenizer splits the text, the parser builds a tree, and the evaluator walks it. See [The engine](engine.md).
 5. A finite result becomes `ans` and goes into the history. An error leaves the line as it is and moves the caret to the place it names. Overflow and

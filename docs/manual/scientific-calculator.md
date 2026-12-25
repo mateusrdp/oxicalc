@@ -15,6 +15,7 @@ Choose **ƒ**, then **√**. This is the scientific calculator proper: write an 
 - [Variables](#variables)
 - [Solving equations](#solving-equations)
 - [Polynomials](#polynomials)
+- [Derivatives and integrals](#derivatives-and-integrals)
 
 ## Before you start
 
@@ -397,3 +398,48 @@ the speed of the swinging in radians per second.
 <img width="300" src="images/sci-poly-complex.png" alt="The card: -2+3i and -2-3i, irreducible over the rationals">
 
 **The answer.** It swings, once in 2π/3 ≈ 2.1 seconds, and each second makes the swing e² ≈ 7 times smaller. You will hardly see the second one.
+
+## Derivatives and integrals
+
+| Key | Type | Gives |
+|---|---|---|
+| **d/dx** | `deriv(f,x,a)` | The slope of f where x is a: how fast f changes there |
+| | `deriv(f,x,a,2)` | The second derivative: how fast the slope changes |
+| **∫** | `integral(f,x,a,b)` | The integral of f from a to b: what adds up on the way |
+
+- **f** is any expression, such as `x^2+1`, and **x** the name of its variable. Any variable does, and a value stored in it is neither used nor changed. The **x** key is in the bottom row.
+- The result is a number, not a formula. `deriv(x^3,x,2)` is 12; OxiCalc does not tell you that the derivative is 3x².
+- **Derivatives have no error of their own.** They follow the rules of calculus and no step size, so they are exact where f is: with results set to **½**, `deriv(x^3/3,x,2/3)` is 4/9.
+- **Integrals are decimals** that are right to about ten digits. The ends may be singular, as in `integral(1/sqrt(x),x,0,1)`, and so may a point in between at which f has no value.
+- **Angles:** in formulas of calculus, sine and cosine are in radians, so choose **2π**. In degrees, `deriv(sin(x),x,0)` is π/180, the slope per degree.
+- Both can be used inside other expressions, integrals also inside of each other, and in [graphs](scientific-graphs.md#slope-and-area).
+
+### When there is no result
+
+| Message | Meaning |
+|---|---|
+| `ERR: NO DERIVATIVE` | f has a value there but no slope: the kink of `abs(x)` at 0, a jump of `int(x)` or `round(x)`, equal values in `min` and `max`, or a vertical tangent such as that of `sqrt(x)` at 0. Factorials, `nPr` and `nCr` of x have none anywhere |
+| `ERR: NESTED DERIVATIVE` | The derivative of a derivative or an integral that depends on the same x. For a second derivative, use the fourth value |
+| `ERR: NO CONVERGENCE` | The integral is infinite, as that of `1/x` from 0, or would take too long. Splitting it at difficult places can help |
+| `ERR: NONREAL ANS` | f is not real there. Both work with real numbers only, also with [complex results](#complex-numbers) |
+
+- At a kink, OxiCalc looks at the parts and not at the whole. `x*abs(x)` has the slope 0 at 0, but you get `ERR: NO DERIVATIVE`.
+- A peak that is very narrow for the interval can be missed: `integral(e^(-(x-300)^2),x,0,5000)` gives 0, because no point that was looked at is near 300. Choose limits near what you want to measure, or look at the [graph](scientific-graphs.md) first.
+- Infinite limits are not possible. Use a large one, and compare with a larger one.
+
+### Example: a cooling drink and a draining tank
+
+**The setting.** The drink from [above](#example-four-questions-from-science) is at 4 + 18·e^(−0.05·t) degrees after t minutes. How fast does it cool at the start, and how fast after half an hour?
+And: a tank drains at 40·e^(−t/20) + 5 litres a minute. How much runs out within an hour?
+
+**The solution.** The speed of cooling is the derivative of the temperature. What runs out is the integral of the flow over the time.
+
+**With the calculator.** Results **0.5**.
+
+1. Press **d/dx** and type `4+18exp(-0.05x),x,0)`. Press **Enter**.
+2. Press **↑**, change the 0 to 30, and press **Enter**.
+3. Press **∫**, type `40exp(-x/20)+5,x,0,60)` and press **Enter**.
+
+<img width="300" src="images/sci-calculus.png" alt="The three results: -0.9, -0.2008171441 and 1060.170345">
+
+**The answer.** It cools by 0.9 degrees a minute at first, and by 0.2 after half an hour. 1060 litres run out.

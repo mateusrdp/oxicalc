@@ -281,6 +281,20 @@ fn scientific_calculator() {
         calc.picture("sci-poly-complex");
 
         let calc = calculator();
+        calc.line("deriv(4+18exp(-0.05x),x,0)", "-0.9");
+        calc.line("deriv(4+18exp(-0.05x),x,30)", "-0.2008171441");
+        calc.line("integral(40exp(-x/20)+5,x,0,60)", "1060.170345");
+        calc.picture("sci-calculus");
+        let calc = open(exact(Topic::Calculate));
+        calc.line("deriv(x^3/3,x,2/3)", "4/9");
+        calc.line("deriv(x^3/3,x,2/3,2)", "4/3");
+        calc.line("deriv(x*abs(x),x,0)", "ERR: NO DERIVATIVE");
+        calc.press(Key::Escape);
+        // What the manual warns of.
+        calc.line("integral(e^(-(x-300)^2),x,0,5000)", "0");
+        calc.line("integral(e^(-(x-300)^2),x,290,310)", "1.772453851");
+
+        let calc = calculator();
         calc.line("49nCr6", "13983816");
         calc.line("8nPr3", "336");
         calc.picture("sci-counting");
@@ -645,6 +659,26 @@ fn graphs() {
         );
         calc.trace_to("x = 14.6   y = 1.547901803");
         calc.picture("graph-tide");
+
+        let calc = plot(radians, &[Type("15sin(πx/60)^2")], ["0", "60", "0", "20"]);
+        calc.keys("t");
+        let move_to = |key: Key, x: &str| {
+            let there = || calc.readout().1.starts_with(&format!("x = {x} "));
+            while !there() {
+                calc.press(key);
+            }
+        };
+        move_to(Key::LeftArrow, "0");
+        calc.keys("a");
+        move_to(Key::RightArrow, "15");
+        // By hand: 15·(x/2 − 15/π·sin(πx/30)) at 15, and 15π/60.
+        assert_eq!(
+            calc.ui.get_graph_note(),
+            "dy/dx = 0.7853981634\narea 0 … 15 = 40.88027561"
+        );
+        calc.picture("graph-area");
+        move_to(Key::RightArrow, "60");
+        assert!(calc.ui.get_graph_note().ends_with("area 0 … 60 = 450"));
 
         let calc = open(degrees);
         calc.control("y");
