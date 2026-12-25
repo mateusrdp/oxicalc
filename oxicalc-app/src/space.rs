@@ -14,6 +14,7 @@ use crate::graphing::{
     describe_range, describe_slope, precise,
 };
 use crate::math::camera::Camera;
+use crate::math::fit;
 use crate::math::frame::{Frame, Label, Metrics};
 use crate::math::raster::{Ink, Pixel, Renderer};
 use crate::math::surface::{Space, Surface};
@@ -25,6 +26,8 @@ const TURN: f64 = 1.0 / 18.0;
 /// Cells of the grid a function is sampled on, per axis. A cell is about ten pixels wide in
 /// a large window.
 const CELLS: usize = 64;
+/// The same for choosing a range of z.
+const FIT_CELLS: usize = 32;
 /// What is left of them for functions that take too long.
 const FEWEST_CELLS: usize = 4;
 /// Pixels a picture may have. Beyond that, the window enlarges it: handing over more would
@@ -97,17 +100,23 @@ impl Sheet {
         self.evaluate(|formulas| &formulas.slopes[axis], place, &precise())
     }
 
-    /// The surface in `space`, for which its function may take this many steps.
-    fn sample(&self, space: &Space, steps: u64) -> Option<Sampled> {
+    /// How to sample the function on a grid of this many cells with a share of the steps,
+    /// or of fewer if it takes too long.
+    fn sampler(&self, steps: u64, mut cells: usize) -> Option<(Sampler, usize)> {
         let formulas = self.formulas.as_ref().ok()?;
         let steps_per_value = formulas.value.steps();
         let corners = |cells: usize| (cells as u64 + 1).pow(2);
-        let mut cells = CELLS;
         while cells > FEWEST_CELLS && corners(cells).saturating_mul(steps_per_value) > steps * 2 / 3
         {
             cells /= 2;
         }
         let sampler = Sampler::new(steps, corners(cells), steps_per_value);
+        Some((sampler, cells))
+    }
+
+    /// The surface in `space`, for which its function may take this many steps.
+    fn sample(&self, space: &Space, steps: u64) -> Option<Sampled> {
+        let (sampler, cells) = self.sampler(steps, CELLS)?;
         let value = |x, y| {
             sampler.value(|effort| self.evaluate(|formulas| &formulas.value, (x, y), effort))
         };
@@ -233,6 +242,11 @@ impl SpacePlot {
                 }
             }
             Command::NextSurface => self.trace_next(),
+            Command::ZoomFit => {
+                if let Some(z) = self.fitting_range() {
+                    self.show_space(Space { z, ..self.space });
+                }
+            }
             Command::ZoomIn => self.zoom(1.0 / ZOOM_OUT),
             Command::ZoomOut => self.zoom(ZOOM_OUT),
             Command::ZoomReset => {
@@ -286,6 +300,34 @@ impl SpacePlot {
         };
         let anchor = self.cursor().unwrap_or_else(|| middle(0.5));
         self.show_space(self.space.zoomed(anchor, factor));
+    }
+
+    /// The z axis that suits the functions over the ground in view.
+    fn fitting_range(&self) -> Option<Span> {
+        let share = self.steps_per_sheet();
+        let Space { x: xs, y: ys, .. } = self.space;
+        fit::axis(self.sheets.iter().filter_map(|sheet| {
+            let (sampler, cells) = sheet.sampler(share, FIT_CELLS)?;
+            let part = |index: usize| index as f64 / cells as f64;
+            let places = (0..=cells).flat_map(|row| {
+                (0..=cells).map(move |column| (xs.at(part(column)), ys.at(part(row))))
+            });
+            let function = |place| {
+                sampler.limited(|effort| sheet.evaluate(|formulas| &formulas.value, place, effort))
+            };
+            let samples = fit::Samples {
+                values: places
+                    .filter_map(|place| Some((place, function(place)?)))
+                    .collect(),
+                function: &function,
+                distance: (xs.width() / cells as f64, ys.width() / cells as f64),
+            };
+            samples.range()
+        }))
+    }
+
+    fn steps_per_sheet(&self) -> u64 {
+        DRAWING_STEPS / self.sheets.len().max(1) as u64
     }
 
     /// Trace what is seen at this place of a plot of this size, in pixels.
@@ -406,7 +448,7 @@ impl SpacePlot {
     fn with_surfaces<T>(&self, work: impl FnOnce(&[Sampled]) -> T) -> T {
         let mut sampled = self.sampled.borrow_mut();
         work(sampled.get_or_insert_with(|| {
-            let steps = DRAWING_STEPS / self.sheets.len().max(1) as u64;
+            let steps = self.steps_per_sheet();
             let sheets = self.sheets.iter();
             sheets
                 .filter_map(|sheet| sheet.sample(&self.space, steps))
@@ -615,6 +657,19 @@ mod tests {
         assert_eq!((plot.space.x.min(), plot.space.x.max()), (-2.5, 7.5));
         assert_eq!((plot.space.y.min(), plot.space.y.max()), (-5.0, 5.0));
         assert_eq!((plot.space.z.min(), plot.space.z.max()), (-2.5, 7.5));
+    }
+
+    #[test]
+    fn fit_shows_the_whole_height() {
+        let mut plot = plot(&["x^2+y^2", "50/(x*y)"]);
+        run(&mut plot, &[Command::ZoomFit]);
+        let z = plot.space.z;
+        // The bowl is 200 high at its corners. The poles over the axes are cut.
+        assert!((200.0..230.0).contains(&z.max()), "{z:?}");
+        assert!((-200.0..0.0).contains(&z.min()), "{z:?}");
+        assert_eq!(plot.space.x, Space::default().x);
+        run(&mut plot, &[Command::ZoomReset]);
+        assert_eq!(plot.space, Space::default());
     }
 
     #[test]

@@ -18,11 +18,16 @@ pub const LABEL_HEIGHT: f64 = 14.0;
 /// Steps the range above the plot is rounded to, per window width.
 const RANGE_STEPS: f64 = 2000.0;
 
-/// Steps that integrals may take while the plot is drawn, shared by the functions. That is
+/// Steps that evaluating may take while the plot is drawn, shared by the functions. That is
 /// less than a tenth of a second. See [`Effort`].
 pub const DRAWING_STEPS: u64 = 24_000_000;
 /// No pixel shows more.
 const DRAWING_TOLERANCE: f64 = 1e-6;
+/// Samples across the plot for choosing a range that suits a function.
+pub const FIT_SAMPLES: usize = 400;
+/// Samples across a plot of a function that takes too long for more. Lines between them
+/// still show its shape.
+const LEAST_SAMPLES: u64 = 16;
 /// Steps for a number that is shown with ten digits, about a millisecond.
 pub const VALUE_STEPS: u64 = 250_000;
 pub const VALUE_TOLERANCE: f64 = 1e-11;
@@ -84,8 +89,8 @@ pub fn describe_range(axis: &str, span: Span, format: &dyn Fn(f64) -> String) ->
     format!("{axis}: {} … {}", rounded(span.min()), rounded(span.max()))
 }
 
-/// Evaluates a function for drawing. Integrals get a limited number of steps, so that no
-/// function can hold up the window.
+/// Evaluates a function for drawing, and counts the steps, so that none can hold up the
+/// window.
 pub struct Sampler {
     steps_left: Cell<u64>,
     /// What one point may take of them. A part of the function that does not converge must
@@ -95,12 +100,21 @@ pub struct Sampler {
     steps_per_value: u64,
     /// Whether an integral ran out of steps, or is infinite.
     gave_up: Cell<bool>,
+    /// The error an integral may have.
+    tolerance: f64,
+}
+
+/// How many of the `wanted` samples these steps are enough for, but at least a few.
+pub fn affordable_samples(steps: u64, steps_per_sample: u64, wanted: usize) -> usize {
+    let affordable = steps * 2 / 3 / steps_per_sample.max(1);
+    wanted.min(affordable.max(LEAST_SAMPLES) as usize)
 }
 
 impl Sampler {
     /// Share `steps` between `points`. A third remains for looking between them.
     pub fn new(steps: u64, points: u64, steps_per_value: u64) -> Self {
         Self {
+            tolerance: DRAWING_TOLERANCE,
             steps_left: Cell::new(steps),
             steps_per_point: steps * 2 / 3 / points,
             steps_per_value,
@@ -108,11 +122,19 @@ impl Sampler {
         }
     }
 
+    /// The same for finding places that are shown with all digits.
+    pub fn precise(self) -> Self {
+        Self {
+            tolerance: VALUE_TOLERANCE,
+            ..self
+        }
+    }
+
     #[inline]
     pub fn value(&self, evaluate: impl FnOnce(&Effort) -> Result<f64, CalcError>) -> Option<f64> {
         let left = self.steps_left.get();
         let granted = left.min(self.steps_per_point);
-        let effort = Effort::new(granted, DRAWING_TOLERANCE);
+        let effort = Effort::new(granted, self.tolerance);
         let value = evaluate(&effort);
         let rest = left - (granted - effort.steps_left());
         self.steps_left
@@ -126,6 +148,11 @@ impl Sampler {
                 None
             }
         }
+    }
+
+    /// The same, but nothing once the steps are used up.
+    pub fn limited(&self, evaluate: impl FnOnce(&Effort) -> Result<f64, CalcError>) -> Option<f64> {
+        self.has_steps().then(|| self.value(evaluate)).flatten()
     }
 
     /// Whether another point can still get its full share.

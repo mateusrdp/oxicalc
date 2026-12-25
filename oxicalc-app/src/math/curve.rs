@@ -1,6 +1,6 @@
 //! Turns a function into lines to draw.
 //!
-//! There is one sample per pixel column. Where two neighbours are far apart, or
+//! There is one sample per pixel column, or fewer if the function takes long. Where two neighbours are far apart, or
 //! only one of them is defined, bisection finds out what happens in between:
 //! see D-052.
 
@@ -28,21 +28,30 @@ const FAR: f64 = 1e9;
 /// makes drawing several times faster (D-050) and cannot be seen.
 const TOLERANCE: f64 = 0.1;
 
-/// The lines that show `f` in `window` on a plot of `width` × `height` pixels.
+/// A function, and how closely it may be looked at.
+pub struct Subject<'a> {
+    pub value: Function<'a>,
+    /// Samples across the whole plot. More than one per pixel would not be seen.
+    pub columns: usize,
+    /// Whether there is effort left for looking between them.
+    pub may_refine: &'a dyn Fn() -> bool,
+}
+
+/// The lines that show a function in `window` on a plot of `width` × `height` pixels.
 /// Each has at least two points, and none leaves the plot by more than a few
 /// pixels.
-pub fn lines(f: Function, window: &Window, width: f64, height: f64) -> Vec<Vec<Point>> {
+pub fn lines(subject: &Subject, window: &Window, width: f64, height: f64) -> Vec<Vec<Point>> {
     let plot = Plot {
-        f,
+        subject,
         window,
         width,
         height,
     };
-    let columns = width.ceil() as usize;
+    let columns = subject.columns;
     // All columns come first: a function that limits its work can then run out of it only
     // for the details in between.
     let samples: Vec<Sample> = (0..=columns)
-        .map(|column| plot.sample((column as f64).min(width)))
+        .map(|column| plot.sample(column as f64 * width / columns as f64))
         .collect();
     let mut pen = Pen::new(height);
     for pair in samples.windows(2) {
@@ -51,16 +60,16 @@ pub fn lines(f: Function, window: &Window, width: f64, height: f64) -> Vec<Vec<P
     pen.finish()
 }
 
-/// The outlines of the area between `f` and the x axis from one x to another.
+/// The outlines of the area between a function and the x axis from one x to another.
 pub fn area(
-    f: Function,
+    subject: &Subject,
     window: &Window,
     (width, height): (f64, f64),
     from: f64,
     to: f64,
 ) -> Vec<Vec<Point>> {
     let plot = Plot {
-        f,
+        subject,
         window,
         width,
         height,
@@ -69,7 +78,9 @@ pub fn area(
     let (left, right) = (edge(from.min(to)), edge(from.max(to)));
     let inside = |y: f64| y.clamp(-MARGIN, height + MARGIN);
     let axis = inside(window.down(0.0) * height);
-    let columns = (left.floor() as usize + 1..right.ceil() as usize).map(|column| column as f64);
+    let distance = width / subject.columns as f64;
+    let first = (left / distance).floor() as usize + 1;
+    let columns = (first..(right / distance).ceil() as usize).map(|i| i as f64 * distance);
     let samples: Vec<Sample> = std::iter::once(left)
         .chain(columns)
         .chain([right])
@@ -104,7 +115,7 @@ struct Sample {
 }
 
 struct Plot<'a> {
-    f: Function<'a>,
+    subject: &'a Subject<'a>,
     window: &'a Window,
     width: f64,
     height: f64,
@@ -112,7 +123,7 @@ struct Plot<'a> {
 
 impl Plot<'_> {
     fn sample(&self, x: f64) -> Sample {
-        let y = (self.f)(self.window.x.at(x / self.width))
+        let y = (self.subject.value)(self.window.x.at(x / self.width))
             .map(|value| (self.window.down(value) * self.height).clamp(-FAR, FAR));
         Sample { x, y }
     }
@@ -140,6 +151,9 @@ impl Plot<'_> {
     /// `outside`.
     fn edge(&self, mut inside: Sample, mut outside: Sample) -> Sample {
         for _ in 0..MAX_HALVINGS {
+            if !(self.subject.may_refine)() {
+                break;
+            }
             let middle = self.sample(inside.x.midpoint(outside.x));
             if middle.y.is_some() {
                 inside = middle;
@@ -165,6 +179,9 @@ impl Plot<'_> {
         }
         // The change of a continuous function shrinks with the interval.
         for _ in 0..MAX_HALVINGS {
+            if !(self.subject.may_refine)() {
+                return None;
+            }
             let middle = self.sample(a.x.midpoint(b.x));
             let Some(value) = middle.y else {
                 return Some((self.edge(a, middle), self.edge(b, middle)));
@@ -277,6 +294,15 @@ mod tests {
 
     const SIZE: f64 = 400.0;
 
+    /// One sample per pixel, and as many between them as it takes.
+    fn subject<'a>(value: Function<'a>) -> Subject<'a> {
+        Subject {
+            value,
+            columns: SIZE as usize,
+            may_refine: &|| true,
+        }
+    }
+
     /// Draw `text` in the standard window on 400×400 pixels, 20 per unit.
     fn lines(text: &str) -> Vec<Vec<Point>> {
         lines_in(text, &Window::default())
@@ -293,7 +319,7 @@ mod tests {
             .ok()
             .filter(|y| y.is_finite())
         };
-        super::lines(&f, window, SIZE, SIZE)
+        super::lines(&subject(&f), window, SIZE, SIZE)
     }
 
     /// The height at which the line passes pixel column `x`.
@@ -445,7 +471,7 @@ mod tests {
             let value = expr.eval::<FloatDomain>(&scope).ok();
             value.filter(|y| y.is_finite())
         };
-        let outlines = super::area(&f, &Window::default(), (SIZE, SIZE), from, to);
+        let outlines = super::area(&subject(&f), &Window::default(), (SIZE, SIZE), from, to);
         let area = |outline: &Vec<Point>| {
             let next = outline.iter().cycle().skip(1);
             let sum: f64 = outline

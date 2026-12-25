@@ -191,6 +191,7 @@ impl App {
             Command::Table
             | Command::Trace
             | Command::Area
+            | Command::NextPoint
             | Command::NextSurface
             | Command::Plane
             | Command::Space
@@ -198,6 +199,7 @@ impl App {
             | Command::ZoomOut
             | Command::ZoomReset
             | Command::ZoomStandard
+            | Command::ZoomFit
             | Command::PageUp
             | Command::PageDown
             | Command::Left

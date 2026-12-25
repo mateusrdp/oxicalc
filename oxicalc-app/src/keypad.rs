@@ -101,6 +101,7 @@ const GRAPH: &[&[Key]] = &[
     &[
         tool("TRACE", Command::Trace),
         tool("AREA", Command::Area),
+        tool("POINT", Command::NextPoint),
         action("ZOOM +", Command::ZoomIn, KeyRole::Function),
         action("ZOOM −", Command::ZoomOut, KeyRole::Function),
         action("RESET", Command::ZoomReset, KeyRole::Function),
@@ -207,6 +208,8 @@ fn symbol(label: &'static str) -> &'static str {
         "TRACE" => "⌖",
         "AREA" => "∫",
         "NEXT" => "Z▶",
+        "POINT" => "◇",
+        "ZOOM FIT" => "↕",
         "deriv" => "d/dx",
         "integral" => "∫",
         "ZOOM +" => "+",
@@ -526,6 +529,7 @@ fn graph_arrows() -> Vec<KeySpec> {
         arrow("▲", NamedKey::UpArrow),
         arrow("▼", NamedKey::DownArrow),
         arrow("▶", NamedKey::RightArrow),
+        spec(&action("ZOOM FIT", Command::ZoomFit, KeyRole::Function)),
         spec(&action("STD", Command::ZoomStandard, KeyRole::Function)),
     ]
 }
@@ -550,6 +554,8 @@ pub fn graph_key(text: &str) -> Option<Command> {
         "s" => Command::ZoomStandard,
         "t" => Command::Trace,
         "a" => Command::Area,
+        "p" => Command::NextPoint,
+        "f" => Command::ZoomFit,
         "n" => Command::NextSurface,
         "2" => Command::Plane,
         "3" => Command::Space,

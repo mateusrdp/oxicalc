@@ -1096,6 +1096,85 @@ fn with_functions(functions: &[&str]) -> Calculator {
     calc
 }
 
+/// The golden ratio is a zero of x² − x − 1, which is lowest at 1/2 (OEIS A001622).
+#[test]
+fn points_of_interest_are_found_on_the_keyboard() {
+    let calc = with_functions(&["x^2-x-1", "x+2"]);
+    let mut found = Vec::new();
+    for _ in 0..5 {
+        calc.keys("p");
+        let note = calc.note();
+        found.push((calc.readout().1, note.lines().next().unwrap().to_string()));
+    }
+    let place = |place: &str, what: &str| (place.to_string(), what.to_string());
+    assert_eq!(
+        found,
+        [
+            place("x = -1   y = 1", "meets Y2"),
+            place("x = -0.6180339887   y = 0", "zero"),
+            place("x = 0.5   y = -1.25", "minimum"),
+            place("x = 1.618033989   y = 0", "zero"),
+            place("x = 3   y = 5", "meets Y2"),
+        ]
+    );
+    // The area between two zeros, from one to the other.
+    let calc = with_functions(&["4-x^2"]);
+    calc.keys("pa");
+    calc.keys("pp");
+    assert_eq!(calc.note(), "zero\ndy/dx = -4\narea -2 … 2 = 10.66666667");
+    calc.press(Key::RightArrow);
+    assert!(calc.note().starts_with("dy/dx"), "{}", calc.note());
+}
+
+#[test]
+fn points_and_fit_work_by_touch_on_the_smallest_phone() {
+    for (width, height) in [(360.0, 616.0), (616.0, 336.0)] {
+        let mut stored = topic_config(Topic::Graph);
+        stored.key_height = 48.0;
+        let calc = Calculator::on_phone(stored, width, height);
+        let press_fit = || {
+            let mut keys = buttons(&calc.ui).into_iter();
+            let key = keys.find(|key| key.accessible_label().unwrap() == "ZOOM FIT");
+            key.unwrap().mock_single_click(PointerEventButton::Left);
+        };
+        calc.click_keys("Y= x ^ 2 − 4 PLOT");
+        assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+        calc.click_keys("POINT POINT");
+        assert_eq!(calc.readout().1, "x = 0   y = -4");
+        let note = "minimum\ndy/dx = 0";
+        assert_eq!(calc.note(), note);
+        calc.assert_readable_on_plot(note);
+        calc.click_keys("TRACE");
+        press_fit();
+        assert_eq!(
+            calc.readout(),
+            ("x: -10 … 10".into(), "y: -10 … 100".into())
+        );
+        // The same key in 3D, for z.
+        calc.click_keys("3D Z= x ^ 2 + y ^ 2 PLOT");
+        press_fit();
+        assert_eq!(
+            calc.readout(),
+            ("x: -10 … 10   y: -10 … 10".into(), "z: -10 … 210".into())
+        );
+        calc.click_keys("RESET");
+        assert_eq!(calc.readout().1, "z: -10 … 10");
+    }
+}
+
+#[test]
+fn a_search_without_a_result_says_so() {
+    let calc = with_functions(&["e^x"]);
+    calc.keys("p");
+    assert_eq!(calc.note().lines().next(), Some("nothing special in view"));
+    calc.press(Key::Escape);
+    assert_eq!(calc.note(), "");
+    // It leads from the table to the plot, as TRACE does.
+    calc.control("t");
+    calc.keys("p");
+    assert!(!calc.ui.get_table_open());
+}
+
 /// The same in 3D, with these typed into the Z= editor.
 fn with_surfaces(functions: &[&str]) -> Calculator {
     let calc = Calculator::on_topic(Topic::Graph);
