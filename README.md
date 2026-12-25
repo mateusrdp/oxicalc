@@ -9,7 +9,7 @@ It has three modes, so that you only see what you need:
 
 - **Basic**: arithmetic, percent, powers, roots and a memory.
 - **Scientific**: functions, exact results, complex numbers, more than a hundred physical constants, an equation
-  solver, polynomials, derivatives, integrals, statistics, matrices and graphs.
+  solver, polynomials, derivatives, integrals, statistics, matrices, and graphs in 2D and 3D.
 - **Finance**: loans and savings, amortization, interest, investments, depreciation, margins and tax.
 
 ## Where the idea comes from
@@ -74,13 +74,13 @@ and does not run TI programs.
 ## What it does not do
 
 OxiCalc is a calculator, not a computer algebra system: it calculates derivatives and integrals as
-numbers, but does not simplify, differentiate or integrate formulas. It has no programming and no 3D graphs. Numerical
+numbers, but does not simplify, differentiate or integrate formulas. It has no programming. Numerical
 results that cannot be exact carry about 15 significant digits, of which ten are shown.
 
 ## Status
 
-Pre-alpha. v0.1–v0.12 are done: basic, scientific and finance modes,
-packages for Linux, mobile apps, exact arithmetic, complex numbers, and derivatives and integrals. The Android app is in use on a real
+Pre-alpha. v0.1–v0.13 are done: basic, scientific and finance modes,
+packages for Linux, mobile apps, exact arithmetic, complex numbers, derivatives and integrals, and 3D graphs. The Android app is in use on a real
 phone and works well there. See [ROADMAP.md](ROADMAP.md).
 
 ## Manual

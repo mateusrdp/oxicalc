@@ -444,3 +444,25 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   there for tests that read the property and invisible on the screen: look for it with
   `ElementHandle` and check its size.
 - UI tests find elements behind an open panel as well. Search by role where a label is not unique.
+
+## 2026-12-25 — 3D plots (pictures in Slint, rasterizing, measuring frames)
+
+- To time whole frames, copy `i-slint-backend-winit`, make its frame throttle use
+  `WinitBasedFrameThrottle`, and put the copy under `[patch.crates-io]` of a throwaway crate. On X11
+  the original limits frames to 60 Hz with a timer. Ask for the next frame in the
+  `RedrawRequested` event (feature `unstable-winit-030`).
+- `SharedPixelBuffer::make_mut_bytes` copies if somebody else holds the buffer, and the window holds
+  the last picture. Two buffers in turns avoid that, and the page faults of a new one.
+- Properties read in a Rust callback behind a Slint binding are tracked like in Slint:
+  `window().scale_factor()` and `global::<Theme>().invoke_…()` make the picture follow both.
+- The lines on a surface need no drawing of their own. Interpolate the place on the surface per
+  pixel and divide the distance to the next line by its gradient: smooth, and without fighting
+  between line and surface in the depth buffer.
+- Cutting triangles at the top of a plot makes the opening around a pole jagged, because the function
+  is not straight between two corners. Look for the edge on the function.
+- Check a renderer against rays through some of its pixels. It is slow but shares no code with it
+  except the projection.
+- Making the sampler of curves generic cost 10 instructions per value. `#[inline]`, and a `match`
+  on the result instead of `==` and `.ok()`, took them back.
+- A release build of the tests needs 3.5 GB and six minutes with debug information, two without.
+- `click("5")` in UI tests can hit a number on the plot. Search among the buttons (`click_keys`).

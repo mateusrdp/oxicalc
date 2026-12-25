@@ -28,6 +28,7 @@ Choose **ƒ**, then **∿**. Graphs show how one quantity depends on another: wh
 | Frame | **Ctrl+W** | Window: the range of x and y |
 | **Δx** | **Ctrl+B** | Table setup |
 | Table, or **∿** while the table is open | **Ctrl+T** | Switches between plot and table |
+| **3D** | `3` | [Graphs in 3D](scientific-surfaces.md), for functions of x and y |
 | Crosshair | **T** | Trace on or off |
 | **∫** | **A** | Area from here on, or no area |
 | **+**, **−** | `+`, `-` | Zoom in or out by a factor of 2 |
@@ -194,4 +195,4 @@ The table lists x and the value of every function that is switched on.
 Curves are calculated once for every column of pixels. Where a curve jumps or goes to infinity, as `1/(x-2)` does at 2, OxiCalc looks closer and leaves a gap instead of drawing a vertical line. Where a function
 starts or ends, as `sqrt(x+4)` does at −4, the line goes right up to that point. A spike thinner than one pixel can be missed; zoom in if you suspect one.
 
-Only functions of x can be plotted: no circles in one piece, no parametric or polar curves. For a circle, plot the upper and the lower half: `sqrt(9-x^2)` and `-sqrt(9-x^2)`.
+Only functions of x can be plotted here ([3D](scientific-surfaces.md) has those of x and y): no circles in one piece, no parametric or polar curves. For a circle, plot the upper and the lower half: `sqrt(9-x^2)` and `-sqrt(9-x^2)`.

@@ -73,6 +73,7 @@ Halves round away from zero: `round(2.5)` is 3 and `round(-2.5)` is −3.
 | `a`–`z` | Variables, except `e` |
 | `m` | The memory, and also a variable |
 | `x` | A variable on the input line; the unknown in the solver and in graphs |
+| `y` | A variable; in 3D graphs the second direction |
 | `{name}` | A [constant](#constants). Capitals matter here and nowhere else |
 
 ## What is exact
@@ -93,7 +94,7 @@ Results beyond that, and all others, are double-precision numbers with 15 to 17 
 | Input line | 256 characters; up to 1024 in Setup. Typing and pasting beyond it are ignored |
 | Nesting | 256 levels; up to 512 in Setup, and about 50 derivatives or integrals |
 | Operations in a row, such as `1+1+1` | 1024; 512 in a derivative or an integral |
-| Integrals | A quarter of a second for a line or a panel. In plots, a tenth for all curves together |
+| Integrals | A quarter of a second for a line or a panel. In plots, a tenth for all functions together |
 | Row of a panel | 8192 bytes |
 | Decimal numbers | About ±1.8·10³⁰⁸. Exact numbers go beyond |
 | Exact results shown in full | 400 digits; 20 characters in a matrix |
@@ -158,9 +159,11 @@ On a Mac, use **⌘** instead of **Ctrl**.
 | Graphs | |
 |---|---|
 | **Ctrl+Y**, **Ctrl+W**, **Ctrl+B**, **Ctrl+T** | Functions, window, table setup, table |
-| **T**, **A** | Trace, area |
+| **2**, **3** | 2D, 3D |
+| **T**, **A** | Trace, area (2D) |
+| **N** | Trace the next surface (3D) |
 | **+**, **−**, **0**, **S** | Zoom in, zoom out, reset, standard window |
-| Arrow keys | Move the plot or the cursor, scroll the table |
+| Arrow keys | Move the plot or the cursor, scroll the table, turn the plot in 3D |
 
 | Finance | |
 |---|---|
@@ -186,6 +189,7 @@ On a computer, rest the pointer on a key to see its name. Screen readers read th
 | ≈, \|x\|, ⁿ√ | round, abs, nthroot | ␣ | Space |
 | z\* | conj | Re, Im | real, imag |
 | d/dx | deriv | ∫ | integral; area in graphs |
+| Z= | Functions in 3D | Z▶ | Next surface |
 
 ## Constants
 

@@ -1,21 +1,25 @@
 //! Numerical methods behind the calculator modes. Pure functions: no UI, no
 //! storage, no shared state.
 
+pub mod camera;
 pub mod complex_roots;
 pub mod curve;
 pub mod distributions;
 pub mod factor;
 pub mod finance;
+pub mod frame;
 pub mod matrix;
 mod modular;
 pub mod poly;
 pub mod polynomial;
 pub mod radicals;
+pub mod raster;
 
 pub mod regression;
 mod roots;
 pub mod solver;
 pub mod stats;
+pub mod surface;
 pub mod window;
 
 use std::fmt;

@@ -316,14 +316,19 @@ Out of scope: complex matrices, lists, solver and graphs.
 
 Out of scope: a CAS, infinite limits, derivatives of integrals.
 
-## v0.13 — 3D plots  (hard)
+## v0.13 — 3D plots  (hard) — done (D-094 to D-099, journal 017)
 
-- [ ] Measure first: handing the picture over to Slint, and a real phone. A 64×64 prototype
-      took 0.6 ms to sample and 4.2 ms to draw at 1200×700 on two cloud cores, without the
-      hand-over
-- [ ] z = f(x, y) in Z1–Z4, with a 2D/3D switch in the graph topic; rotate, zoom, trace
-- [ ] Our own software renderer with a depth buffer, drawing into a Slint image. No new
+- [x] Measured first: handing the picture over to Slint. It takes up to 6 ms without a graphics
+      card, so the quality can stay the same while turning
+- [ ] The same on a real phone, which was not possible in the session
+- [x] z = f(x, y) in Z1–Z4, with a 2D/3D switch in the graph topic; rotate, zoom, trace with
+      the slopes in x and y
+- [x] Our own software renderer with a depth buffer, drawing into a Slint image. No new
       dependency
-- [ ] Redraw on change only; rotating reuses the sampled surface
+- [x] Redraw on change only; rotating reuses the sampled surface
+- [x] Poles, jumps, gaps and the ends of the box; limited work for any function
+- [x] Keys by keyboard and touch, on the smallest supported phone too
+- [x] Files of v0.12 load unchanged
+- [x] `max(sqrt(-4),1)` and its relatives are ERR: NONREAL ANS
 
 Out of scope: parametric and implicit surfaces, contour maps.

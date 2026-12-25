@@ -156,13 +156,20 @@ fn a_function_without_a_value_says_so() {
         ("deriv(ln(x),x,-1)", CalcError::DomainError),
         ("deriv(sqrt(x),x,-1)", CalcError::NonReal),
         ("deriv(x,x,sqrt(-1))", CalcError::NonReal),
+        ("deriv(max(sqrt(x),1),x,-4)", CalcError::NonReal),
+        ("deriv(sqrt(x)^0,x,-4)", CalcError::NonReal),
         ("integral(sqrt(x),x,0,sqrt(-1))", CalcError::NonReal),
         ("integral(ln(x),x,-1,2)", CalcError::DomainError),
         ("integral(x,x,0,1E300*1E300)", CalcError::DomainError),
     ] {
         assert_eq!(float(input), Err(expected), "{input}");
     }
-    assert!(float("integral(sqrt(x),x,-1,1)").unwrap().is_nan());
+    for input in [
+        "integral(sqrt(x),x,-1,1)",
+        "integral(max(sqrt(x),1),x,-2,-1)",
+    ] {
+        assert!(float(input).unwrap().is_nan(), "{input}");
+    }
     assert_eq!(float("deriv(exp(x),x,1000)"), Ok(f64::INFINITY));
     assert_eq!(float("integral(exp(x),x,0,1000)"), Ok(f64::INFINITY));
 }

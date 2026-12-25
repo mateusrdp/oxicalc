@@ -325,6 +325,8 @@ fn slope_of_two<D: Domain>(
     value: &D::Value,
 ) -> Result<Slope<D>> {
     match function {
+        // Without a value there is none to choose. The caller reports what is missing.
+        Function::Min | Function::Max if D::sign(value).is_err() => Ok(None),
         Function::Min | Function::Max => {
             let order = D::sign(&subtract::<D>(&a.value, &b.value)?)?;
             match (order, function) {

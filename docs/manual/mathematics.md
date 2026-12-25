@@ -110,3 +110,13 @@ Bareiss' method keeps every intermediate value a whole number of known size. It 
 - **Integrals in functions** are allowed 24 million steps for the whole plot and a relative error of 10⁻⁶. Every column gets the same share of two thirds of them, so a part that diverges cannot use up what the rest needs. The last third is for looking between the columns.
 
 Ten curves take 0.1 to 0.6 ms to sample. Integrals that never converge, in all ten of them, take under 0.1 s. **Limitation:** a spike thinner than a pixel, with both ends at the same height, is not noticed.
+
+### Surfaces
+
+- **Sampling** (`surface.rs`): the corners of 64 by 64 cells. Along the edges between them, breaks and the ends of the domain are found by bisection, as for curves, and so are the places where the surface leaves the plot. The triangles of a cell connect the points around it; where an edge is broken, they form separate pieces.
+- **Limited work:** corners share two thirds of the 24 million steps equally, and looking between them gets the rest. Here the functions themselves count as well as their integrals. One that is too long for 64 by 64 cells gets fewer, down to 4 by 4.
+- **Projection** (`camera.rs`): parallel, so that depth and everything else is linear over a triangle.
+- **Renderer** (`raster.rs`): one sample per pixel with a depth buffer. Each core draws a band of rows. The lines on a surface are not drawn afterwards but found in each pixel from its place on the surface, which makes them smooth and never hides them wrongly.
+- **Box** (`frame.rs`): grid lines on the three far sides, and numbers at the edges of its outline.
+
+One surface takes 0.3 to 1.2 ms to sample and 1 to 4 ms to draw at 1200×700 on two cores. Turning the plot only draws again. **Limitations:** what fits between the corners of a cell is not noticed, and outlines are not smoothed.

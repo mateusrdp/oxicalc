@@ -10,6 +10,8 @@ const MAX_BOUND: f64 = 1e100;
 /// Narrowest span relative to its bounds. Closer in, neighbouring pixels start
 /// to share the same `f64`.
 const MIN_RELATIVE_WIDTH: f64 = 1e-10;
+/// Steps the trace cursor needs to cross the window, about.
+const TRACE_STEPS: f64 = 200.0;
 
 /// An interval of one axis.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -73,6 +75,12 @@ impl Span {
     pub fn scaled(self, anchor: f64, factor: f64) -> Self {
         let scale = |bound: f64| anchor + (bound - anchor) * factor;
         Self::new(scale(self.min), scale(self.max)).unwrap_or(self)
+    }
+
+    /// The place `steps` further than the one closest to `value` where a trace cursor stops.
+    pub fn stepped(&self, value: f64, steps: i64) -> f64 {
+        let step = round_step(self.width() / TRACE_STEPS);
+        nth(0.0, step, (value / step).round() as i64 + steps)
     }
 
     /// Multiples of `step` inside the span, as multipliers.

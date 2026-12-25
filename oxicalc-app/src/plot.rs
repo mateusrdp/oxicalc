@@ -1,45 +1,25 @@
 //! What graph mode shows and how keys and gestures change it. Nothing here is
 //! saved, so that dragging never waits for the disk.
 
-use std::cell::Cell;
 use std::fmt::Write as _;
 
-use oxicalc_core::{
-    AngleUnit, CalcError, Effort, Expr, FloatDomain, Number, Operation, Order, Scope, Settings,
-};
+use oxicalc_core::{AngleUnit, CalcError, Effort, Expr, Operation, Order, Scope};
 
 use crate::Command;
 use crate::format::exact;
 use crate::graph::{Functions, Graph, NAMES, TableSetup};
+use crate::graphing::{
+    self, DRAWING_STEPS, GRID, LABEL_HEIGHT, LABEL_WIDTH, Readout, Sampler, VALUE_STEPS,
+    VALUE_TOLERANCE, ZOOM_OUT, describe, describe_range, describe_slope, precise,
+};
 use crate::math::curve;
 use crate::math::window::{Span, Window, nth, round_step};
 use crate::storage::Stored;
-use crate::variables::Variables;
 
-/// How much a zoom key shows compared with before.
-const ZOOM_OUT: f64 = 2.0;
 /// Fraction of the window an arrow key pans by.
 const PAN: f64 = 0.1;
-/// Steps the trace cursor needs to cross the window, about.
-const TRACE_STEPS: f64 = 200.0;
-/// Steps the range above the plot is rounded to, per window width.
-const RANGE_STEPS: f64 = 2000.0;
 /// Rows that Page Up and Page Down move the table by.
 const PAGE: i64 = 10;
-/// Smallest distance between grid lines, in pixels.
-const GRID: f64 = 48.0;
-/// Size of a character of a grid label, in pixels.
-const LABEL_WIDTH: f64 = 7.0;
-const LABEL_HEIGHT: f64 = 14.0;
-
-/// Steps that integrals may take while the plot is drawn, shared by the curves. That is
-/// less than a tenth of a second. See [`Effort`].
-const DRAWING_STEPS: u64 = 24_000_000;
-/// No pixel shows more.
-const DRAWING_TOLERANCE: f64 = 1e-6;
-/// Steps for a number that is shown with ten digits, about a millisecond.
-const VALUE_STEPS: u64 = 250_000;
-const VALUE_TOLERANCE: f64 = 1e-11;
 
 /// The names of the limits in [`Formulas::integral`]. No function has them: `x` is all
 /// that is left open there.
@@ -99,12 +79,12 @@ impl Curve {
         effort: &Effort,
     ) -> Result<f64, CalcError> {
         let formulas = self.formulas.as_ref().map_err(|_| CalcError::DomainError)?;
-        let value = formula(formulas).eval::<FloatDomain>(&Scope {
+        let scope = Scope {
             angle: self.angle,
             variables,
             effort,
-        })?;
-        value.is_finite().then_some(value).ok_or(CalcError::NonReal)
+        };
+        graphing::evaluate(formula(formulas), &scope)
     }
 
     fn value(&self, x: f64, effort: &Effort) -> Result<f64, CalcError> {
@@ -126,39 +106,12 @@ impl Curve {
     }
 }
 
-fn precise() -> Effort {
-    Effort::new(VALUE_STEPS, VALUE_TOLERANCE)
-}
-
-/// A value as text. An integral that takes too long may well exist.
-fn describe(value: Result<f64, CalcError>, format: &dyn Fn(f64) -> String) -> String {
-    match value {
-        Ok(value) => format(value),
-        Err(CalcError::NoConvergence) => "no convergence".into(),
-        Err(_) => "undefined".into(),
-    }
-}
-
-/// Everything the curves were made from: functions, evaluation settings, variables, `ans`,
-/// and whether `i` is hidden.
-pub type Sources = (Functions, Settings, Variables, Option<Number>, bool);
+pub type Sources = graphing::Sources<Functions>;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Trace {
     slot: usize,
     x: f64,
-}
-
-/// The two lines of text above the plot.
-#[derive(Debug, Default, PartialEq)]
-pub struct Readout {
-    pub title: String,
-    pub detail: String,
-    /// The function the title names.
-    pub slot: Option<usize>,
-    pub is_error: bool,
-    /// Lines of text on the plot: the slope and the area.
-    pub note: String,
 }
 
 /// The curves as SVG path commands, each with its slot.
@@ -336,7 +289,7 @@ impl Plot {
 
     /// Trace the function closest to where the plot was tapped.
     pub fn trace_at(&mut self, right: f64, down: f64) {
-        let x = self.snap(self.view.x.at(right));
+        let x = self.view.x.stepped(self.view.x.at(right), 0);
         let distance = |curve: &Curve| {
             let y = curve.at(x).ok()?;
             Some((self.view.down(y) - down).abs())
@@ -355,24 +308,13 @@ impl Plot {
     fn start_trace(&self) -> Option<Trace> {
         Some(Trace {
             slot: self.curves.first()?.slot,
-            x: self.snap(self.view.x.at(0.5)),
+            x: self.view.x.stepped(self.view.x.at(0.5), 0),
         })
     }
 
-    fn trace_step(&self) -> f64 {
-        round_step(self.view.x.width() / TRACE_STEPS)
-    }
-
-    /// The closest place the trace cursor stops at.
-    fn snap(&self, x: f64) -> f64 {
-        let step = self.trace_step();
-        nth(0.0, step, (x / step).round() as i64)
-    }
-
     fn step_trace(&mut self, steps: i64) {
-        let step = self.trace_step();
         if let Some(trace) = &mut self.trace {
-            trace.x = nth(0.0, step, (trace.x / step).round() as i64 + steps);
+            trace.x = self.view.x.stepped(trace.x, steps);
             self.view.x = self.view.x.revealing(trace.x);
         }
     }
@@ -452,26 +394,16 @@ impl Plot {
                 note: self.note(curve, trace.x, format),
             };
         }
-        // Digits finer than a pixel say nothing here; WINDOW shows them all.
-        let range = |span: Span| {
-            let step = round_step(span.width() / RANGE_STEPS);
-            let rounded = |bound: f64| format(nth(0.0, step, (bound / step).round() as i64));
-            format!("{} … {}", rounded(span.min()), rounded(span.max()))
-        };
         Readout {
-            title: format!("x: {}", range(self.view.x)),
-            detail: format!("y: {}", range(self.view.y)),
+            title: describe_range("x", self.view.x, format),
+            detail: describe_range("y", self.view.y, format),
             ..Readout::default()
         }
     }
 
     /// The slope at the trace cursor and the area up to it.
     fn note(&self, curve: &Curve, x: f64, format: &dyn Fn(f64) -> String) -> String {
-        let slope = match curve.slope(x) {
-            // It may well have one, but not one that can be calculated.
-            Err(CalcError::NestedDerivative) => None,
-            slope => Some(format!("dy/dx = {}", describe(slope, format))),
-        };
+        let slope = describe_slope("dy/dx", curve.slope(x), format);
         let area = self.area_from.map(|start| {
             let (from, to) = (start.min(x), start.max(x));
             let area = describe(curve.integral(from, to), format);
@@ -487,20 +419,23 @@ impl Plot {
         let shaded = self.trace.zip(self.area_from);
         let shares = self.curves.len() + usize::from(shaded.is_some());
         let share = DRAWING_STEPS / shares.max(1) as u64;
+        let columns = width as u64 + 2;
         for curve in self.curves.iter().filter(|curve| curve.formulas.is_ok()) {
-            let sampler = Sampler::new(curve, share, width);
-            let lines = curve::lines(&|x| sampler.at(x), &self.view, width, height);
+            let sampler = Sampler::new(share, columns, 0);
+            let value = |x| sampler.value(|effort| curve.value(x, effort));
+            let lines = curve::lines(&value, &self.view, width, height);
             drawing.lines.push((curve.slot, path_commands(&lines)));
-            if sampler.gave_up.get() && drawing.warning.is_empty() {
+            if sampler.gave_up() && drawing.warning.is_empty() {
                 drawing.warning = format!("{}: no convergence in parts", NAMES[curve.slot]);
             }
         }
         if let Some((trace, start)) = shaded
             && let Some(curve) = self.curve(trace.slot)
         {
-            let sampler = Sampler::new(curve, share, width);
+            let sampler = Sampler::new(share, columns, 0);
+            let value = |x| sampler.value(|effort| curve.value(x, effort));
             let size = (width, height);
-            let outlines = curve::area(&|x| sampler.at(x), &self.view, size, start, trace.x);
+            let outlines = curve::area(&value, &self.view, size, start, trace.x);
             drawing.area = Some((curve.slot, path_commands(&outlines)));
         }
         drawing
@@ -562,42 +497,6 @@ impl Plot {
     }
 }
 
-/// Evaluates a function for drawing. Integrals get a limited number of steps, so that no
-/// function can hold up the window.
-struct Sampler<'a> {
-    curve: &'a Curve,
-    steps_left: Cell<u64>,
-    /// What one point may take of them. A part of the curve that does not converge must
-    /// not use up what the rest needs.
-    steps_per_point: u64,
-    /// Whether an integral ran out of steps, or is infinite.
-    gave_up: Cell<bool>,
-}
-
-impl<'a> Sampler<'a> {
-    fn new(curve: &'a Curve, steps: u64, width: f64) -> Self {
-        Self {
-            curve,
-            steps_left: Cell::new(steps),
-            // A third remains for looking at breaks between the columns.
-            steps_per_point: steps * 2 / 3 / (width as u64 + 2),
-            gave_up: Cell::new(false),
-        }
-    }
-
-    fn at(&self, x: f64) -> Option<f64> {
-        let left = self.steps_left.get();
-        let granted = left.min(self.steps_per_point);
-        let effort = Effort::new(granted, DRAWING_TOLERANCE);
-        let value = self.curve.value(x, &effort);
-        self.steps_left.set(left - (granted - effort.steps_left()));
-        if value == Err(CalcError::NoConvergence) {
-            self.gave_up.set(true);
-        }
-        value.ok()
-    }
-}
-
 /// Lines at the multiples of `step`, with a label where `labelled` allows it.
 fn grid(span: Span, step: f64, labelled: impl Fn(i64, f64) -> bool) -> Vec<GridLine> {
     span.multiples(step)
@@ -634,7 +533,8 @@ fn path_commands(lines: &[Vec<curve::Point>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oxicalc_core::parse;
+    use crate::variables::Variables;
+    use oxicalc_core::{FloatDomain, Settings, parse};
 
     /// A plot of these functions in radians, as Y1, Y2, …
     fn plot(functions: &[&str]) -> Plot {

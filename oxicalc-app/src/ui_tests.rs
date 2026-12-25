@@ -19,9 +19,10 @@ use crate::lists::Lists;
 use crate::matrices::Matrices;
 use crate::model::Model;
 use crate::plot::Plot;
+use crate::space::SpacePlot;
 use crate::storage::Stored;
 use crate::variables::Variables;
-use crate::{AppWindow, FormRow, Theme};
+use crate::{AppWindow, FormRow, SpaceScene, Theme};
 
 mod manual;
 
@@ -75,6 +76,7 @@ impl Calculator {
             matrices: Stored::in_memory(Matrices::default()),
             graph: Stored::in_memory(Graph::default()),
             plot: Plot::default(),
+            space: SpacePlot::default(),
             history: History::default(),
             ans: None,
             effort: Default::default(),
@@ -253,6 +255,7 @@ fn errors_keep_the_line_and_ans() {
     for (input, message) in [
         ("exp(710)", "ERR: OVERFLOW"),
         ("sqrt(-2)", "ERR: NONREAL ANS"),
+        ("max(sqrt(-4),1)", "ERR: NONREAL ANS"),
         ("1/0", "ERR: DIVIDE BY 0"),
         ("foo", "ERR: UNDEFINED"),
         ("2+*3", "ERR: SYNTAX"),
@@ -1093,6 +1096,62 @@ fn with_functions(functions: &[&str]) -> Calculator {
     calc
 }
 
+/// The same in 3D, with these typed into the Z= editor.
+fn with_surfaces(functions: &[&str]) -> Calculator {
+    let calc = Calculator::on_topic(Topic::Graph);
+    calc.keys("3");
+    calc.control("y");
+    for (index, function) in functions.iter().enumerate() {
+        if index > 0 {
+            calc.press(Key::DownArrow);
+        }
+        calc.keys(function);
+    }
+    calc.press(Key::Return);
+    assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+    calc
+}
+
+impl Calculator {
+    /// Click these buttons, separated by spaces. The plot has labels that look like keys.
+    #[track_caller]
+    fn click_keys(&self, labels: &str) {
+        for label in labels.split(' ') {
+            let mut keys = buttons(&self.ui).into_iter();
+            let key = keys.find(|key| key.accessible_label().unwrap() == label);
+            let key = key.unwrap_or_else(|| panic!("no key {label:?}"));
+            key.mock_single_click(PointerEventButton::Left);
+        }
+    }
+
+    fn note(&self) -> String {
+        self.ui.get_graph_note().into()
+    }
+
+    /// The plot in 3D as it is on the screen.
+    fn space_scene(&self) -> SpaceScene {
+        let plot = ElementHandle::find_by_accessible_label(&self.ui, "Plot").next();
+        let size = plot.expect("a plot").size();
+        self.ui.invoke_space_scene(0, size.width, size.height)
+    }
+
+    /// How many pixels of the surfaces' picture show something.
+    fn drawn_pixels(&self) -> usize {
+        let pixels = self.space_scene().picture.to_rgba8_premultiplied().unwrap();
+        pixels.as_slice().iter().filter(|p| p.a > 0).count()
+    }
+
+    /// Check that the text labelled `label` is all on the plot, and large enough to read.
+    #[track_caller]
+    fn assert_readable_on_plot(&self, label: &str) {
+        let (start, end) = (self.place(label, 0.0, 0.0), self.place(label, 1.0, 1.0));
+        let (top, bottom) = (self.place("Plot", 0.0, 0.0), self.place("Plot", 1.0, 1.0));
+        assert!(start.x >= top.x && start.y >= top.y, "{label:?}: {start:?}");
+        assert!(end.x <= bottom.x && end.y <= bottom.y, "{label:?}: {end:?}");
+        assert!(end.y - start.y > 10.0, "{label:?} is seen");
+    }
+}
+
 impl Calculator {
     /// Title and detail above the plot.
     fn readout(&self) -> (String, String) {
@@ -1284,6 +1343,277 @@ fn slope_and_area_are_shown_by_touch_on_the_smallest_phone() {
             );
         }
     }
+}
+
+/// Values and slopes that are published: OpenStax, Calculus Volume 3, example 4.14, has
+/// ∂f/∂x = 2x − 3y − 4 and ∂f/∂y = −3x + 4y + 5 for the first function. Himmelblau's
+/// function (Applied Nonlinear Programming, 1972) has a minimum of 0 at (3, 2).
+#[test]
+fn surfaces_are_typed_and_traced_on_the_keyboard() {
+    let calc = with_surfaces(&[
+        "x^2-3x*y+2y^2-4x+5y-12",
+        "(x^2+y-11)^2+(x+y^2-7)^2",
+        "abs(x)",
+    ]);
+    assert_eq!(
+        calc.readout(),
+        ("x: -10 … 10   y: -10 … 10".into(), "z: -10 … 10".into())
+    );
+    assert_eq!(calc.note(), "");
+    calc.keys("t");
+    for _ in 0..10 {
+        calc.press(Key::RightArrow);
+        calc.press(Key::DownArrow);
+    }
+    // By hand at (1, −1): 1 + 3 + 2 − 4 − 5 − 12, 2 + 3 − 4 and −3 − 4 + 5.
+    assert_eq!(
+        calc.readout(),
+        (
+            "Z1 = x^2-3x*y+2y^2-4x+5y-12".into(),
+            "x = 1   y = -1".into()
+        )
+    );
+    assert_eq!(calc.note(), "z = -15\ndz/dx = 1\ndz/dy = -2");
+    calc.keys("n");
+    for _ in 0..20 {
+        calc.press(Key::RightArrow);
+        calc.press(Key::UpArrow);
+    }
+    for _ in 0..10 {
+        calc.press(Key::UpArrow);
+    }
+    assert_eq!(calc.readout().1, "x = 3   y = 2");
+    assert_eq!(calc.note(), "z = 0\ndz/dx = 0\ndz/dy = 0");
+    // A fold has no slope across, but one along it.
+    calc.keys("n");
+    for _ in 0..30 {
+        calc.press(Key::LeftArrow);
+    }
+    assert_eq!(calc.note(), "z = 0\ndz/dx = undefined\ndz/dy = 0");
+    calc.press(Key::Escape);
+    assert_eq!(calc.note(), "");
+}
+
+#[test]
+fn surfaces_are_plotted_by_touch_on_the_smallest_phone() {
+    for layout in [KeypadLayout::Compact, KeypadLayout::Full] {
+        for (width, height) in [(360.0, 616.0), (616.0, 336.0)] {
+            let mut stored = topic_config(Topic::Graph);
+            stored.keypad_layout = layout;
+            stored.key_height = 48.0;
+            let calc = Calculator::on_phone(stored, width, height);
+            let assert_keys_fit = || {
+                for button in buttons(&calc.ui) {
+                    let (corner, size) = (button.absolute_position(), button.size());
+                    let label = button.accessible_label().unwrap();
+                    assert!(
+                        size.width >= 33.0 && size.height >= 28.0 && corner.x + size.width <= width,
+                        "{label:?} is {size:?} at {corner:?} on {width}x{height}"
+                    );
+                }
+            };
+            assert_keys_fit();
+            calc.click_keys("3D");
+            assert_keys_fit();
+            calc.click_keys("Z= x ^ 2 − y ^ 2 ▼ y ÷ 2");
+            assert_keys_fit();
+            calc.click_keys("PLOT");
+            assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+            assert!(calc.drawn_pixels() > 3000, "{}", calc.drawn_pixels());
+            calc.click_keys("TRACE ▶ ▶ ▶ ▲ ▲");
+            assert_eq!(calc.readout().1, "x = 0.3   y = 0.2");
+            let note = "z = 0.05\ndz/dx = 0.6\ndz/dy = -0.4";
+            assert_eq!(calc.note(), note);
+            calc.assert_readable_on_plot(note);
+            for axis in ["x", "y", "z"] {
+                calc.assert_readable_on_plot(axis);
+            }
+            calc.click_keys("NEXT");
+            assert_eq!(calc.readout().0, "Z2 = y/2");
+            calc.click_keys("TRACE WINDOW");
+            assert_eq!(calc.rows().len(), 6);
+            calc.click_keys("PLOT 2D");
+            assert!(calc.offers("TABLE") && !calc.ui.get_in_space());
+        }
+    }
+}
+
+#[test]
+fn a_drag_turns_a_wheel_zooms_and_a_tap_traces() {
+    let calc = with_surfaces(&["0"]);
+    let corner = || {
+        let numbers = calc.space_scene().numbers;
+        numbers.row_data(0).unwrap()
+    };
+    let before = corner();
+    calc.drag(calc.place("Plot", 0.4, 0.5), calc.place("Plot", 0.6, 0.6));
+    assert!(corner().x != before.x && corner().y != before.y);
+    assert!(!calc.tracing(), "{:?}", calc.readout());
+    // The range stays: turning is not moving.
+    assert_eq!(calc.readout().1, "z: -10 … 10");
+    calc.scroll(calc.place("Plot", 0.2, 0.2), 60.0);
+    assert_eq!(calc.readout().1, "z: -8.33 … 8.33");
+    calc.keys("0");
+    assert_eq!(calc.readout().1, "z: -10 … 10");
+    assert_eq!(corner(), before, "RESET turns it back too");
+    let middle = calc.place("Plot", 0.5, 0.5);
+    calc.drag(middle, middle);
+    assert_eq!(calc.readout().1, "x = 0   y = 0");
+    assert_eq!(calc.note(), "z = 0\ndz/dx = 0\ndz/dy = 0");
+}
+
+#[test]
+fn two_fingers_zoom_in_3d_without_turning_or_tracing() {
+    let calc = with_surfaces(&["0"]);
+    // z = 0 is the same square on every scale, so its picture shows how it is turned.
+    let picture = || {
+        let pixels = calc.space_scene().picture.to_rgba8_premultiplied();
+        pixels.unwrap().as_bytes().to_vec()
+    };
+    let before = picture();
+    let (left, right) = (calc.place("Plot", 0.4, 0.5), calc.place("Plot", 0.6, 0.5));
+    calc.touch(0, TouchPhase::Started, left);
+    calc.touch(1, TouchPhase::Started, right);
+    calc.touch(1, TouchPhase::Moved, calc.place("Plot", 0.65, 0.5));
+    calc.touch(0, TouchPhase::Moved, calc.place("Plot", 0.15, 0.5));
+    calc.touch(1, TouchPhase::Ended, calc.place("Plot", 0.65, 0.5));
+    calc.touch(0, TouchPhase::Ended, calc.place("Plot", 0.15, 0.5));
+    // Twice as large, around the middle.
+    assert_eq!(calc.readout().1, "z: -5 … 5");
+    assert!(!calc.tracing(), "{:?}", calc.readout());
+    assert!(picture() == before, "not turned");
+    calc.touch(0, TouchPhase::Started, left);
+    calc.touch(0, TouchPhase::Moved, calc.place("Plot", 0.6, 0.5));
+    calc.touch(0, TouchPhase::Ended, calc.place("Plot", 0.6, 0.5));
+    assert!(picture() != before, "one finger turns");
+    assert!(!calc.tracing());
+    calc.touch(0, TouchPhase::Started, left);
+    calc.touch(0, TouchPhase::Ended, left);
+    assert!(calc.tracing(), "a tap still traces");
+}
+
+/// y has always been a variable in Y=, and stays one.
+#[test]
+fn y_is_a_variable_in_2d_only() {
+    let calc = Calculator::in_mode(Mode::Scientific);
+    calc.enter("2");
+    calc.control("s");
+    calc.keys("y");
+    calc.click("GRAPH");
+    calc.control("y");
+    calc.enter("x+y");
+    calc.keys("t");
+    assert_eq!(calc.readout().1, "x = 0   y = 2");
+    calc.keys("3");
+    calc.control("y");
+    calc.enter("x+y");
+    calc.keys("t");
+    calc.press(Key::UpArrow);
+    assert_eq!(calc.readout().1, "x = 0   y = 0.1");
+    assert!(calc.note().starts_with("z = 0.1\n"), "{}", calc.note());
+    // The plot in 2D is as it was.
+    calc.keys("2");
+    assert_eq!(calc.readout().1, "x = 0   y = 2");
+}
+
+#[test]
+fn what_3d_shows_survives_a_restart() {
+    let dir = std::env::temp_dir().join(format!("oxicalc-{}-space", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("config.toml"),
+        "mode = \"scientific\"\ntopic = \"graph\"",
+    )
+    .unwrap();
+    // As v0.12 wrote it.
+    std::fs::write(
+        dir.join("graph.toml"),
+        "[[functions]]\nexpression = \"x+1\"\nenabled = true\n\n\
+         [window]\nx = [-4.0, 4.0]\ny = [-2.0, 2.0]\n\n[table]\nstart = 0.0\nstep = 1.0\n",
+    )
+    .unwrap();
+    let calc = Calculator::with_files(&dir);
+    assert!(!calc.ui.get_in_space());
+    assert_eq!(calc.readout().0, "x: -4 … 4");
+    calc.keys("3");
+    calc.control("y");
+    calc.enter("x*y");
+    calc.control("w");
+    for value in ["-1", "1", "-2", "2", "-3", "3"] {
+        calc.click("AC");
+        calc.keys(value);
+        calc.press(Key::DownArrow);
+    }
+    calc.press(Key::Return);
+    assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+    calc.keys("+");
+    drop(calc);
+    let calc = Calculator::with_files(&dir);
+    assert!(calc.ui.get_in_space());
+    let shown = calc.readout();
+    assert_eq!(shown.0, "x: -1 … 1   y: -2 … 2", "zooming is not saved");
+    assert_eq!(shown.1, "z: -3 … 3");
+    calc.keys("t");
+    assert_eq!(calc.readout().0, "Z1 = x*y");
+    calc.keys("2");
+    assert_eq!(calc.readout().0, "x: -4 … 4");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn mistakes_in_surfaces_are_named_in_the_editor() {
+    let calc = Calculator::on_topic(Topic::Graph);
+    calc.keys("3");
+    assert_eq!(calc.readout().0, "No function is switched on");
+    assert_eq!(calc.drawn_pixels(), 0);
+    calc.control("y");
+    calc.press(Key::DownArrow);
+    calc.enter("x+z");
+    assert_eq!(calc.ui.get_panel_error(), "Z2: ERR: UNDEFINED");
+    calc.press(Key::Escape);
+    calc.control("w");
+    calc.press(Key::Return);
+    assert!(!calc.ui.get_panel_open());
+    // What has no meaning in 3D does nothing.
+    calc.control("t");
+    calc.control("b");
+    calc.keys("a");
+    assert!(!calc.ui.get_panel_open() && !calc.ui.get_table_open());
+}
+
+#[test]
+fn surfaces_have_the_colours_of_the_theme() {
+    let calc = with_surfaces(&["0"]);
+    let middle = |calc: &Calculator| {
+        let pixels = calc.space_scene().picture.to_rgba8_premultiplied().unwrap();
+        let place = (pixels.height() / 2 + 3) * pixels.width() + pixels.width() / 2;
+        pixels.as_slice()[place as usize]
+    };
+    let theme = calc.ui.global::<Theme>();
+    theme.set_choice(crate::ThemeChoice::Dark);
+    let dark = middle(&calc);
+    theme.set_choice(crate::ThemeChoice::Light);
+    let light = middle(&calc);
+    assert!(dark.a == 255 && light.a == 255);
+    // #89b4fa and #1e56d6.
+    assert!(dark.r > light.r + 60, "{dark:?} {light:?}");
+}
+
+#[test]
+fn integrals_that_never_end_do_not_hold_up_3d() {
+    let endless =
+        "integral(integral(integral(integral(sin(9(x+y)*s*t*u),s,0,9),t,0,9),u,0,9),v,0,9)";
+    let calc = with_surfaces(&[endless; 4]);
+    assert_eq!(calc.space_scene().warning, "Z1: no convergence in parts");
+    calc.keys("t");
+    calc.press(Key::RightArrow);
+    calc.press(Key::UpArrow);
+    assert_eq!(calc.note(), "z = no convergence");
+    // A part that diverges leaves the rest alone: ln(x) for x > 0, at every y.
+    let calc = with_surfaces(&["integral(1/t,t,1,x)+y/10"]);
+    let logarithm = with_surfaces(&["ln(x)+y/10"]);
+    let (got, want) = (calc.drawn_pixels(), logarithm.drawn_pixels());
+    assert!(got.abs_diff(want) < want / 50, "{got} {want}");
 }
 
 #[test]
