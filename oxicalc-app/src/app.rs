@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use oxicalc_core::{BinaryOp, Domain as _, ExactDomain, Number};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
@@ -141,6 +142,9 @@ impl App {
             Command::Close => self.panels.close(),
             Command::Store => self.prompt = Some(Prompt::Store),
             Command::Recall => self.prompt = Some(Prompt::Recall),
+            Command::Exact => {
+                self.change_config(|config| config.number_format = config.number_format.next());
+            }
             Command::Settings => self.open(PanelKind::Settings),
             Command::Solver => self.open(PanelKind::Solver),
             Command::Poly => self.open(PanelKind::Poly),
@@ -154,8 +158,8 @@ impl App {
             Command::Amortization => self.open(PanelKind::Amortization),
             Command::Depreciation => self.open(PanelKind::Depreciation),
             Command::Pricing => self.open(PanelKind::Pricing),
-            Command::MemoryAdd if !panel_open => self.add_to_memory(ui, 1.0),
-            Command::MemorySubtract if !panel_open => self.add_to_memory(ui, -1.0),
+            Command::MemoryAdd if !panel_open => self.add_to_memory(ui, BinaryOp::Add),
+            Command::MemorySubtract if !panel_open => self.add_to_memory(ui, BinaryOp::Sub),
             Command::MemoryClear => self.model.variables.update(|v| v.remove(MEMORY)),
             // Entered as key events, by `handle`.
             Command::MemoryRecall => {}
@@ -219,21 +223,26 @@ impl App {
         self.model.config.mode != Mode::Basic && !self.graphing()
     }
 
-    /// Add `sign` times the line's value, or the last result, to the memory.
-    fn add_to_memory(&mut self, ui: &AppWindow, sign: f64) {
+    /// Add the line's value, or the last result, to the memory or subtract it.
+    fn add_to_memory(&mut self, ui: &AppWindow, operation: BinaryOp) {
         if !ui.get_input().trim().is_empty() && !self.evaluate(ui) {
             return;
         }
-        let Some(value) = self.model.ans else { return };
-        let sum = self.memory().unwrap_or(0.0) + sign * value;
-        if sum.is_finite() {
+        let Some(value) = &self.model.ans else {
+            return;
+        };
+        let zero = Number::Exact(0.into());
+        let memory = self.memory().unwrap_or(&zero);
+        if let Ok(sum) = ExactDomain::binary(operation, memory, value)
+            && sum.is_finite()
+        {
             self.model.variables.update(|variables| {
                 variables.set(&MEMORY.to_string(), sum);
             });
         }
     }
 
-    fn memory(&self) -> Option<f64> {
+    fn memory(&self) -> Option<&Number> {
         self.model.variables.get(&MEMORY.to_string())
     }
 
@@ -251,14 +260,15 @@ impl App {
         self.card.clear();
         match self.model.evaluate(&input) {
             Ok(value) => {
-                self.result = (self.model.format(value), !value.is_finite());
+                let finite = value.is_finite();
+                self.result = (self.model.format_number(&value), !finite);
                 // Overflow and non-real results leave the line and `ans` alone.
-                if value.is_finite() {
-                    self.model.ans = Some(value);
+                if finite {
+                    self.model.ans = Some(value.clone());
                     self.model.history.push(input.trim(), value);
                     set_input(ui, "");
                 }
-                value.is_finite()
+                finite
             }
             Err(error) => {
                 self.result = (err_message(&error).to_string(), true);
@@ -275,7 +285,9 @@ impl App {
             Some(Outcome::Result { card, value }) => {
                 self.card = card;
                 self.card_columns.clear();
-                self.model.ans = value.or(self.model.ans);
+                if value.is_some() {
+                    self.model.ans = value;
+                }
             }
             Some(Outcome::Grid { heading, columns }) => {
                 self.card = heading;
@@ -291,12 +303,15 @@ impl App {
         };
         self.prompt = None;
         self.card.clear();
-        self.result = match self.model.ans {
+        self.result = match &self.model.ans {
             Some(value) => {
                 self.model.variables.update(|variables| {
-                    variables.set(&name.to_string(), value);
+                    variables.set(&name.to_string(), value.clone());
                 });
-                (format!("{name} = {}", self.model.format(value)), false)
+                (
+                    format!("{name} = {}", self.model.format_number(value)),
+                    false,
+                )
             }
             None => ("ERR: NOTHING TO STORE".into(), true),
         };
@@ -305,11 +320,11 @@ impl App {
     fn change_config(&mut self, change: impl FnOnce(&mut crate::config::Config)) {
         self.model.config.update(change);
         // The visible result follows the new notation.
-        if let Some(value) = self.model.ans
+        if let Some(value) = &self.model.ans
             && !self.result.1
             && !self.result.0.is_empty()
         {
-            self.result.0 = self.model.format(value);
+            self.result.0 = self.model.format_number(value);
         }
     }
 
@@ -341,7 +356,7 @@ impl App {
             Mode::Basic | Mode::Finance => self.memory(),
         };
         ui.set_memory(memory.map_or(SharedString::new(), |value| {
-            slint::format!("M = {}", self.model.format(value))
+            slint::format!("M = {}", self.model.format_number(value))
         }));
         ui.set_angle(config.angle_unit.label().into());
         ui.set_number_format(config.number_format.label().into());
@@ -365,6 +380,8 @@ impl App {
             }
             .into(),
         );
+        let (notation, number_format) = config.display();
+        self.model.history.set_display(notation, number_format);
         sync(
             &self.history_rows,
             self.model
@@ -373,7 +390,7 @@ impl App {
                 .iter()
                 .map(|entry| HistoryItem {
                     expression: entry.expression.as_str().into(),
-                    result: self.model.format(entry.value).into(),
+                    result: entry.result.as_str().into(),
                 }),
         );
         ui.set_keypad_open(config.keypad_visible);
@@ -596,6 +613,7 @@ fn scientific_shortcut(key: &str) -> Option<Command> {
     Some(match key {
         "k" => Command::Constants,
         "e" => Command::Solver,
+        "f" => Command::Exact,
         "p" => Command::Poly,
         "s" => Command::Store,
         "l" => Command::Lists,

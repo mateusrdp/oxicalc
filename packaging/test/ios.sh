@@ -21,6 +21,8 @@ while IFS=: read -r size model; do
     # Also after a failure, which has a screenshot of its own.
     xcrun xcresulttool export attachments --path "$work/$size.xcresult" --output-path "$screenshots/ios-$size"
     xcrun xcresulttool get test-results metrics --path "$work/$size.xcresult"
+    # What the test saw, to understand a failure from the log alone.
+    ((status == 0)) || find "$screenshots/ios-$size" -name '*.txt' -exec cat {} +
     xcrun simctl delete "$device"
     ((status == 0)) || exit "$status"
 done << 'END'

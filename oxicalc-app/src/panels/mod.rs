@@ -9,6 +9,8 @@ mod settings;
 mod solver;
 mod stats;
 
+use oxicalc_core::Number;
+
 use crate::form::Form;
 use crate::model::Model;
 
@@ -19,7 +21,7 @@ pub enum Outcome {
     /// Show `card`; a single-valued result also becomes `ans`.
     Result {
         card: String,
-        value: Option<f64>,
+        value: Option<Number>,
     },
     /// Show a card holding a table: a heading over columns of values, one per
     /// line.
@@ -208,11 +210,17 @@ fn labelled<T>(label: &str, result: Result<T, String>) -> Result<T, String> {
 
 /// Values separated by commas or spaces. Each may be an expression without
 /// either, e.g. `1/3`.
-fn number_list(text: &str, model: &Model) -> Result<Vec<f64>, String> {
+fn value_list(text: &str, model: &Model) -> Result<Vec<Number>, String> {
     text.split([',', ' '])
         .filter(|item| !item.is_empty())
-        .map(|item| model.number(item))
+        .map(|item| model.value(item))
         .collect()
+}
+
+/// [`value_list`] for numerical methods.
+fn number_list(text: &str, model: &Model) -> Result<Vec<f64>, String> {
+    let values = value_list(text, model)?;
+    Ok(values.iter().map(Number::to_f64).collect())
 }
 
 /// Implements the form accessors for a panel with a `form` field.

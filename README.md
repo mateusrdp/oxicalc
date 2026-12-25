@@ -4,9 +4,9 @@ A native calculator app driven by keyboard and mouse/touch alike, with
 the TI-84 series as feature inspiration, written in Rust with
 [Slint](https://slint.rs).
 
-**Status:** pre-alpha. v0.1–v0.8 are done: basic, scientific and finance modes,
-packages for Linux, and mobile apps. Exact arithmetic (v0.9) is next. See
-[ROADMAP.md](ROADMAP.md).
+**Status:** pre-alpha. v0.1–v0.9 are done: basic, scientific and finance modes,
+packages for Linux, mobile apps, and exact arithmetic. Before 1.0 it has to be tried on
+real phones. See [ROADMAP.md](ROADMAP.md).
 
 ## Installing
 
@@ -76,8 +76,9 @@ device; see [docs/RUNBOOK.md](docs/RUNBOOK.md#ios).
 
 - **Basic** (the default): everyday arithmetic, percent, powers, roots, factorial
   and a memory.
-- **Scientific**: functions, fractions, number formats, all constants, equation
-  solver, polynomial roots, statistics, matrices and graphs.
+- **Scientific**: functions, exact fractions and multiples of π, number formats, all
+  constants, equation solver, roots and factors of polynomials, statistics, matrices
+  and graphs.
 - **Finance**: time value of money, amortization, interest, NPV and IRR,
   depreciation, margins, markups and tax, with finance constants.
 
@@ -89,7 +90,8 @@ symbols; on a computer, rest the pointer on a key to see its name.
 | ± ƒ $ | Basic, scientific, finance mode | ☰ (sliders) | Setup |
 | √ σ [ ] ∿ | Calculator, statistics, matrices, graph | 360° / 2π | Degrees / radians |
 | 0.5 / ½ | Decimals / fractions | 1000, 10ⁿ, 10³ⁿ | Normal, scientific, engineering |
-| ▶x, x▶ | Store in, recall a variable | x=?, xⁿ | Equation solver, polynomial roots |
+| ▶x, x▶ | Store in, recall a variable | x=?, xⁿ | Equation solver, polynomials |
+| a/b | Exact or decimal results | | |
 | {}, Σ, line, bell | Lists, 1-Var, regression, distributions | [ ], A×B | Edit matrices, operations |
 | clock, bars, i% | TVM, amortization, interest | NPV, $▼, $+% | NPV and IRR, depreciation, pricing |
 | Y=, frame, Δx, table | Functions, window, table setup, table | crosshair, 1:1, ±10 | Trace, reset, standard window |
@@ -104,7 +106,8 @@ symbols; on a computer, rest the pointer on a key to see its name.
 | Ctrl+H | Fold the keypad away, or bring it back |
 | Page Up, Page Down | Scroll the history |
 | Ctrl++, Ctrl+−, Ctrl+0 | Basic, finance: add to memory, subtract, clear. Type `m` to recall |
-| Ctrl+E, Ctrl+P | Scientific: equation solver, polynomial roots |
+| Ctrl+E, Ctrl+P | Scientific: equation solver, polynomials |
+| Ctrl+F | Scientific: exact or decimal results |
 | Ctrl+S, then a letter | Scientific: store the last result in a variable |
 | Ctrl+L, Ctrl+1, Ctrl+R, Ctrl+D | Scientific: lists, 1-Var, regression, distributions |
 | Ctrl+G, Ctrl+O | Scientific: edit matrices, matrix operations |
@@ -116,6 +119,11 @@ symbols; on a computer, rest the pointer on a key to see its name.
 
 - `ans` is the last result; an operator on an empty line continues from it.
 - Parentheses still open at the end close themselves: `sin(30` works.
+- Results are computed exactly where possible: `1/3*3` is 1 and `sin(π/6)` is 1/2. With
+  the a/b key they are shown that way, as `5/6` or `2π/3`; a decimal is then a rounded
+  result. Exact numbers have up to about 3000 digits.
+- Polynomials with fractions as coefficients are factored up to degree 40. Their real
+  roots are written with radicals where possible: `1, -1, -1` gives (1±√5)/2.
 - Constants are written in braces, such as `2{c}` or `{h}{c}/{kB}`; upper and lower
   case differ. Finance mode lists day counts, payment periods, bond and risk
   constants, scientific mode mathematics, physics and engineering.
@@ -134,8 +142,9 @@ symbols; on a computer, rest the pointer on a key to see its name.
 ## Code layout
 
 - `oxicalc-core`: the expression engine, without dependencies. `tokenizer` →
-  `parser` → `eval`, generic over a numeric `domain`.
-- `oxicalc-app/src/math`: solver, polynomials, regression, statistics,
+  `parser` → `eval`, generic over a numeric `domain`: floats, or fractions of any size
+  in `exact`.
+- `oxicalc-app/src/math`: solver, polynomials with their factors and radicals, regression, statistics,
   distributions, finance, matrices, and for graphs the window's scaling and the
   curves' sampling. Pure functions.
 - `oxicalc-app/src/panels`: one `Panel` per feature, each a `form` plus a

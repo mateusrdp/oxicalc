@@ -69,7 +69,7 @@ impl Panel for Solver {
                 model.format(root.x),
                 root.iterations
             ),
-            value: Some(root.x),
+            value: Some(root.x.into()),
         })
     }
 }

@@ -43,6 +43,8 @@ component HistoryRow inherits Rectangle {
             font-family: Theme.font;
             font-size: 15px;
             horizontal-alignment: right;
+            // An exact result can have hundreds of digits.
+            wrap: char-wrap;
         }
     }
 
@@ -455,8 +457,11 @@ export component AppWindow inherits Window {
                     property <length> margin: 8px;
 
                     vertical-stretch: 1;
-                    // A panel gets more room; the keypad's keys shrink first.
-                    min-height: root.panel-open ? 216px : Theme.touch ? 110px : 150px;
+                    // A panel gets more room; the keypad's keys shrink first. So does a
+                    // result card, which needs 156px to leave the input line in view.
+                    min-height: root.panel-open ? 216px
+                        : root.card != "" && !root.graphing ? 156px
+                        : Theme.touch ? 110px : 150px;
                     preferred-height: self.min-height;
                     border-radius: Theme.radius + 2px;
                     border-width: 1px;
@@ -521,7 +526,9 @@ export component AppWindow inherits Window {
                                 text: root.result;
                                 color: root.result-is-error ? Theme.error : Theme.text;
                                 font-family: Theme.font;
-                                font-size: root.result-is-error ? 18px : 32px;
+                                // Exact results can be longer than any decimal. What does not
+                                // fit even so is complete in the history.
+                                font-size: root.result-is-error || self.text.character-count > 17 ? 18px : 32px;
                                 horizontal-alignment: right;
                                 vertical-alignment: center;
                                 min-height: 40px;

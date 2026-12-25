@@ -60,6 +60,7 @@ fn named(label: &'static str, name: NamedKey, role: KeyRole, span: f32) -> KeySp
 
 const STORE: Key = action("STO", Command::Store, KeyRole::Memory);
 const RECALL: Key = action("RCL", Command::Recall, KeyRole::Memory);
+const EXACT: Key = action("EXACT", Command::Exact, KeyRole::Memory);
 const STAT: &[Key] = &[
     tool("LIST", Command::Lists),
     tool("1-VAR", Command::OneVar),
@@ -128,6 +129,7 @@ const FULL: &[&[Key]] = &[
         typed("abs", "abs("),
         typed("int", "int("),
         typed("round", "round("),
+        typed("π", "π"),
     ],
 ];
 const EXTRA_SCIENTIFIC: &[Key] = &[
@@ -149,6 +151,7 @@ fn symbol(label: &'static str) -> &'static str {
         "space" => "␣",
         "STO" => "▶x",
         "RCL" => "x▶",
+        "EXACT" => "a/b",
         "SOLVER" => "x=?",
         "POLY" => "xⁿ",
         "abs" => "|x|",
@@ -258,7 +261,8 @@ impl Keypad {
         rows.push(vec![
             spec(&STORE),
             spec(&RECALL),
-            wide(&tool("SOLVER", Command::Solver), 1.4),
+            spec(&EXACT),
+            wide(&tool("SOLVER", Command::Solver), 1.2),
             wide(&tool("POLY", Command::Poly), 1.1),
             enter("ENTER"),
         ]);
@@ -588,7 +592,7 @@ mod tests {
     #[test]
     fn recall_offers_only_stored_variables() {
         let mut variables = Variables::default();
-        variables.set("q", 1.0);
+        variables.set("q", 1.0.into());
         let enabled: Vec<_> = Keypad::letters(Some(&variables))
             .keys
             .into_iter()

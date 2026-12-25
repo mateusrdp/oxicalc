@@ -93,7 +93,7 @@ impl Panel for TvmPanel {
         .map(|(label, value)| (label, model.format(value)));
         Ok(Outcome::Result {
             card: format!("{name} = {}\n{}", model.format(solved), echo(given)),
-            value: Some(solved),
+            value: Some(solved.into()),
         })
     }
 }
@@ -155,7 +155,7 @@ impl Panel for Interest {
                 model.format(total - principal),
                 model.format(total)
             ),
-            value: Some(total),
+            value: Some(total.into()),
         })
     }
 }
@@ -231,7 +231,7 @@ impl Panel for CashFlow {
                 or_none(irr(&flows).map(|rate| rate * 100.0), " %"),
                 or_none(payback(&flows), " periods"),
             ),
-            value: Some(value),
+            value: Some(value.into()),
         })
     }
 }
@@ -464,7 +464,7 @@ impl Panel for Pricing {
         }
         Ok(Outcome::Result {
             card,
-            value: Some(value),
+            value: Some(value.into()),
         })
     }
 }
