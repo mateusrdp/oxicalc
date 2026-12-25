@@ -3,7 +3,7 @@ resolver = "2"
 members = ["oxicalc-core", "oxicalc-app", "oxicalc-android"]
 
 [workspace.package]
-version = "0.10.0"
+version = "0.14.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
