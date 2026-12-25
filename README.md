@@ -1,12 +1,95 @@
 # OxiCalc
 
-A native calculator app driven by keyboard and mouse/touch alike, with
-the TI-84 series as feature inspiration, written in Rust with
-[Slint](https://slint.rs).
+OxiCalc is a calculator for Linux, Android, iOS, Windows and macOS. It does everyday sums, and it
+also does what usually needs a graphing calculator: functions, exact fractions and roots, equations,
+statistics, matrices, graphs and finance. It is free software, works offline, and is written in
+[Rust](https://www.rust-lang.org) with a [Slint](https://slint.dev) interface.
 
-**Status:** pre-alpha. v0.1–v0.10 are done: basic, scientific and finance modes,
+It has three modes, so that you only see what you need:
+
+- **Basic**: arithmetic, percent, powers, roots and a memory.
+- **Scientific**: functions, exact results, more than a hundred physical constants, an equation
+  solver, polynomials, statistics, matrices and graphs.
+- **Finance**: loans and savings, amortization, interest, investments, depreciation, margins and tax.
+
+## Where the idea comes from
+
+<img align="right" width="190" src="docs/manual/images/ti-84-plus.jpg" alt="A TI-84 Plus: a black and silver graphing calculator with a grey-green screen and about fifty keys">
+
+OxiCalc's set of features is inspired by the **TI-84 Plus**, the graphing calculator that a generation
+of students learned with.
+
+Texas Instruments made its first graphing calculator, the TI-81, in
+[1990](https://education.ti.com/en/about/timeline.html). The TI-83 of 1996 added statistics and
+finance, and the TI-83 Plus of 1999 added memory that could take new applications. The **TI-84 Plus**
+followed in [June 2004](https://education.ti.com/en/customer-support/knowledge-base/ti-83-84-plus-family/general-information/12662)
+with the same keys and menus, a faster processor and a USB port. By today's standards it is tiny: a
+15 MHz Zilog Z80, 24 KB of memory for the user and a
+[screen of 96×64 dots](https://en.wikipedia.org/wiki/TI-84_Plus_series). A colour screen came in 2013,
+the slimmer TI-84 Plus CE in 2015, and Python in 2021. The family is still made and still taught.
+
+Several things made it last:
+
+- **Schools settled on it.** TI invested in
+  [training for teachers and in textbook supplements](https://www.edweek.org/technology/four-decades-of-domination/2008/01)
+  that show its key presses step by step. In the year to June 2014, TI had
+  [93 % of graphing calculator sales in the United States](https://www.mentalfloss.com/article/73831/why-are-graphing-calculators-so-expensive),
+  as The Washington Post reported.
+- **Exams allow it.** It is
+  [approved for the SAT, the ACT, AP and IB tests](https://education.ti.com/84-info), where a phone
+  is not.
+- **It stayed the same.** What you learned on a TI-83 in 1996 still works, and so do most programs.
+- **It covers a whole course.** One device takes you from fractions to calculus, statistics and
+  compound interest.
+
+It also has limits. Results have about ten visible digits, the screen is small, many functions sit
+behind a second key or three menus deep, and critics have long pointed out that its price
+[hardly fell](https://thehustle.co/graphing-calculators-expensive) while everything else in electronics
+got cheaper.
+
+OxiCalc takes the breadth of the TI-84 and rethinks the rest. It does not imitate the keypad or the
+menus, and where the original rounds, OxiCalc prefers the most precise answer. It is not an emulator
+and does not run TI programs.
+
+<br clear="right">
+
+## Who it is for
+
+- **Students and teachers** of mathematics, physics, chemistry, statistics and economics, from school
+  to university. Check your exam's rules first: most exams that allow a TI-84 do not allow a phone.
+- **Engineers, scientists and technicians** who want constants, engineering notation, matrices
+  and quick plots without opening a computer algebra system.
+- **People who work with money**: accountants, shop owners, and anyone comparing loans.
+- **Everyone else.** You do not need any of the advanced features to benefit from them. The app opens
+  in Basic mode, which looks like a pocket calculator and stays out of your way. What you get over the
+  one that came with your phone is accuracy and speed:
+  - **Accuracy.** Sums are calculated exactly wherever that is possible, not rounded at each step.
+    `0.1+0.2-0.3` is 0 and `1/3*3` is 1. Ordinary floating-point arithmetic makes the first one
+    about 5.6E-17.
+  - **Speed.** A typical line takes about a millionth of a second to calculate on a desktop computer, so
+    the answer is there as soon as you ask for it.
+  - **Peace.** No advertisements, no account, no tracking, no permissions. The app itself never
+    connects to the internet; the link to the manual opens your browser.
+
+## What it does not do
+
+OxiCalc is a calculator, not a computer algebra system: it does not simplify expressions with unknowns,
+differentiate or integrate. It has no complex numbers, no programming and no 3D graphs. Numerical
+results that cannot be exact carry about 15 significant digits, of which ten are shown.
+
+## Status
+
+Pre-alpha. v0.1–v0.10 are done: basic, scientific and finance modes,
 packages for Linux, mobile apps, and exact arithmetic. Before 1.0 it has to be tried on
 real phones. See [ROADMAP.md](ROADMAP.md).
+
+## Manual
+
+**[The OxiCalc manual](docs/manual/README.md)** explains every feature with a worked example from everyday
+life, mode by mode: [Basic](docs/manual/basic-mode.md), [Scientific](docs/manual/scientific-mode.md) and
+[Finance](docs/manual/finance-mode.md). It also has chapters for developers, on the
+[architecture](docs/manual/architecture.md), the [implementation decisions](docs/manual/decisions.md) and
+[contributing](docs/manual/contributing.md). In the app, open it with **Setup → Manual**.
 
 ## Installing
 
@@ -72,100 +155,6 @@ There is no download: Apple only lets apps be installed that were signed with a
 developer account, and OxiCalc has none. With a Mac you can install it on your own
 device; see [docs/RUNBOOK.md](docs/RUNBOOK.md#ios).
 
-## Using it
-
-- **Basic** (the default): everyday arithmetic, percent, powers, roots, factorial
-  and a memory.
-- **Scientific**: functions, exact fractions, square roots and multiples of π, number formats, all
-  constants, equation solver, roots and factors of polynomials, statistics, exact
-  matrices and graphs.
-- **Finance**: time value of money, amortization, interest, NPV and IRR,
-  depreciation, margins, markups and tax, with finance constants.
-
-Everything works from the keyboard and from the on-screen keypad. The keypad uses
-symbols; on a computer, rest the pointer on a key to see its name.
-
-| Symbol | Name | Symbol | Name |
-|---|---|---|---|
-| ± ƒ $ | Basic, scientific, finance mode | ☰ (sliders) | Setup |
-| √ σ [ ] ∿ | Calculator, statistics, matrices, graph | 360° / 2π | Degrees / radians |
-| 0.5 / ½ | Decimals / fractions | 1000, 10ⁿ, 10³ⁿ | Normal, scientific, engineering |
-| ▶x, x▶ | Store in, recall a variable | x=?, xⁿ | Equation solver, polynomials |
-| a/b | Exact or decimal results | | |
-| {}, Σ, line, bell | Lists, 1-Var, regression, distributions | [ ], A×B | Edit matrices, operations |
-| clock, bars, i% | TVM, amortization, interest | NPV, $▼, $+% | NPV and IRR, depreciation, pricing |
-| Y=, frame, Δx, table | Functions, window, table setup, table | crosshair, 1:1, ±10 | Trace, reset, standard window |
-
-| Keys | Action |
-|---|---|
-| Enter / Esc | Calculate / clear, or submit / close a panel |
-| Up, Down | Earlier and later expressions, or panel rows |
-| Left, Right | Move the caret, or change a panel's choice |
-| Ctrl+M | Setup: mode, formats, keypad, theme, limits |
-| Ctrl+K | Constants: type to search, Enter to insert (not in basic mode) |
-| Ctrl+H | Fold the keypad away, or bring it back |
-| Page Up, Page Down | Scroll the history |
-| Ctrl++, Ctrl+−, Ctrl+0 | Basic, finance: add to memory, subtract, clear. Type `m` to recall |
-| Ctrl+E, Ctrl+P | Scientific: equation solver, polynomials |
-| Ctrl+F | Scientific: exact or decimal results |
-| Ctrl+S, then a letter | Scientific: store the last result in a variable |
-| Ctrl+L, Ctrl+1, Ctrl+R, Ctrl+D | Scientific: lists, 1-Var, regression, distributions |
-| Ctrl+G, Ctrl+O | Scientific: edit matrices, matrix operations |
-| Ctrl+Y, Ctrl+W, Ctrl+B, Ctrl+T | Graph: functions, window, table setup, table |
-| Ctrl+T, Ctrl+L, Ctrl+I | Finance: TVM, amortization, interest |
-| Ctrl+N, Ctrl+D, Ctrl+P | Finance: NPV and IRR, depreciation, pricing and tax |
-| T, +, −, 0, S | Graph: trace, zoom in, zoom out, reset, standard window |
-| Arrows | Graph: pan, move the trace cursor, or scroll the table |
-
-- `ans` is the last result; an operator on an empty line continues from it.
-- Parentheses still open at the end close themselves: `sin(30` works.
-- Results are computed exactly where possible: `1/3*3` is 1, `sqrt(2)^2` is 2 and
-  `sin(π/6)` is 1/2. With the a/b key they are shown that way, as `5/6`, `(1+√5)/2` or
-  `2π/3`; a decimal is then a rounded result. Fractions have up to about 3000 digits.
-- Sums of square roots are exact up to four terms, as in `1/(√2+√3)`. `√2` can be typed
-  like `sqrt(2)`; `√` applies to the number, name or bracket after it.
-- Polynomials with fractions as coefficients are factored up to degree 40. Their real
-  roots are written with radicals where possible: `1, -1, -1` gives (1±√5)/2.
-- Constants are written in braces, such as `2{c}` or `{h}{c}/{kB}`; upper and lower
-  case differ. Finance mode lists day counts, payment periods, bond and risk
-  constants, scientific mode mathematics, physics and engineering.
-- Drag the line above the keypad to resize the display; all the way down folds the
-  keypad away.
-- Panel fields take expressions, such as `30*12` or `ans/2`.
-- `x(x+1)` and `2π` multiply.
-- Matrices `[A]`–`[J]` hold up to 10×10 values, typed one row per line. A matrix
-  result is kept in `[Ans]`, and `L ÷ R` means `L·R⁻¹`. Results are exact if all entries
-  are; `≈` marks an exact one too long for the table, which the editor shows in full.
-
-- Graphs `Y1`–`Y10` are functions of `x` and may use stored variables. Drag to
-  pan, turn the wheel or pinch to zoom, tap a curve to trace it. RESET returns to the
-  window set last.
-- On a phone, turn it on its side to have the keypad next to the display.
-
-## Code layout
-
-- `oxicalc-core`: the expression engine, without dependencies. `tokenizer` →
-  `parser` → `eval`, generic over a numeric `domain`: floats, or in `exact` fractions of
-  any size, square roots and multiples of π.
-- `oxicalc-app/src/math`: solver, polynomials with their factors and radicals,
-  regression, statistics, distributions, finance, matrices (`matrix/exact` and
-  `matrix/float`), and for graphs the window's scaling and the curves' sampling. Pure
-  functions.
-- `oxicalc-app/src/panels`: one `Panel` per feature, each a `form` plus a
-  `submit`.
-- `oxicalc-app/src/app.rs`: routes input to `model` and `panels`, then updates
-  the window. `plot.rs` holds what graph mode shows; the view asks it for the
-  lines when it draws. `keypad.rs` lists the keys and
-  `constants.rs` the constants; `storage.rs` saves the state files,
-  whose contents are in `config.rs`, `variables.rs`, `lists.rs`, `matrices.rs`
-  and `graph.rs`.
-- `oxicalc-app/ui`: the Slint view.
-- `oxicalc-android`: Android's entry point, manifest and icon. `ios`: the Xcode
-  project, which runs cargo, and its UI test.
-- `packaging`: desktop metadata, one script per package format, the scripts that
-  sign and lay out the repositories, and the tests that install them.
-- `fastlane`: descriptions and images for Android app stores.
-
 ## Building
 
 Prerequisites: Rust stable (≥ 1.95) via [rustup](https://rustup.rs).
@@ -182,6 +171,7 @@ See [docs/RUNBOOK.md](docs/RUNBOOK.md) for full operations.
 
 ## Documentation
 
+- [docs/manual/](docs/manual/README.md) — the manual, for users and developers
 - [ROADMAP.md](ROADMAP.md) — milestones, scope, and out-of-scope lists
 - [AGENTS.md](AGENTS.md) — contribution and coding-agent conventions
 - [docs/DECISIONS.md](docs/DECISIONS.md) — decision registry
@@ -190,9 +180,18 @@ See [docs/RUNBOOK.md](docs/RUNBOOK.md) for full operations.
 - [docs/RUNBOOK.md](docs/RUNBOOK.md) — build, test, and release operations
 - [docs/journal/](docs/journal/) — session journal (read latest at session start)
 
+## Support OxiCalc
+
+If OxiCalc is useful to you, you can buy its author a drink:
+
+[![Donate with PayPal](assets/paypal-donate-button.png)](https://www.paypal.com/donate/?business=4QYDZY4RP8V8L&no_recurring=0&item_name=Thanks+heaps!+You+rock!&currency_code=AUD&source=qr)
+<img src="assets/DonationQRCode.png" alt="OxiCalc Donation QR Code (PayPal)">
+
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](LICENSE). The libraries OxiCalc is built on are credited in the
+[acknowledgements](docs/manual/acknowledgements.md).
 
-[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
-
+*Photo: [TI-84 Plus front](https://commons.wikimedia.org/wiki/File:TI-84_Plus_front.jpg) by Kevauto,
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), reduced in size. TI-84 Plus is a
+product of Texas Instruments, which has no connection with OxiCalc.*
