@@ -39,14 +39,61 @@ pub fn lines(f: Function, window: &Window, width: f64, height: f64) -> Vec<Vec<P
         height,
     };
     let columns = width.ceil() as usize;
+    // All columns come first: a function that limits its work can then run out of it only
+    // for the details in between.
+    let samples: Vec<Sample> = (0..=columns)
+        .map(|column| plot.sample((column as f64).min(width)))
+        .collect();
     let mut pen = Pen::new(height);
-    let mut previous = plot.sample(0.0);
-    for column in 1..=columns {
-        let next = plot.sample((column as f64).min(width));
-        plot.connect(&mut pen, previous, next);
-        previous = next;
+    for pair in samples.windows(2) {
+        plot.connect(&mut pen, pair[0], pair[1]);
     }
     pen.finish()
+}
+
+/// The outlines of the area between `f` and the x axis from one x to another.
+pub fn area(
+    f: Function,
+    window: &Window,
+    (width, height): (f64, f64),
+    from: f64,
+    to: f64,
+) -> Vec<Vec<Point>> {
+    let plot = Plot {
+        f,
+        window,
+        width,
+        height,
+    };
+    let edge = |x: f64| (window.x.fraction(x) * width).clamp(0.0, width);
+    let (left, right) = (edge(from.min(to)), edge(from.max(to)));
+    let inside = |y: f64| y.clamp(-MARGIN, height + MARGIN);
+    let axis = inside(window.down(0.0) * height);
+    let columns = (left.floor() as usize + 1..right.ceil() as usize).map(|column| column as f64);
+    let samples: Vec<Sample> = std::iter::once(left)
+        .chain(columns)
+        .chain([right])
+        .map(|x| plot.sample(x))
+        .collect();
+    samples
+        .split(|sample| sample.y.is_none())
+        .filter(|samples| samples.len() > 1)
+        .map(|samples| {
+            let points = samples.iter().filter_map(|sample| {
+                let y = inside(sample.y?);
+                Some(Point { x: sample.x, y })
+            });
+            let line = simplify(&points.collect::<Vec<_>>());
+            let ground = |sample: &Sample| Point {
+                x: sample.x,
+                y: axis,
+            };
+            let mut outline = vec![ground(&samples[0])];
+            outline.extend(line);
+            outline.push(ground(&samples[samples.len() - 1]));
+            outline
+        })
+        .collect()
 }
 
 /// A sampled column. `y` is `None` where the function is undefined.
@@ -226,7 +273,7 @@ fn simplify(points: &[Point]) -> Vec<Point> {
 mod tests {
     use super::*;
     use crate::math::window::Span;
-    use oxicalc_core::{AngleUnit, FloatDomain, Settings, parse};
+    use oxicalc_core::{AngleUnit, Effort, FloatDomain, Scope, Settings, parse};
 
     const SIZE: f64 = 400.0;
 
@@ -238,9 +285,13 @@ mod tests {
     fn lines_in(text: &str, window: &Window) -> Vec<Vec<Point>> {
         let expr = parse::<FloatDomain>(text, Settings::default().max_depth).unwrap();
         let f = |x: f64| {
-            expr.eval::<FloatDomain>(AngleUnit::Rad, &|_| Some(x))
-                .ok()
-                .filter(|y| y.is_finite())
+            expr.eval::<FloatDomain>(&Scope {
+                angle: AngleUnit::Rad,
+                variables: &|_| Some(x),
+                effort: &Effort::default(),
+            })
+            .ok()
+            .filter(|y| y.is_finite())
         };
         super::lines(&f, window, SIZE, SIZE)
     }
@@ -380,6 +431,44 @@ mod tests {
             }
             assert!(!pieces.is_empty(), "{text}");
         }
+    }
+
+    /// The area that is shaded, by the shoelace formula, in the window's units.
+    fn area_of(text: &str, from: f64, to: f64) -> f64 {
+        let expr = parse::<FloatDomain>(text, Settings::default().max_depth).unwrap();
+        let f = |x: f64| {
+            let scope = Scope {
+                angle: AngleUnit::Rad,
+                variables: &|_| Some(x),
+                effort: &Effort::default(),
+            };
+            let value = expr.eval::<FloatDomain>(&scope).ok();
+            value.filter(|y| y.is_finite())
+        };
+        let outlines = super::area(&f, &Window::default(), (SIZE, SIZE), from, to);
+        let area = |outline: &Vec<Point>| {
+            let next = outline.iter().cycle().skip(1);
+            let sum: f64 = outline
+                .iter()
+                .zip(next)
+                .map(|(a, b)| a.x * b.y - b.x * a.y)
+                .sum();
+            sum / 2.0 / 400.0
+        };
+        outlines.iter().map(area).sum()
+    }
+
+    /// 400 square pixels are one unit. What is below the axis counts negative.
+    #[test]
+    fn the_shaded_area_is_the_integral() {
+        assert_near(area_of("x", 0.0, 4.0), 8.0, 0.02);
+        assert_near(area_of("x", 4.0, 0.0), 8.0, 0.02);
+        assert_near(area_of("sin(x)", 0.0, std::f64::consts::PI), 2.0, 0.03);
+        assert_near(area_of("-2", 1.0, 3.5), -5.0, 0.02);
+        // Without a value there is nothing to shade, and nothing beyond the window.
+        assert_near(area_of("sqrt(x)", -4.0, 4.0), 16.0 / 3.0, 0.05);
+        assert_near(area_of("1", 8.0, 50.0), 2.0, 0.02);
+        assert_eq!(area_of("1", 20.0, 50.0), 0.0);
     }
 
     #[test]

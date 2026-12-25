@@ -77,6 +77,7 @@ impl Calculator {
             plot: Plot::default(),
             history: History::default(),
             ans: None,
+            effort: Default::default(),
         })
     }
 
@@ -1183,6 +1184,155 @@ fn functions_are_typed_and_traced_with_the_mouse_alone() {
 }
 
 #[test]
+fn derivatives_and_integrals_are_typed_on_the_keyboard() {
+    let mut stored = topic_config(Topic::Calculate);
+    stored.angle_unit = AngleUnit::Rad;
+    stored.number_format = NumberFormat::Frac;
+    let calc = Calculator::new(stored);
+    for (line, result) in [
+        ("deriv(x^3/3,x,2/3)", "4/9"),
+        ("deriv(x^3/3,x,2/3,2)", "4/3"),
+        ("deriv(sin(x),x,pi/3)", "1/2"),
+        // A&S table 7.1: erf(1) = 0.84270 07929
+        ("2/sqrt(pi)*integral(e^(-t^2),t,0,1)", "0.8427007929"),
+        ("integral(sin(x),x,0,2pi)", "0"),
+    ] {
+        calc.enter(line);
+        assert_eq!(calc.result(), result, "{line}");
+    }
+    for (line, message) in [
+        ("deriv(abs(x),x,0)", "ERR: NO DERIVATIVE"),
+        ("deriv(integral(t,t,0,x),x,1)", "ERR: NESTED DERIVATIVE"),
+        ("integral(1/x,x,0,1)", "ERR: NO CONVERGENCE"),
+        ("deriv(sqrt(x),x,-1)", "ERR: NONREAL ANS"),
+        ("integral(sqrt(x),x,-2,-1)", "ERR: NONREAL ANS"),
+        ("deriv(x^2,3,x)", "ERR: SYNTAX"),
+    ] {
+        calc.enter(line);
+        assert_eq!(calc.result(), message, "{line}");
+        calc.press(Key::Escape);
+    }
+    // The caret waits at what should have been a name.
+    calc.enter("deriv(x^2,3,1)");
+    calc.press(Key::Delete);
+    calc.enter("x");
+    assert_eq!(calc.result(), "2");
+}
+
+#[test]
+fn slopes_and_integrals_are_typed_by_touch_on_the_smallest_phone() {
+    for complex in [ComplexResults::Off, ComplexResults::Rectangular] {
+        let mut stored = complex_config(complex);
+        stored.topic = Topic::Calculate;
+        for (width, height) in [(360.0, 616.0), (616.0, 336.0)] {
+            let calc = Calculator::on_phone(stored, width, height);
+            calc.click("deriv x ^ 3 , x , 2 ) ENTER");
+            assert_eq!(calc.result(), "12", "{width}x{height}");
+            calc.click("integral x ^ 2 , x , 0 , 3 ENTER");
+            assert_eq!(calc.result(), "9", "{width}x{height}");
+            calc.click("deriv x ^ 3 , x , 2 , 2 ENTER");
+            assert_eq!(calc.result(), "12", "{width}x{height}");
+        }
+    }
+}
+
+#[test]
+fn slope_and_area_are_shown_by_touch_on_the_smallest_phone() {
+    for layout in [KeypadLayout::Compact, KeypadLayout::Full] {
+        for (width, height) in [(360.0, 616.0), (616.0, 336.0)] {
+            let mut stored = topic_config(Topic::Graph);
+            stored.keypad_layout = layout;
+            stored.key_height = 48.0;
+            let calc = Calculator::on_phone(stored, width, height);
+            calc.click("Y=");
+            // The plot behind the panel has a label "0" too.
+            let press = |label: &str| {
+                let mut keys = buttons(&calc.ui).into_iter();
+                let key = keys.find(|key| key.accessible_label().unwrap() == label);
+                key.unwrap().mock_single_click(PointerEventButton::Left);
+            };
+            "integral x ^ 2 , x , 0 , x ) ▼ deriv x ^ 2 , x , x )"
+                .split(' ')
+                .for_each(press);
+            for button in buttons(&calc.ui) {
+                let (corner, size) = (button.absolute_position(), button.size());
+                let label = button.accessible_label().unwrap();
+                assert!(
+                    size.width >= 33.0 && corner.x + size.width <= width,
+                    "{label:?} is {size:?} at {corner:?} on {width}x{height}"
+                );
+            }
+            calc.click("PLOT");
+            assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+            calc.click("TRACE ▼ AREA");
+            for _ in 0..10 {
+                calc.click("▶");
+            }
+            assert_eq!(calc.readout().1, "x = 1   y = 2");
+            // The slope of a slope is not calculated. The area under 2x up to 1 is 1.
+            assert_eq!(calc.ui.get_graph_note(), "area 0 … 1 = 1");
+        }
+    }
+}
+
+#[test]
+fn trace_shows_the_slope_and_the_area() {
+    let calc = with_functions(&["x^2", "abs(x)"]);
+    let note = || calc.ui.get_graph_note().to_string();
+    let areas = || calc.ui.invoke_graph_scene(0, 400.0, 400.0).areas;
+    assert_eq!(note(), "");
+    // Without a trace cursor, A sets one.
+    calc.keys("a");
+    assert_eq!(note(), "dy/dx = 0\narea 0 … 0 = 0");
+    for _ in 0..30 {
+        calc.press(Key::RightArrow);
+    }
+    // By hand: 2·3 and 3³/3.
+    assert_eq!(note(), "dy/dx = 6\narea 0 … 3 = 9");
+    let shaded = areas();
+    assert_eq!(shaded.row_count(), 1);
+    assert_eq!(shaded.row_data(0).unwrap().slot, 0);
+    // The other function, and to the left of the start.
+    calc.press(Key::DownArrow);
+    assert_eq!(note(), "dy/dx = 1\narea 0 … 3 = 4.5");
+    for _ in 0..30 {
+        calc.press(Key::LeftArrow);
+    }
+    assert_eq!(note(), "dy/dx = undefined\narea 0 … 0 = 0");
+    for _ in 0..20 {
+        calc.press(Key::LeftArrow);
+    }
+    assert_eq!(note(), "dy/dx = -1\narea -2 … 0 = 2");
+    // Escape takes back one thing at a time.
+    calc.press(Key::Escape);
+    assert_eq!(note(), "dy/dx = -1");
+    assert_eq!(areas().row_count(), 0);
+    calc.press(Key::Escape);
+    assert_eq!(note(), "");
+    // Ending the trace ends the area with it.
+    calc.keys("att");
+    assert_eq!(note().lines().count(), 1);
+}
+
+#[test]
+fn integrals_that_never_end_do_not_hold_up_the_window() {
+    let endless = "integral(integral(integral(integral(sin(9x*s*t*u),s,0,9),t,0,9),u,0,9),v,0,9)";
+    let calc = with_functions(&[endless; 10]);
+    let scene = calc.ui.invoke_graph_scene(0, 1800.0, 900.0);
+    assert_eq!(scene.warning, "Y1: no convergence in parts");
+    calc.keys("ta");
+    calc.press(Key::RightArrow);
+    assert_eq!(calc.readout().1, "x = 0.1   y = no convergence");
+    calc.control("t");
+    assert!(calc.graph_table(20)[1].contains("no convergence"));
+    // A part that diverges leaves the rest of the curve alone: ln(x) for x > 0.
+    let calc = with_functions(&["integral(1/t,t,1,x)"]);
+    let scene = calc.ui.invoke_graph_scene(0, 1800.0, 900.0);
+    let line = scene.lines.row_data(0).unwrap().commands;
+    assert!(line.contains("L1800.00"), "{line}");
+}
+
+#[test]
 fn functions_are_switched_on_and_off() {
     let calc = with_functions(&["x", "2x", "3x"]);
     calc.control("y");
@@ -1732,6 +1882,9 @@ fn every_control_fits_and_suits_a_finger() {
             config.key_height = 48.0;
             let calc = Calculator::on_phone(config, width, height);
             assert_eq!(calc.offers("conj"), config.is_complex());
+            let has_calculus = config.mode == Mode::Scientific && config.topic == Topic::Calculate;
+            assert_eq!(calc.offers("deriv"), has_calculus);
+            assert_eq!(calc.offers("integral"), has_calculus);
             let screen = format!("{:?} {:?} {width}x{height}", config.mode, config.topic);
             for button in buttons(&calc.ui) {
                 let label = button.accessible_label().unwrap();

@@ -262,6 +262,7 @@ export component AppWindow inherits Window {
     // number that changes whenever the plot or the table must be drawn again.
     in property <string> graph-title;
     in property <string> graph-detail;
+    in property <string> graph-note;
     in property <int> graph-slot;
     in property <bool> graph-is-error;
     in property <bool> table-open;
@@ -611,6 +612,7 @@ export component AppWindow inherits Window {
                         height: parent.height - 2 * canvas.margin;
                         title: root.graph-title;
                         detail: root.graph-detail;
+                        note: root.graph-note;
                         slot: root.graph-slot;
                         is-error: root.graph-is-error;
                         table-open: root.table-open;

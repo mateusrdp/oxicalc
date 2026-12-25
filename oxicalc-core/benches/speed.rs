@@ -1,14 +1,14 @@
 //! Times of the domains: `cargo bench -p oxicalc-core`. The first group is what
 //! drawing graphs and solving depend on, the second what Enter waits for, and the
-//! third the slowest input lines found within the size and length limits. Complex numbers
-//! have both kinds of line at the end.
+//! third the slowest input lines found within the size and length limits. Derivatives,
+//! integrals and complex numbers follow with both kinds of line.
 
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
 use oxicalc_core::{
-    AngleUnit, ComplexDomain, DEFAULT_MAX_DEPTH, Domain, ExactDomain, FloatDomain, MAX_ROOT_BITS,
-    Number, Settings, evaluate, parse,
+    AngleUnit, ComplexDomain, DEFAULT_MAX_DEPTH, Domain, Effort, ExactDomain, FloatDomain,
+    MAX_ROOT_BITS, Number, Scope, Settings, evaluate, parse,
 };
 
 /// The best of several runs, which is the one least disturbed by the system.
@@ -28,8 +28,15 @@ fn main() {
     println!("One value of a parsed function, as for graphs");
     for function in ["x^2-3x+1", "sin(x)/x+cos(2x)", "x^3/7-abs(x)*exp(-x)"] {
         let tree = parse::<FloatDomain>(function, DEFAULT_MAX_DEPTH).unwrap();
+        // Hidden, or the compiler builds them into the evaluator, which it cannot do in
+        // the application.
+        let scope = Scope {
+            angle: black_box(AngleUnit::Rad),
+            variables: black_box(&|_| Some(1.37)),
+            effort: &Effort::default(),
+        };
         time(function, 100_000, || {
-            let value = tree.eval::<FloatDomain>(AngleUnit::Rad, &|_| Some(black_box(1.37)));
+            let value = tree.eval::<FloatDomain>(&scope);
             let _ = black_box(value);
         });
     }
@@ -89,6 +96,39 @@ fn main() {
         time_long_line::<ExactDomain>(part, &variables);
     }
 
+    println!("Derivatives, next to what they are taken of");
+    for line in [
+        "(2/3)^3/3",
+        "deriv(x^3/3,x,2/3)",
+        "deriv(x^3/3,x,2/3,2)",
+        "sin(1)*exp(-1)",
+        "deriv(sin(x)*exp(-x),x,1)",
+        "deriv(sin(x)*exp(-x),x,1,2)",
+    ] {
+        time_line::<FloatDomain>(line, "float");
+        time_line::<ExactDomain>(line, "exact");
+    }
+
+    println!("The slowest derivatives of 1024 characters, exact");
+    let q = [("q", exact("3^6000/7^3400")), ("c", large([5, 7, 11], 9))];
+    for part in ["x/c+", "√x+", "x*x+"] {
+        let body = format!("{}1", part.repeat(1000 / part.chars().count()));
+        time_expression::<ExactDomain>(part, &format!("deriv({body},x,q,2)"), &q);
+    }
+
+    println!("Integrals: smooth, singular, periodic, of each other, and without a value");
+    for line in [
+        "integral(x^2,x,0,1)",
+        "integral(e^(-x^2),x,-8,8)",
+        "integral(x^-0.9,x,0,1)",
+        "integral(sin(1000x),x,0,10)",
+        "integral(integral(e^(-x^2-y^2),x,-5,5),y,-5,5)",
+        "integral(1/x,x,-1,2)",
+        "integral(integral(integral(integral(sin(9x*y*z*t),x,0,9),y,0,9),z,0,9),t,0,9)",
+    ] {
+        time_expression::<ExactDomain>(line, line, &[]);
+    }
+
     println!("Complex input lines");
     for line in [
         "(1+i)^2",
@@ -132,10 +172,21 @@ fn time_line<D: Domain>(line: &str, domain: &str) {
 }
 
 /// `part` as often as a line has room for.
-fn time_long_line<D: Domain<Value = Number>>(part: &str, variables: &[(&str, Number)]) {
+fn time_long_line<D: Domain<Constant = Number, Value = Number>>(
+    part: &str,
+    variables: &[(&str, Number)],
+) {
     let line = format!("{}1", part.repeat(1023 / part.chars().count()));
-    time(part, 1, || {
-        let value = evaluate::<D>(&line, Settings::default(), &|name| {
+    time_expression::<D>(part, &line, variables);
+}
+
+fn time_expression<D: Domain<Constant = Number, Value = Number>>(
+    name: &str,
+    line: &str,
+    variables: &[(&str, Number)],
+) {
+    time(name, 1, || {
+        let value = evaluate::<D>(line, Settings::default(), &|name| {
             let variable = variables.iter().find(|(known, _)| *known == name);
             variable.map(|(_, value)| value.clone())
         });

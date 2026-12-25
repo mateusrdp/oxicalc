@@ -4,7 +4,9 @@
 //! then finishes inside that bracket. When Newton stalls, a widening search
 //! around the guess looks for a sign change instead.
 
-use oxicalc_core::{AngleUnit, BinaryOp, CalcError, Expr, FloatDomain, Settings, parse};
+use oxicalc_core::{
+    AngleUnit, BinaryOp, CalcError, Effort, Expr, FloatDomain, Scope, Settings, parse,
+};
 
 use super::roots::{Root, brent};
 
@@ -41,10 +43,15 @@ pub fn solve_equation(
     angle: AngleUnit,
     guess: f64,
     bounds: (f64, f64),
+    effort: &Effort,
 ) -> Option<Root> {
     let f = |x: f64| {
         equation
-            .eval::<FloatDomain>(angle, &|_| Some(x))
+            .eval::<FloatDomain>(&Scope {
+                angle,
+                variables: &|_| Some(x),
+                effort,
+            })
             .ok()
             .filter(|y| y.is_finite())
     };
@@ -172,6 +179,7 @@ mod tests {
             AngleUnit::Rad,
             guess,
             bounds.unwrap_or((f64::NEG_INFINITY, f64::INFINITY)),
+            &Effort::default(),
         )
     }
 

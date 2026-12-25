@@ -99,6 +99,7 @@ const GRAPH: &[&[Key]] = &[
     ],
     &[
         tool("TRACE", Command::Trace),
+        tool("AREA", Command::Area),
         action("ZOOM +", Command::ZoomIn, KeyRole::Function),
         action("ZOOM −", Command::ZoomOut, KeyRole::Function),
         action("RESET", Command::ZoomReset, KeyRole::Function),
@@ -111,6 +112,7 @@ const SCIENTIFIC: &[Key] = &[
     typed("ln", "ln("),
     typed("log", "log("),
     typed("exp", "exp("),
+    typed("deriv", "deriv("),
 ];
 const FULL: &[&[Key]] = &[
     SCIENTIFIC,
@@ -121,6 +123,7 @@ const FULL: &[&[Key]] = &[
         typed("10^", "10^("),
         typed("ⁿ√", "nthroot("),
         operator("!", "!"),
+        typed("integral", "integral("),
     ],
     &[
         operator("nPr", "nPr"),
@@ -132,10 +135,11 @@ const FULL: &[&[Key]] = &[
     ],
 ];
 /// What the rows of `FULL` gain when results can be complex. Three rows of up to eight
-/// keys still suit a finger on the smallest phone, and a fourth row would not.
+/// keys still suit a finger on the smallest phone, and a fourth row would not. That is one
+/// place too few, so 10ˣ, which three other keys type, makes room.
 const COMPLEX: &[&[Key]] = &[
-    &[typed("i", "i"), typed("conj", "conj(")],
-    &[typed("arg", "arg(")],
+    &[typed("i", "i")],
+    &[typed("arg", "arg("), typed("conj", "conj(")],
     &[typed("real", "real("), typed("imag", "imag(")],
 ];
 const EXTRA_SCIENTIFIC: &[Key] = &[
@@ -145,6 +149,7 @@ const EXTRA_SCIENTIFIC: &[Key] = &[
     typed("ⁿ√", "nthroot("),
     typed("abs", "abs("),
     typed("round", "round("),
+    typed("integral", "integral("),
 ];
 
 /// What a key shows. Its label is its name, which is a word where the symbol does
@@ -185,6 +190,9 @@ fn symbol(label: &'static str) -> &'static str {
         "TABLE" => "▦",
         "PLOT" => "∿",
         "TRACE" => "⌖",
+        "AREA" => "∫",
+        "deriv" => "d/dx",
+        "integral" => "∫",
         "ZOOM +" => "+",
         "ZOOM −" => "−",
         "RESET" => "1:1",
@@ -268,6 +276,7 @@ impl Keypad {
             rows.extend(FULL.iter().map(|row| specs(row)));
             if complex {
                 for (row, keys) in rows[functions..].iter_mut().zip(COMPLEX) {
+                    row.retain(|key| key.label != "10^");
                     row.extend(specs(keys));
                 }
             }
@@ -277,9 +286,11 @@ impl Keypad {
             spec(&STORE),
             spec(&RECALL),
             spec(&EXACT),
-            wide(&tool("SOLVER", Command::Solver), 1.2),
-            wide(&tool("POLY", Command::Poly), 1.1),
-            enter("ENTER"),
+            spec(&typed("x", "x")),
+            spec(&tool("SOLVER", Command::Solver)),
+            spec(&tool("POLY", Command::Poly)),
+            // Narrower than elsewhere: all other keys keep the width of a finger.
+            named("ENTER", NamedKey::Return, KeyRole::Primary, 1.9),
         ]);
         Self::new(rows)
     }
@@ -506,6 +517,7 @@ pub fn graph_key(text: &str) -> Option<Command> {
         "0" => Command::ZoomReset,
         "s" => Command::ZoomStandard,
         "t" => Command::Trace,
+        "a" => Command::Area,
         _ if is(NamedKey::LeftArrow) => Command::Left,
         _ if is(NamedKey::RightArrow) => Command::Right,
         _ if is(NamedKey::PageUp) => Command::PageUp,

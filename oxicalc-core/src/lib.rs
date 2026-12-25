@@ -6,19 +6,24 @@
 //!
 //! [`FloatDomain`] computes with `f64` and suits methods that evaluate a tree
 //! thousands of times. [`ExactDomain`] keeps fractions, square roots and multiples of π
-//! exact. [`ComplexDomain`] adds complex numbers to it.
+//! exact. [`ComplexDomain`] adds complex numbers to it. Derivatives and integrals work in
+//! all of them, within the bounds of an [`Effort`].
 
+mod calculus;
 mod domain;
+mod dual;
 mod error;
 mod eval;
 mod exact;
 mod function;
 mod parser;
+mod quadrature;
 mod tokenizer;
 
+pub use calculus::{Calculus, Operation, Order};
 pub use domain::{AngleUnit, Domain, FloatDomain};
 pub use error::CalcError;
-pub use eval::Variables;
+pub use eval::{Effort, Scope, Variables};
 pub use exact::{
     Complex, ComplexDomain, ExactDomain, Imaginary, Integer, MAX_BITS, MAX_ROOT_BITS, MAX_TERMS,
     Number, Rational, Surd, Term,
@@ -43,11 +48,17 @@ impl Default for Settings {
     }
 }
 
-/// Parse and evaluate `input` in domain `D`, resolving names through `variables`.
+/// Parse and evaluate `input` in domain `D`, resolving names through `variables`, with an
+/// [`Effort`] of its own.
 pub fn evaluate<D: Domain>(
     input: &str,
     settings: Settings,
     variables: Variables<D::Value>,
 ) -> Result<D::Value, CalcError> {
-    parse::<D>(input, settings.max_depth)?.eval::<D>(settings.angle, variables)
+    let scope = Scope {
+        angle: settings.angle,
+        variables,
+        effort: &Effort::default(),
+    };
+    parse::<D>(input, settings.max_depth)?.eval::<D>(&scope)
 }

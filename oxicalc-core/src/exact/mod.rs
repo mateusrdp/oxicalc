@@ -20,8 +20,10 @@ pub use integer::Integer;
 pub use rational::Rational;
 pub use surd::{Surd, Term};
 
+use crate::calculus::{self, Calculus, Operation};
 use crate::domain::{AngleUnit, Domain, FloatDomain};
 use crate::error::CalcError;
+use crate::eval::Scope;
 use crate::function::Function;
 use crate::parser::{BinaryOp, UnaryOp};
 use Number::{Exact, Float, Pi, Root};
@@ -174,6 +176,7 @@ impl fmt::Display for Number {
 pub struct ExactDomain;
 
 impl Domain for ExactDomain {
+    type Constant = Number;
     type Value = Number;
 
     fn literal(text: &str) -> Option<Number> {
@@ -189,6 +192,23 @@ impl Domain for ExactDomain {
 
     fn e() -> Option<Number> {
         FloatDomain::e().map(Number::Float)
+    }
+
+    fn constant(constant: &Number) -> Number {
+        constant.clone()
+    }
+
+    fn integer(value: i32) -> Number {
+        Exact(i64::from(value).into())
+    }
+
+    fn sign(x: &Number) -> Result<Ordering, CalcError> {
+        match x {
+            Exact(x) | Pi(x) => Ok(x.cmp(&Rational::ZERO)),
+            Root(x) => Ok(x.sign()),
+            Float(x) => FloatDomain::sign(x),
+            Number::Complex(_) => Err(CalcError::NonReal),
+        }
     }
 
     fn unary(op: UnaryOp, x: &Number) -> Result<Number, CalcError> {
@@ -229,6 +249,33 @@ impl Domain for ExactDomain {
             _ => FloatDomain::call(function, &[real(&args[0])?], angle),
         };
         result.map(Number::Float)
+    }
+
+    fn calculus(calculus: &Calculus<Number>, scope: &Scope<Number>) -> Result<Number, CalcError> {
+        real_calculus::<Self>(calculus, scope)
+    }
+}
+
+/// Derivatives and integrals of real functions. Only where they are taken, or from where
+/// to where, is evaluated in `D`.
+fn real_calculus<D: Domain<Constant = Number, Value = Number>>(
+    calculus: &Calculus<Number>,
+    scope: &Scope<Number>,
+) -> Result<Number, CalcError> {
+    match &calculus.operation {
+        Operation::Derivative { order, at } => {
+            let at = at.eval::<D>(scope)?;
+            calculus::derivative::<ExactDomain>(&calculus.function, *order, at, scope)
+        }
+        // Thousands of values are only fit for floats.
+        Operation::Integral { from, to } => {
+            let from = real(&from.eval::<D>(scope)?)?;
+            let to = real(&to.eval::<D>(scope)?)?;
+            let mut function = calculus.function.clone();
+            function.bind(scope.variables);
+            let scope = scope.with_variables(&|_| None);
+            calculus::integral(&function.try_map(&real)?, from, to, &scope).map(Float)
+        }
     }
 }
 

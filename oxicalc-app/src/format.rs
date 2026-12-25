@@ -164,6 +164,9 @@ pub fn err_message(err: &CalcError) -> &'static str {
         CalcError::UnknownIdentifier { .. } | CalcError::UnsupportedConstant { .. } => {
             "ERR: UNDEFINED"
         }
+        CalcError::NoDerivative => "ERR: NO DERIVATIVE",
+        CalcError::NestedDerivative => "ERR: NESTED DERIVATIVE",
+        CalcError::NoConvergence => "ERR: NO CONVERGENCE",
         CalcError::ExpressionTooDeep { .. } => "ERR: EXPRESSION TOO DEEP",
         CalcError::WrongArgumentCount { .. } => "ERR: ARGUMENT",
         CalcError::EmptyExpression

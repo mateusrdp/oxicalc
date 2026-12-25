@@ -2,7 +2,9 @@
 
 use std::path::Path;
 
-use oxicalc_core::{CalcError, ComplexDomain, ExactDomain, Expr, FloatDomain, Number, parse};
+use oxicalc_core::{
+    CalcError, ComplexDomain, Domain, Effort, ExactDomain, Expr, FloatDomain, Number, Scope, parse,
+};
 
 use crate::config::Config;
 use crate::constants;
@@ -25,6 +27,9 @@ pub struct Model {
     pub history: History,
     /// The last finite result, which expressions refer to as `ans`.
     pub ans: Option<Number>,
+    /// What derivatives and integrals may still take until the next command. A panel can
+    /// hold hundreds of them.
+    pub effort: Effort,
 }
 
 impl Model {
@@ -40,20 +45,32 @@ impl Model {
             graph,
             history: History::default(),
             ans: None,
+            effort: Effort::default(),
         }
     }
 
     /// Evaluate with the current settings, `ans` and the stored variables.
     pub fn evaluate(&self, expression: &str) -> Result<Number, CalcError> {
-        let (settings, variables) = (self.config.evaluation(), |name: &str| self.value_of(name));
         if self.config.is_complex() {
-            return oxicalc_core::evaluate::<ComplexDomain>(expression, settings, &variables);
+            return self.evaluate_in::<ComplexDomain>(expression);
         }
-        match oxicalc_core::evaluate::<ExactDomain>(expression, settings, &variables)? {
+        match self.evaluate_in::<ExactDomain>(expression)? {
             // A variable or `ans` from when complex results were on.
             Number::Complex(_) => Err(CalcError::NonReal),
             value => Ok(value),
         }
+    }
+
+    fn evaluate_in<D: Domain<Constant = Number, Value = Number>>(
+        &self,
+        expression: &str,
+    ) -> Result<Number, CalcError> {
+        let settings = self.config.evaluation();
+        parse::<D>(expression, settings.max_depth)?.eval::<D>(&Scope {
+            angle: settings.angle,
+            variables: &|name| self.value_of(name),
+            effort: &self.effort,
+        })
     }
 
     /// Parse a function of x. Everything else it refers to is filled in now. It is
@@ -155,6 +172,7 @@ impl Model {
 mod tests {
     use super::*;
     use crate::config::{ComplexResults, INPUT_LENGTH_LIMIT};
+    use crate::form::MAX_TEXT;
 
     fn model() -> Model {
         let mut config = Config::default();
@@ -168,6 +186,7 @@ mod tests {
             plot: Plot::default(),
             history: History::default(),
             ans: Some(2.0.into()),
+            effort: Effort::default(),
         }
     }
 
@@ -202,8 +221,12 @@ mod tests {
             v.set("a", 3.0.into());
         });
         let function = model.function("a*X+ans").unwrap();
-        let at = |x| function.eval::<FloatDomain>(oxicalc_core::AngleUnit::Rad, &|_| Some(x));
-        assert_eq!(at(10.0), Ok(32.0));
+        let value = function.eval::<FloatDomain>(&Scope {
+            angle: oxicalc_core::AngleUnit::Rad,
+            variables: &|_| Some(10.0),
+            effort: &Effort::default(),
+        });
+        assert_eq!(value, Ok(32.0));
         assert!(model.function("x+b").is_err());
     }
 
@@ -235,10 +258,20 @@ mod tests {
         }
     }
 
-    /// The largest limits must not let any input overflow the stack.
+    /// The largest limits must not let any input overflow the stack. The main thread of iOS
+    /// has 1 MB. Without optimization, stack frames are three to four times as large.
     #[test]
     fn longest_inputs_fit_the_stack() {
-        let model = model();
+        let thread = std::thread::Builder::new().stack_size(1 << 22);
+        thread
+            .spawn(evaluate_longest_inputs)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn evaluate_longest_inputs() {
+        let mut model = self::model();
         let sum = format!("1{}", "+1".repeat(INPUT_LENGTH_LIMIT / 2 - 1));
         assert_eq!(model.number(&sum), Ok((INPUT_LENGTH_LIMIT / 2) as f64));
         let postfix = format!("1{}", "%".repeat(INPUT_LENGTH_LIMIT - 1));
@@ -247,5 +280,19 @@ mod tests {
         assert_eq!(model.number(&roots), Ok(1.0));
         let nested = "sin(".repeat(INPUT_LENGTH_LIMIT / 4);
         assert!(model.evaluate(&nested).is_err());
+        // Slopes of slopes are the largest values, and panels take the longest lines.
+        let chain = "%".repeat(INPUT_LENGTH_LIMIT / 2);
+        assert_eq!(model.number(&format!("deriv(x{chain},x,1,2)")), Ok(0.0));
+        let sum = format!("1{}", "+1".repeat(MAX_TEXT / 2 - 1));
+        assert!(model.number(&sum).is_err());
+        let nested = |start: &str, end: &str, count| {
+            format!("{}x{}", start.repeat(count), end.repeat(count))
+        };
+        let sines = nested("sin(", ")", 200);
+        assert!(model.number(&format!("deriv({sines},x,1,2)")).is_ok());
+        let integrals = nested("integral(", ",x,0,1)", 50);
+        assert_eq!(model.number(&integrals), Err("ERR: NO CONVERGENCE".into()));
+        model.effort = Effort::default();
+        assert_eq!(model.number(&nested("deriv(x*", ",x,1,2)", 50)), Ok(0.0));
     }
 }

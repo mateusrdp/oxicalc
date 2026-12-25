@@ -15,6 +15,10 @@ export struct Tick {
 // Everything on the plot. Places are fractions of its size.
 export struct GraphScene {
     lines: [PlotLine],
+    // What is shaded, with the slots of the functions.
+    areas: [PlotLine],
+    // What the lines do not show.
+    warning: string,
     columns: [Tick],
     rows: [Tick],
     axis-x: float,
@@ -39,6 +43,7 @@ component Label inherits Text {
 
 component PlotView inherits Rectangle {
     in property <GraphScene> scene;
+    in property <string> note;
     // Fractions of the plot's size.
     callback drag(float, float);
     callback zoom(float, float, float);
@@ -75,6 +80,15 @@ component PlotView inherits Rectangle {
         background: Theme.muted;
     }
 
+    for area in root.scene.areas: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: area.commands;
+        fill: Theme.curve(area.slot).with-alpha(30%);
+    }
+
     for line in root.scene.lines: Path {
         width: 100%;
         height: 100%;
@@ -108,6 +122,30 @@ component PlotView inherits Rectangle {
         border-width: 2px;
         border-color: Theme.text;
         background: Theme.canvas;
+    }
+
+    // Over the plot and not above it, which would move the curve away from the finger that
+    // has just tapped it.
+    VerticalLayout {
+        x: 4px;
+        y: parent.height - self.height - 4px;
+        height: self.preferred-height;
+        width: min(self.preferred-width, parent.width - 8px);
+
+        for text[i] in [root.note, root.scene.warning]: Rectangle {
+            visible: text != "";
+            background: Theme.canvas.with-alpha(80%);
+            border-radius: Theme.radius;
+
+            if text != "": Text {
+                width: 100%;
+                text: text;
+                color: i == 0 ? Theme.text : Theme.error;
+                font-family: Theme.font;
+                font-size: 15px;
+                overflow: elide;
+            }
+        }
     }
 
     pinch := ScaleRotateGestureHandler {
@@ -267,6 +305,8 @@ component TableView inherits Rectangle {
 export component GraphView inherits Rectangle {
     in property <string> title;
     in property <string> detail;
+    // Lines of text on the plot.
+    in property <string> note;
     // The function the title is about, or -1.
     in property <int> slot: -1;
     in property <bool> is-error;
@@ -306,6 +346,7 @@ export component GraphView inherits Rectangle {
             if !root.table-open: PlotView {
                 width: 100%;
                 height: 100%;
+                note: root.note;
                 scene: root.scene(root.revision, self.width / 1px, self.height / 1px);
                 drag(right, down) => { root.drag(right, down); }
                 zoom(right, down, factor) => { root.zoom(right, down, factor); }
