@@ -14,6 +14,9 @@ use super::{MAX_RADICAND_BITS, MAX_ROOT_BITS, MAX_TERMS};
 /// nearly everything cancels.
 const MAX_DIVISOR_BITS: usize = 4 * MAX_ROOT_BITS;
 
+/// Leading bits of long coefficients that decide the nearest float, unless much cancels.
+const LEADING_BITS: usize = 192;
+
 /// Whole multiples of square roots over a common denominator, which is also how such
 /// a number is written. The rational part is the term with the radicand 1.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +34,25 @@ pub struct Surd {
 pub struct Term {
     pub coefficient: Integer,
     pub radicand: Integer,
+}
+
+impl Term {
+    /// Bounds of `2^precision` times the term, less than 2 apart.
+    fn enclose(&self, precision: usize) -> Enclosure {
+        let coefficient = &self.coefficient;
+        if self.radicand.is_one() {
+            let exact = coefficient.shifted_left(precision);
+            return (exact.clone(), exact);
+        }
+        let square = &(coefficient * coefficient) * &self.radicand;
+        let root = square.shifted_left(2 * precision).sqrt_floor();
+        let above = &root + &Integer::ONE;
+        if coefficient.is_negative() {
+            (-&above, -&root)
+        } else {
+            (root, above)
+        }
+    }
 }
 
 impl From<Rational> for Surd {
@@ -211,27 +233,41 @@ impl Surd {
     /// terms, whatever the size of the terms.
     pub(super) fn enclose(&self, precision: usize) -> Enclosure {
         let mut bounds = (Integer::ZERO, Integer::ZERO);
+        for term in &self.terms {
+            let (low, high) = term.enclose(precision);
+            bounds = (&bounds.0 + &low, &bounds.1 + &high);
+        }
+        bounds
+    }
+
+    /// Bounds of the numerator from the leading bits of long coefficients, which spares
+    /// the roots of the whole ones. `None` if they are not long.
+    fn enclose_leading(&self) -> Option<Enclosure> {
+        let coefficients = self.terms.iter().map(|term| term.coefficient.bits());
+        let dropped = coefficients.max()?.checked_sub(LEADING_BITS)?;
+        let unit = Integer::ONE.shifted_left(dropped);
+        let mut bounds = (Integer::ZERO, Integer::ZERO);
         for Term {
             coefficient,
             radicand,
         } in &self.terms
         {
-            let (low, high) = if radicand.is_one() {
-                let exact = coefficient.shifted_left(precision);
-                (exact.clone(), exact)
-            } else {
-                let square = &(coefficient * coefficient) * radicand;
-                let root = square.shifted_left(2 * precision).sqrt_floor();
-                let above = &root + &Integer::ONE;
-                if coefficient.is_negative() {
-                    (-&above, -&root)
-                } else {
-                    (root, above)
-                }
-            };
-            bounds = (&bounds.0 + &low, &bounds.1 + &high);
+            let floor = coefficient.div_mod(&unit).0;
+            let ceiling = &floor + &Integer::ONE;
+            let [low, high] = [floor, ceiling].map(|coefficient| {
+                let radicand = radicand.clone();
+                let term = Term {
+                    coefficient,
+                    radicand,
+                };
+                term.enclose(0)
+            });
+            bounds = (&bounds.0 + &low.0, &bounds.1 + &high.1);
         }
-        bounds
+        Some((
+            bounds.0.shifted_left(dropped),
+            bounds.1.shifted_left(dropped),
+        ))
     }
 
     /// The sign, as the order relative to zero.
@@ -249,9 +285,15 @@ impl Surd {
 
     /// The nearest `f64`, whatever cancels; infinite beyond its range.
     pub fn to_f64(&self) -> f64 {
-        match self.to_rational() {
-            Some(value) => value.to_f64(),
-            None => settle(
+        if let Some(value) = self.to_rational() {
+            return value.to_f64();
+        }
+        let ends = self.enclose_leading().map(|(low, high)| {
+            [low, high].map(|numerator| quotient(&numerator, &self.denominator))
+        });
+        match ends {
+            Some([low, high]) if low == high => low,
+            _ => settle(
                 &self.denominator,
                 |precision| Some(self.enclose(precision)),
                 quotient,

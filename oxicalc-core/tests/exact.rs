@@ -448,6 +448,17 @@ fn roots_are_bounded() {
     }
 }
 
+/// Too long to stay exact, but rounded only once. Source: Python's mpmath.
+#[test]
+fn long_roots_give_the_nearest_float() {
+    for (input, expected) in [
+        ("√7*(7^400/3^690)", 1770513608.365043),
+        ("(1+√2-√3)*(7^400/3^690)", 456497341.77573586),
+    ] {
+        assert_eq!(exact(input, AngleUnit::Rad), Ok(Number::Float(expected)));
+    }
+}
+
 /// Whatever is typed, numbers stay within the limit, and what would exceed it ends
 /// as a float at once instead of being computed first.
 #[test]
