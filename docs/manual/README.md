@@ -1,6 +1,6 @@
 # The OxiCalc manual
 
-For OxiCalc 0.10. In the app, **Setup → Manual** opens this page.
+For OxiCalc 0.11. In the app, **Setup → Manual** opens this page.
 
 ## Start here
 
@@ -19,6 +19,7 @@ Each chapter stands on its own. Go straight to the one you need.
 | | **ƒ σ** | [Statistics](scientific-statistics.md) | Lists, averages, regression, probability |
 | | **ƒ [ ]** | [Matrices](scientific-matrices.md) | Systems of equations, tables of numbers |
 | | **ƒ ∿** | [Graphs](scientific-graphs.md) | Plots, tracing, tables of values |
+| | **ƒ ∿ 3D** | [Graphs in 3D](scientific-surfaces.md) | Quantities that depend on two others |
 | Finance | **$** | [Finance mode](finance-mode.md) | Loans, savings, investments, depreciation, pricing |
 
 [Reference](reference.md): every operator, function, constant, shortcut and error message in one place.

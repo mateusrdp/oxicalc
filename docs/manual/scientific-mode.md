@@ -5,10 +5,10 @@ choose a topic:
 
 | Button | Topic | Chapter |
 |---|---|---|
-| **√** | Calculator | [Functions, exact results, constants, variables, solver, polynomials](scientific-calculator.md) |
+| **√** | Calculator | [Functions, exact results, constants, variables, solver, polynomials, derivatives, integrals](scientific-calculator.md) |
 | **σ** | Statistics | [Lists, summaries, regression, distributions](scientific-statistics.md) |
 | **[ ]** | Matrices | [Editor and operations](scientific-matrices.md) |
-| **∿** | Graphs | [Functions, window, tracing, table](scientific-graphs.md) |
+| **∿** | Graphs | [Functions, window, tracing, table](scientific-graphs.md), and [3D](scientific-surfaces.md) |
 
 The input line, the history, `ans` and the variables are shared by the first three topics, so you can carry a result from
 one to the next. The graph topic uses the display for the plot; the functions there can use `ans` and the variables.
@@ -60,12 +60,13 @@ These keys are there in the calculator, statistics and matrix topics.
 | **▶x** | **Ctrl+S** | Stores the last result in a variable | [Variables](scientific-calculator.md#variables) |
 | **x▶** | type the letter | Inserts a variable | [Variables](scientific-calculator.md#variables) |
 | **a/b** | **Ctrl+F** | Switches between exact and decimal results | [Exact results](scientific-calculator.md#exact-results) |
+| **x** | type it | The usual variable in derivatives and integrals | [Derivatives and integrals](scientific-calculator.md#derivatives-and-integrals) |
 | **x=?** | **Ctrl+E** | Equation solver | [Solving equations](scientific-calculator.md#solving-equations) |
 | **xⁿ** | **Ctrl+P** | Polynomials | [Polynomials](scientific-calculator.md#polynomials) |
 
 ## Compact or full keypad
 
-The calculator topic always shows every function key. In statistics, matrices and the editor of graph functions, Setup → Keypad
+The calculator topic always shows every function key, including those for [complex numbers](scientific-calculator.md#complex-numbers) while these are on; **10ˣ** then makes room for them and is typed `10^(`. In statistics, matrices and the editor of graph functions, Setup → Keypad
 decides: COMPACT leaves more room for the display, FULL shows all function keys. A function can be typed even when it has no
 key on screen.
 

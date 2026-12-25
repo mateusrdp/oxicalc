@@ -7,6 +7,7 @@ Choose **ƒ**, then **√**. This is the scientific calculator proper: write an 
 - [Exact results](#exact-results)
 - [Logarithms and exponentials](#logarithms-and-exponentials)
 - [Powers and roots](#powers-and-roots)
+- [Complex numbers](#complex-numbers)
 - [Counting: factorial, nPr, nCr](#counting-factorial-npr-ncr)
 - [Rounding, absolute value, minimum, maximum](#rounding-absolute-value-minimum-maximum)
 - [Exponents and notation](#exponents-and-notation)
@@ -14,6 +15,7 @@ Choose **ƒ**, then **√**. This is the scientific calculator proper: write an 
 - [Variables](#variables)
 - [Solving equations](#solving-equations)
 - [Polynomials](#polynomials)
+- [Derivatives and integrals](#derivatives-and-integrals)
 
 ## Before you start
 
@@ -131,7 +133,7 @@ For another base b, divide: log₂ 10 is `ln(10)/ln(2)`. Logarithms take numbers
 | **ⁿ√** | `nthroot(3,8)` | The third root of 8. First which root, then the number |
 
 `√` applies to the one number, name or parenthesis behind it: `√2^2` is (√2)² = 2. `nthroot` with an odd first number also takes negative numbers:
-`nthroot(3,-8)` is −2, whereas `(-8)^(1/3)` is `ERR: NONREAL ANS`.
+`nthroot(3,-8)` is −2, whereas `(-8)^(1/3)` is `ERR: NONREAL ANS`, or 1+√3i with [complex results](#complex-numbers).
 
 ### Example: a cube-shaped tank
 
@@ -144,6 +146,57 @@ For another base b, divide: log₂ 10 is `ln(10)/ln(2)`. Logarithms take numbers
 <img width="300" src="images/sci-roots.png" alt="nthroot(3,500) = 7.93700526">
 
 **The answer.** 7.94 dm, or 79.4 cm.
+
+## Complex numbers
+
+No real number has the square −4, so `sqrt(-4)` normally is `ERR: NONREAL ANS`. Complex numbers have such roots. Switch them on in
+**Setup** (**Ctrl+M**) under **Complex results**:
+
+| Choice | `sqrt(-4)` | `3+4i` | Meaning |
+|---|---|---|---|
+| OFF | `ERR: NONREAL ANS` | `ERR: UNDEFINED` | Real results only. `i` is a variable like any other |
+| a+bi | 2i | 3+4i | Real and imaginary part |
+| r∠θ | 2∠90° | 5∠53.13010235° | Distance from 0 and angle. The angle follows the angle unit; in radians it has no sign |
+
+While they are on, `i` is the imaginary unit. A value you stored in the variable `i` is kept, but hidden until you switch them off. The two forms differ in the display only:
+you type `3+4i` in both.
+
+The keypad of the calculator topic then has five more keys:
+
+| Key | Type | Meaning | For 3+4i |
+|---|---|---|---|
+| **i** | `i` | The imaginary unit | |
+| **z\*** | `conj(z)` | Conjugate: the imaginary part changes its sign | 3−4i |
+| **arg** | `arg(z)` | Angle, in the angle unit, above −180° and up to 180° | 53.1° |
+| **Re**, **Im** | `real(z)`, `imag(z)` | Real part, imaginary part | 3, 4 |
+| **\|x\|** | `abs(z)` | Distance from 0 | 5 |
+
+- **What takes complex numbers:** `+ - * / ^ %`, roots, `exp`, `ln`, `log`, `abs`, and the trigonometric functions with their inverses. Factorials, `nPr`, `nCr`,
+  `int`, `round`, `min` and `max` do not: `ERR: DOMAIN`.
+- **Each part is exact on its own.** With results set to **½**, `e^(iπ/3)` is 1/2+√3i/2.
+- **Several values.** A number has three cube roots, and infinitely many logarithms. You get the principal one, as in Mathematica and on a TI-84: `(-8)^(1/3)` is 1+√3i.
+  `nthroot(3,-8)` stays −2.
+- **Angles.** `sin`, `cos`, `tan` and their inverses use the angle unit for both parts. Powers of e always use radians, so `e^(iπ)` is −1 in degrees as well.
+- **Where they work:** on the input line, in `ans`, in variables and in the memory. Statistics, matrices, the solver and graphs calculate with real numbers.
+  [Polynomials](#polynomials) show their complex roots.
+
+### Example: the current through a coil
+
+**The setting.** The winding of a small motor has a resistance of 40 Ω and an inductance of 0.15 H. It is connected to 230 V at 50 Hz. How much current flows, and how much of
+it does work?
+
+**The solution.** With alternating current, a coil has the impedance R + 2πfL·i. Ohm's law holds as usual, I = U/Z. The angle of the result says by how much the current lags behind the
+voltage, and the cosine of that angle is the power factor.
+
+**With the calculator.** Setup → Complex results **r∠θ**, angles **360°**.
+
+1. Type `40+2π*50*0.15i` and press **Enter**.
+2. Type `230/ans` and press **Enter**.
+3. Type `cos(arg(ans))` and press **Enter**.
+
+<img width="300" src="images/sci-complex.png" alt="The three results: 61.81149562∠49.6745249°, 3.720990695∠-49.6745249° and 0.6471288164">
+
+**The answer.** The impedance is 61.8 Ω, and 3.72 A flow. The current lags by 50°, so only 65 % of it does work.
 
 ## Counting: factorial, nPr, nCr
 
@@ -314,7 +367,8 @@ This panel finds **all** real solutions of an equation like ax³ + bx² + cx + d
 - Coefficients can be fractions or calculations, such as `1/2`.
 - With results set to **½**, roots are written with radicals where possible. Quadratics always are, cubics and quartics often. Otherwise you see `≈` and a decimal.
 - *Factored* shows the polynomial as a product, with fractions and whole numbers only. *Irreducible over the rationals* means that this is not possible.
-- *No real roots* means that all solutions are complex.
+- *No real roots* means that all solutions are complex. With [complex results](#complex-numbers) switched on, you see them too, after the real ones: with the parts in exact form for
+  quadratics, and as decimals above.
 - Exact work is limited to degree 40. Larger polynomials, and those with irrational coefficients, are solved with decimals.
 
 ### Example: a box from a sheet of cardboard
@@ -331,3 +385,61 @@ This panel finds **all** real solutions of an equation like ax³ + bx² + cx + d
 <img width="300" src="images/sci-poly-form.png" alt="The panel with the coefficients 4, -100, 600, -1000"> <img width="300" src="images/sci-poly.png" alt="The card: 10-5√2, 5, 10+5√2 and the factored form 4(x-5)(x²-20x+50)">
 
 **The answer.** There are three solutions, and the sheet decides which make sense. Squares of 5 cm give a box of 20 × 10 × 5 cm. Squares of 2.93 cm give a wide, flat box that holds just as much. Squares of 17.07 cm do not fit on the sheet.
+
+### Example: does the door swing back and forth?
+
+**The setting.** A swing door with a closer follows the equation x″ + 4x′ + 13x = 0. Does it swing past the frame, and how fast?
+
+**The solution.** The behaviour follows from the solutions of r² + 4r + 13 = 0. Complex ones mean that it swings. The real part tells how quickly the movement dies down, and the imaginary part is
+the speed of the swinging in radians per second.
+
+**With the calculator.** Setup → Complex results **a+bi**. Press **xⁿ**, type `1, 4, 13` and press **✓**.
+
+<img width="300" src="images/sci-poly-complex.png" alt="The card: -2+3i and -2-3i, irreducible over the rationals">
+
+**The answer.** It swings, once in 2π/3 ≈ 2.1 seconds, and each second makes the swing e² ≈ 7 times smaller. You will hardly see the second one.
+
+## Derivatives and integrals
+
+| Key | Type | Gives |
+|---|---|---|
+| **d/dx** | `deriv(f,x,a)` | The slope of f where x is a: how fast f changes there |
+| | `deriv(f,x,a,2)` | The second derivative: how fast the slope changes |
+| **∫** | `integral(f,x,a,b)` | The integral of f from a to b: what adds up on the way |
+
+- **f** is any expression, such as `x^2+1`, and **x** the name of its variable. Any variable does, and a value stored in it is neither used nor changed. The **x** key is in the bottom row.
+- The result is a number, not a formula. `deriv(x^3,x,2)` is 12; OxiCalc does not tell you that the derivative is 3x².
+- **Derivatives have no error of their own.** They follow the rules of calculus and no step size, so they are exact where f is: with results set to **½**, `deriv(x^3/3,x,2/3)` is 4/9.
+- **Integrals are decimals** that are right to about ten digits. The ends may be singular, as in `integral(1/sqrt(x),x,0,1)`, and so may a point in between at which f has no value.
+- **Angles:** in formulas of calculus, sine and cosine are in radians, so choose **2π**. In degrees, `deriv(sin(x),x,0)` is π/180, the slope per degree.
+- Both can be used inside other expressions, integrals also inside of each other, and in [graphs](scientific-graphs.md#slope-and-area).
+
+### When there is no result
+
+| Message | Meaning |
+|---|---|
+| `ERR: NO DERIVATIVE` | f has a value there but no slope: the kink of `abs(x)` at 0, a jump of `int(x)` or `round(x)`, equal values in `min` and `max`, or a vertical tangent such as that of `sqrt(x)` at 0. Factorials, `nPr` and `nCr` of x have none anywhere |
+| `ERR: NESTED DERIVATIVE` | The derivative of a derivative or an integral that depends on the same x. For a second derivative, use the fourth value |
+| `ERR: NO CONVERGENCE` | The integral is infinite, as that of `1/x` from 0, or would take too long. Splitting it at difficult places can help |
+| `ERR: NONREAL ANS` | f is not real there. Both work with real numbers only, also with [complex results](#complex-numbers) |
+
+- At a kink, OxiCalc looks at the parts and not at the whole. `x*abs(x)` has the slope 0 at 0, but you get `ERR: NO DERIVATIVE`.
+- A peak that is very narrow for the interval can be missed: `integral(e^(-(x-300)^2),x,0,5000)` gives 0, because no point that was looked at is near 300. Choose limits near what you want to measure, or look at the [graph](scientific-graphs.md) first.
+- Infinite limits are not possible. Use a large one, and compare with a larger one.
+
+### Example: a cooling drink and a draining tank
+
+**The setting.** The drink from [above](#example-four-questions-from-science) is at 4 + 18·e^(−0.05·t) degrees after t minutes. How fast does it cool at the start, and how fast after half an hour?
+And: a tank drains at 40·e^(−t/20) + 5 litres a minute. How much runs out within an hour?
+
+**The solution.** The speed of cooling is the derivative of the temperature. What runs out is the integral of the flow over the time.
+
+**With the calculator.** Results **0.5**.
+
+1. Press **d/dx** and type `4+18exp(-0.05x),x,0)`. Press **Enter**.
+2. Press **↑**, change the 0 to 30, and press **Enter**.
+3. Press **∫**, type `40exp(-x/20)+5,x,0,60)` and press **Enter**.
+
+<img width="300" src="images/sci-calculus.png" alt="The three results: -0.9, -0.2008171441 and 1060.170345">
+
+**The answer.** It cools by 0.9 degrees a minute at first, and by 0.2 after half an hour. 1060 litres run out.

@@ -1164,3 +1164,356 @@ keypad's keys.
   `i-slint-backend-testing` (feature `renderer-software`). Xvfb and injected key presses were used
   before for single pictures; they need waiting times and cannot click a key by its name.
 - `png` writes them. It is a dev-dependency that Slint already brings along.
+
+## D-080 — Complex results are a setting (accepted, 2026-12-25)
+
+- SETUP has "Complex results": off (the default), a+bi, r∠θ. It is `complex_results` in
+  `config.toml`; files without it load as off.
+- **It holds in every mode**, like the angle unit. The keys for complex numbers are only in
+  the calculator topic; basic and finance mode have no keys that need explaining (D-058).
+- **On, `i` is the imaginary unit.** A variable `i` stays in the file but cannot be read,
+  stored or recalled. In graphs and the solver, which are real, `i` is then undefined rather
+  than something else than on the input line.
+- **Off, a complex value left in a variable, the memory or `ans` is refused** with ERR:
+  NONREAL ANS. It is still shown, and can be stored, so nothing is lost.
+- `conj`, `real`, `imag` and `arg` work on real numbers in every setting and in graphs. They
+  were unknown names before, so no input changes its meaning. Offering them only sometimes
+  would have needed a list of functions per domain.
+- The result line now follows changes made in SETUP, as it did for the header's buttons.
+  The history always had.
+
+## D-081 — Complex numbers are pairs of real `Number`s (accepted, 2026-12-25)
+
+- **`Number::Complex`, boxed**, so a value keeps its 40 bytes. Each part is exact or a float
+  on its own. The alternative, one kind for both parts, would turn 1/2+0.7i into decimals.
+- **An exact zero is nothing**, not a number that was rounded: times a float it is 0, plus a
+  float it is that float. Otherwise `i·e` would have a real part of 0.0, and 1/2+0.7i would
+  lose its 1/2 when it is read back.
+- **`ComplexDomain` asks the operands, not the result**, whether `ExactDomain` can answer:
+  the square root of a negative number, the logarithm of one, and so on. Trying first, as
+  planned, is not safe: floats round √(−10⁻⁴⁰⁰) to 0 and (−10⁴⁰⁰)^½ to infinity.
+- **Overflow of one part is an overflow of the number**, so no part is ever NaN.
+- **`ExactDomain` and `FloatDomain` refuse a complex operand** with the new error `NonReal`.
+  NaN alone was not enough: `min(NaN, 1)` is 1 and `NaN^0` is 1. Functions for graphs are
+  checked for complex variables when they are parsed.
+- **`Domain::imaginary_unit`** returns `None` by default; the parser then leaves `i` alone.
+- **Cost for real numbers:** 0.5 % more instructions in the exact domain and none in the
+  float one (callgrind). The difference in time is below what the benchmark can tell.
+
+## D-082 — Principal values and their formulas (accepted, 2026-12-25)
+
+- **Cuts and sides are Mathematica's**, which mpmath, DLMF and the TI-84 share: on a cut, a
+  function continues from the side reached counter-clockwise around its end. There are no
+  signed zeros, so the sides cannot be told apart by −0.
+- **Powers** with whole exponents use repeated squaring, half ones the square root first;
+  both stay exact. Others use the polar form, where the angle is an exact multiple of π if
+  the tables know it: (−8)^⅓ = 1+√3i.
+- **e is the float nearest to it.** A complex power of exactly that float is taken as `exp`,
+  which makes `e^(i*pi)` −1. An exact kind for e would have touched every operation for the
+  sake of this one.
+- **asin, acos and atan** use Kahan's formulas (1987) on floats, tan a form without overflow,
+  and ln|z| near 1 `ln_1p` of |z|²−1.
+- **Trigonometric functions use the angle unit for both parts**, so that a function and its
+  inverse undo each other. `exp`, `ln` and powers are always in radians.
+- `atan(±i)` is ERR: DOMAIN, like `ln(0)`. `arg(0)` is 0, as in Mathematica.
+- `nthroot` with an odd index keeps the real root of a negative number.
+- **Checked** against mpmath at 300 bits: 45 000 random expressions, in both angle units. The
+  only differences were points on a cut, where mpmath rounds π to one side and this does not,
+  and expressions that contain an infinity.
+
+## D-083 — Long exact numbers are faster (accepted, 2026-12-25)
+
+Looking for the slowest complex line turned up real ones that took up to 2.2 s: `√s+` or
+`a*p+`, repeated, with variables near the limits. Both causes are fixed for all domains:
+
+- Converting a long sum of roots to a float took the root of every whole coefficient. The
+  leading 192 bits decide it, unless much cancels; then the old way follows. The float is the
+  same.
+- Taking a prime out of 3^6300 divided 6300 times. It now takes 32 at a time.
+
+The slowest line of 1024 characters found takes 0.3 s with complex numbers and 0.22 s with
+real ones on two cloud cores, with variables made for the purpose. At the default length of
+256 characters it is a quarter of that.
+
+## D-084 — How complex numbers are written (accepted, 2026-12-25)
+
+- **As by hand:** `3+4i`, `-i`, `1/2+√3i/2`, `(1+√5)i/2`. The engine reads all of it with the
+  existing rules, because `i` is a name and names multiply.
+- **Each part follows the a/b key and the number format on its own**, so 1/3+2.718281828i can
+  be seen: the first part is exact, the second is not (D-068).
+- **r∠θ only exists on the screen.** In degrees the angle has a °. Real numbers stay as they
+  are. Should r be too large for a float, a+bi is shown.
+- **In files, complex numbers are text**, `"3+4i"`. Floats in them always have a point or an
+  exponent, and reading takes such numbers as floats, which is already the rule for numbers
+  outside of quotes. Without it 0.1i would come back as an exact 1/10. This is
+  `Number::from_str`, next to `Display`. No text written by earlier versions has a point.
+- **Keys:** `i`, z*, arg, Re and Im join the three rows of functions while the setting is on.
+  Eight keys in a row are 33 px wide on the smallest phone on its side, the width of the
+  header's buttons there (D-077). A row of their own would have pushed the keys below the
+  31 px height that D-063 allows.
+
+## D-085 — Complex roots of polynomials (accepted, 2026-12-25)
+
+Replaces "real roots only" of D-035 and D-069 while complex results are on.
+
+- **Quadratic factors** are solved by the formula in `ComplexDomain`, also with coefficients
+  such as √2.
+- **Higher ones** numerically, with the method of Aberth and Ehrlich and Bini's starting points:
+  all roots at once, 150 lines. The eigenvalues of nalgebra were the alternative; they lose
+  digits when the coefficients differ much in size, and their iteration has no limit by default.
+- Roots are taken from the factors, so each is simple. On 1500 random polynomials up to
+  degree 30 the largest error was 1.1·10⁻¹⁴, relative to mpmath.
+- Repeated roots of polynomials that cannot be factored have fewer digits and are marked, as
+  the real ones are. Two copies are recognized by the point between them being a root, too.
+- **Degree 200 is the limit**, about 5 ms. The card says so above it.
+- The complex floats are nalgebra's, which is there anyway.
+
+## D-086 — `deriv` and `integral` are a node of their own (accepted, 2026-12-25)
+
+- **`Expr::Calculus`**, boxed, so the other nodes keep their size: a function (a body and the name
+  of its variable) and an operation (a derivative with order and place, or an integral with its
+  limits). `Domain::calculus` gets the node; `Domain::call` still only sees values.
+- **The name is bound in the body only.** `bind` and `check_variables` skip it there, and
+  evaluating looks names up from the inside out: in `integral(x,x,0,x)` the limit is the outer x.
+  Any variable name will do, but no constant and not `i` while it is the imaginary unit.
+- **Mistakes are syntax errors with a place**, not `ERR: ARGUMENT`: the second argument is a name
+  and no value, so the caret can go to it. The order has to be written as `1` or `2`.
+- **`Domain::Constant`** is new: what a tree holds. It is the value itself except in `Dual`, which
+  evaluates the tree of the domain below it without copying it.
+- `eval` takes a `Scope`: angle unit, variables and effort. An ordinary graph takes 6 to 12 % fewer
+  instructions per value than in v0.11, because calls with two arguments left the evaluator's
+  frame. Exact lines take the same, within 0.5 % (callgrind).
+
+## D-087 — Derivatives by dual numbers (accepted, 2026-12-25)
+
+- **`Dual<D>`** carries a slope along and works with the operations of `D`, so slopes are exact
+  where the domain is. `Dual<Dual<D>>` gives the second derivative; formulas of its own would have
+  been a second set to test. Three new functions of `Domain` are enough: `constant`, `integer` and
+  `sign`.
+- **A slope that is missing** means "does not depend on the variable". Counting it as 0 would
+  refuse `x*5!`, and calculate more.
+- **`Dual` does not calculate derivatives**, or its type would contain itself. A derivative or an
+  integral inside of one is evaluated by `D` if it does not depend on the variable, and is
+  ERR: NESTED DERIVATIVE otherwise. That includes derivatives of integrals (out of scope).
+- **Per degree** in degrees: `deriv(sin(x),x,0)` is π/180. The function is the one that is typed.
+- **Cost:** 1.2 µs instead of 0.6 for an exact line, 1.9 for the second derivative. The slowest
+  line of 1024 characters found takes 0.22 s, less than the slowest without a derivative (D-083).
+
+## D-088 — No slope is an error (accepted, 2026-12-25)
+
+- ERR: NO DERIVATIVE at 0 for `abs` and `arg`, at whole numbers for `int`, halfway for `round`,
+  where both are equal for `min` and `max`, and wherever the function has a value and the rule
+  fails, as at the vertical tangent of √x. If the function has no value, its own error is shown.
+- Between their jumps, `int` and `round` are constant, and so is their slope of 0.
+- `n!`, nPr and nCr of the variable have no derivative. The gamma function would be one, but they
+  are only defined for whole numbers here.
+- **The parts decide, not the whole.** x·|x| at 0 is refused although it has a slope. Telling such
+  cases apart needs limits, and a guess is worse than an error.
+- At the end of the domain a value counts if the rule gives one: `deriv(x^1.5,x,0)` is 0.
+
+## D-089 — Both are real (accepted, 2026-12-25)
+
+With complex results on, everything inside of the body is calculated in `ExactDomain`, and a complex
+number on the way is ERR: NONREAL ANS. Only the place and the limits may be calculated with complex
+numbers. A complex derivative does not exist for `abs`, `conj`, `real`, `imag` and `arg`, and an
+integral between complex limits needs a path. `deriv(sqrt(x),x,-1)` therefore stays an error.
+
+## D-090 — Integrals: Gauss–Kronrod with a substitution (accepted, 2026-12-25)
+
+- **10 and 21 points with QUADPACK's error estimate**, on floats. All parts with more than the
+  average of the allowed error are halved in one round, which needs no priority queue.
+- **x = a + (b−a)·s²(3−s)/4** flattens both ends (Kahan's method for the HP-34C). ∫ 1/√x takes one
+  round; without it 66. Polynomials up to degree 9 are still exact.
+- **A point without a value** ends two new parts, with the substitution on both sides. sin(x)/x
+  and 1/√|x| across 0 work. More than ten such points mean that the function is not defined.
+- **Accepted** when the error is below 10⁻¹¹ of ∫|f|. Relative to the result, ∫ sin over a period
+  could never be. A result below 10⁻¹⁵ of ∫|f| is 0, for it has no correct digit.
+- **Refused** (ERR: NO CONVERGENCE) after 200 rounds, 2000 parts, or where a part is only 100 steps
+  between floats wide.
+- **Found by comparing with mpmath**, both wrong without an error at first, and both in QUADPACK's
+  method too: a jump just inside the end of a part, which no point sees (∫ of a step was off by
+  10⁻⁶), and a pole, which becomes a staircase and looks converged (∫ 1/x⁴ across 0 was 10⁴⁸). The
+  first is caught by comparing the ends with the polynomial through the points, the second by the
+  limit on the width.
+- **Known limits:** a peak much narrower than the interval can be missed, and 1/√|x−1/3| across 1/3
+  is refused, because no float is close enough to 1/3.
+
+## D-091 — Work is counted (accepted, 2026-12-25)
+
+- **`Effort`** is a number of steps, shared by everything that is calculated together: a command,
+  a whole panel, a whole solution. Each value of a function costs what its tree does, with more for
+  powers, factorials and nCr. A clock would give results that depend on the device.
+- **Input line and panels:** 50 million steps, 0.2 s on a cloud core. The app renews it with every
+  command.
+- **Plots:** 24 million steps for all curves and a relative error of 10⁻⁶. Each column of pixels
+  gets the same share of two thirds; what is between columns gets the rest. All columns are sampled
+  before looking between them. With one budget for all, the left half of `integral(1/t,t,1,x)`,
+  which diverges, left nothing for ln x on the right.
+- **Trace and table:** 250 000 steps and full precision for each number, less in a large table.
+- What does not converge is a gap in the curve, a message on the plot, and *no convergence* in trace
+  and table. *undefined* would be wrong for an integral that only takes too long.
+- **Measured:** ten curves of four nested integrals at 1800 pixels take 0.09 s, their table less
+  than 0.2 s.
+
+## D-092 — Slope and area in trace (accepted, 2026-12-25)
+
+- **dy/dx is shown whenever trace is on.** It costs a microsecond and needs no key.
+- **One key, ∫ or A**, starts the area at the cursor; moving the cursor changes it, on touch by
+  tapping. Limits typed into a panel, as on the TI-84, would have been a second way to do what
+  `integral` does.
+- The number is the integral from left to right, negative below the axis. Its name on the plot is
+  *area*, which more people know; the manual says how to leave the signs out.
+- The text is on the plot, not above it. A third line there would move the curve under the finger.
+- **Keys:** d/dx and ∫ join the rows of functions and `x` the bottom row, which had none although
+  both need it; = is narrower for it. With complex results on, 10ˣ gives up its place: 24 keys fit
+  three rows of the smallest phone, and it is three keys to type.
+
+## D-093 — The height of a tree is limited (accepted, 2026-12-25)
+
+- Evaluating recurses along flat chains too. A panel row of 8192 characters, `1+1+1…`, needed 3 MB
+  of stack, and iOS gives the main thread 1 MB. A tree may now be 1024 levels high, enough for the
+  longest input line, and a function in a derivative or an integral 512, because slopes of slopes
+  are four values.
+- The parser keeps the height of the last tree in one field. The deepest inputs take 0.5 MB.
+
+## D-094 — Surfaces are drawn by our own renderer into an `Image` (accepted, 2026-12-25)
+
+Milliseconds per frame for handing a picture over, on two cloud cores. "Empty" is the same window
+without a picture, so the difference is the hand-over. femtovg, the default, ran on Mesa's CPU
+driver, so a real GPU only gets faster. Each frame was asked for as soon as the last one was shown.
+
+| | Renderer | 400×500 | 1200×700 | 1800×900 |
+|---|---|---|---|---|
+| Empty | software | 0.1 | 0.5 | 1.0 |
+| RGBA, new buffer each time | software | 0.8 | 3.0 | 5.8 |
+| RGBA, two buffers in turns | software | 0.7 | 2.5 | 4.9 |
+| RGB | software | 0.4 | 1.4 | 2.6 |
+| Empty | femtovg | 1.0 | 2.9 | 5.4 |
+| RGBA, new buffer each time | femtovg | 1.5 | 6.1 | 11.6 |
+| RGBA, two buffers in turns | femtovg | 1.4 | 6.0 | 10.7 |
+| RGB | femtovg | 1.8 | 7.1 | 14.0 |
+
+Drawing 64×64 cells of 10·sin(r)/r on the same cores takes 0.7, 1.3 and 1.8 ms, and four such
+surfaces 2.6, 3.9 and 5.1 ms.
+
+- **On a real phone it could not be measured**: there is none here, and the emulators' times say
+  nothing about one. A phone's plot has about 1080×900 pixels, a little more than 1200×700.
+- **RGBA in two buffers that take turns.** The window still holds one while the next is drawn. RGB is
+  faster with the software renderer only and would need the box and its colours in the picture.
+- **No reduced quality while turning.** Four ordinary surfaces with the hand-over stay below 16 ms
+  even at 1800×900 without a GPU. Four with walls everywhere do not: tan(x)+y takes 14 ms there and
+  4·sin(5x)·cos(5y) 21 ms, plus the hand-over. Switching to a coarser picture would need to know when a gesture has ended, and the
+  surface would jump then.
+- **At most 1.62 million pixels**, which are 1800×900. Slint enlarges the picture of a larger plot.
+- **Each core draws a band of rows**, with threads from the standard library. That halves the time
+  on two cores. Bands share nothing, so there is nothing to lock.
+- **One sample per pixel.** Outlines are not smoothed. The lines on a surface are, because each
+  pixel knows its distance to the next one. Four samples would take three times as long.
+- **Parallel projection**: depth, brightness and place are linear over a triangle, and lengths can
+  be compared anywhere.
+- **The box is a `Path` behind the picture and its numbers are `Text`**: sharp, and in the colours of
+  the theme. Only its three far sides have lines, so none can be in front of a surface.
+- As for curves, the picture is asked for when a frame is drawn (D-050), without a timer.
+
+## D-095 — 3D has functions of its own (accepted, 2026-12-25)
+
+- **Z1–Z4 in an editor of their own**, with `x` and `y` open. `Model::function` gets the names that stay
+  open; in Y= that is still only `x`, and `y` the variable it has always been.
+- **A key 3D, and 2D there**, or `3` and `2` on the keyboard. A fifth topic would not have fit the
+  header's row (D-077), and one key that toggles would not say what it leads to.
+- **A window of its own**, x, y and z from −10 to 10. Zooming scales all three.
+- **`graph.toml`** gets `view` (`"2d"` or `"3d"`), `[[surfaces]]` and `[space]`. All of them may be missing, so
+  files of v0.12 load unchanged. As in 2D, the view reached by turning and zooming is not saved.
+- 3D has no table and no area; their keys are left out, and their shortcuts do nothing.
+
+## D-096 — Surfaces end at poles, jumps, gaps and the box (accepted, 2026-12-25)
+
+- **64×64 cells.** Along each edge between two corners, the rules of D-052 apply: a change that does
+  not shrink with the distance is a break, and where one side has no value, the end of the domain is
+  located. 20 halvings are enough, because a cell is ten pixels wide and not one.
+- **The top and the bottom of the box are ends too.** They are located on the function and not on the
+  triangle, which would make the opening around a pole jagged.
+- **One rule for every cell:** go around it, collect the points in the box, start a new piece at
+  every break. Whatever pieces come out are convex, so no table of cases is needed.
+- A hole of a single point, as in sin(r)/r, cannot be seen.
+- **Not noticed:** what fits between the corners, and jumps lower than 2.7 % of the box.
+- **Tested** against areas known by hand: the ground that a dome, a bowl, a wall and the space
+  between poles cover.
+
+## D-097 — Work is shared over the grid (accepted, 2026-12-25)
+
+- As in D-091, all surfaces share 24 million steps. Every corner may take the same part of two
+  thirds, all corners come first, and what is left is for looking between them. When that is used up,
+  the surface gets coarser edges and not holes.
+- **Every value counts, not only integrals.** Curves have up to 1800 values each and a surface up to
+  100 000. `Expr::steps` in the engine says what one takes.
+- **A function too long for 64×64 cells gets fewer**, down to 4×4.
+- **Measured:** four surfaces of nested integrals that never converge are sampled in 0.05 s, and four
+  rows full of 999nCr499, the slowest that fits, in 0.15 s. Turning them does not sample again.
+
+## D-098 — Turning, trace and gestures in 3D (accepted, 2026-12-25)
+
+- **One finger or the mouse turns**, half a turn per width. The front of the plot follows. The z axis
+  stays upright, and the tilt ends at 90 degrees above and below.
+- **Two fingers only zoom**, around the trace cursor or the middle. The box fills the plot, so there is
+  no other place to zoom at. A tap is told from a drag and a pinch by the same code as in 2D.
+- **A tap traces the surface that is seen there**, and does nothing beside them.
+- **Arrow keys move along the axis that is closest to their direction on the screen.** Fixed axes
+  would send the cursor left with ▶ once the plot is turned round. Without a cursor they turn by 10
+  degrees.
+- **N, or the key Z▶, goes to the next surface.** ▲ and ▼ do that in 2D, but are needed here.
+- **z and both slopes are shown**, on the plot. Together with x and y, the line above would be too
+  long for a phone. The slopes come from `deriv` with the other variable held still, and tell where a
+  lowest or highest point is.
+- A cursor behind a surface is pale. Its values are right all the same.
+
+## D-099 — A missing real value stays missing (accepted, 2026-12-25)
+
+- `max(sqrt(-4),1)` was 1 in every version so far, because `f64::max` ignores a NaN. It is ERR: NONREAL ANS now, like
+  every other operation on √−4.
+- `min`, `x^0`, `1^x` and `nthroot(x,1)` had the same fault and are corrected with it.
+- It costs 2 of about 500 instructions per value of a graph.
+- Curves of such functions now have a gap where they had a wrong value.
+
+## D-100 — Curves count every value as work (accepted, 2026-12-26)
+
+- D-091 only counted integrals. A Y= row full of 999nCr499 took 0.6 s per frame for 400 columns and
+  would have taken 27 s for ten curves at 1800. Now `Expr::steps` counts there too, as for
+  surfaces (D-097), out of the same 24 million steps.
+- **A curve that is too long for one sample per pixel gets fewer**, evenly spread, but at least 16.
+  Up to about 900 steps per value, which is a formula of some 2000 characters in each of ten rows,
+  nothing changes.
+- **Looking between the columns ends when the steps do.** The line is then joined instead of having
+  a gap: a missing detail is better than a hole that is not there.
+- **Measured** at 1800×900: 0.09 s for one such curve and 0.28 s for ten. Their table takes 0.33 s, as
+  the only thing left that is not limited; fewer rows would be a different table.
+
+## D-101 — Fit (accepted, 2026-12-26)
+
+- **F, or the key ↕**, sets y in 2D and z in 3D from the values over what is in view. x stays: only the
+  user knows which part matters.
+- **It changes the view, not the stored window**, like zooming, so RESET leads back. WINDOW starts from
+  the view and can keep it.
+- **Poles are cut.** Quantiles alone cannot tell e^x or x²⁰, whose ends should be seen, from 1/x.
+  So a value far outside the middle 90 % is looked at closely: where the function grows more than
+  a hundredfold within one sample's distance, it is a pole.
+- Each function gets its own range, and the axis has room for all. A pole of one cannot hide another.
+- Four per cent of room and round ends. A constant gets a range around it. If there is nothing to
+  see, nothing happens.
+
+## D-102 — Points of interest (accepted, 2026-12-26)
+
+- **One key, P**, moves the trace cursor to the next zero, minimum, maximum or intersection to the
+  right, and round to the first again. The TI-84 has a menu and asks for bounds and a guess each
+  time. A name on the plot says what was found.
+- **At the same place** they come in the order above, one per press.
+- **Changes of sign between 500 samples**, then Brent's method, which the solver uses too. Extremes come
+  from the exact slopes (D-087) and are as precise as zeros; from the values alone, half of the
+  digits would be lost.
+- **Poles, jumps and gaps** change signs too. A root counts if the function has shrunk to a millionth,
+  an extreme if values near it approach its own.
+- **Round numbers are preferred** if they are as good a root: 0.7, not 0.7000000000000001. At a zero, y
+  is shown as 0, and the slope at an extreme too, instead of what rounding leaves.
+- **Not found:** points closer together than a 500th of the window, places where curves only touch,
+  and extremes of functions with `deriv` or `integral`, whose slopes are not calculated.
+- The work is limited as for drawing; what does not fit is not found.

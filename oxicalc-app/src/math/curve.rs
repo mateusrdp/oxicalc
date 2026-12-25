@@ -1,6 +1,6 @@
 //! Turns a function into lines to draw.
 //!
-//! There is one sample per pixel column. Where two neighbours are far apart, or
+//! There is one sample per pixel column, or fewer if the function takes long. Where two neighbours are far apart, or
 //! only one of them is defined, bisection finds out what happens in between:
 //! see D-052.
 
@@ -28,25 +28,83 @@ const FAR: f64 = 1e9;
 /// makes drawing several times faster (D-050) and cannot be seen.
 const TOLERANCE: f64 = 0.1;
 
-/// The lines that show `f` in `window` on a plot of `width` × `height` pixels.
+/// A function, and how closely it may be looked at.
+pub struct Subject<'a> {
+    pub value: Function<'a>,
+    /// Samples across the whole plot. More than one per pixel would not be seen.
+    pub columns: usize,
+    /// Whether there is effort left for looking between them.
+    pub may_refine: &'a dyn Fn() -> bool,
+}
+
+/// The lines that show a function in `window` on a plot of `width` × `height` pixels.
 /// Each has at least two points, and none leaves the plot by more than a few
 /// pixels.
-pub fn lines(f: Function, window: &Window, width: f64, height: f64) -> Vec<Vec<Point>> {
+pub fn lines(subject: &Subject, window: &Window, width: f64, height: f64) -> Vec<Vec<Point>> {
     let plot = Plot {
-        f,
+        subject,
         window,
         width,
         height,
     };
-    let columns = width.ceil() as usize;
+    let columns = subject.columns;
+    // All columns come first: a function that limits its work can then run out of it only
+    // for the details in between.
+    let samples: Vec<Sample> = (0..=columns)
+        .map(|column| plot.sample(column as f64 * width / columns as f64))
+        .collect();
     let mut pen = Pen::new(height);
-    let mut previous = plot.sample(0.0);
-    for column in 1..=columns {
-        let next = plot.sample((column as f64).min(width));
-        plot.connect(&mut pen, previous, next);
-        previous = next;
+    for pair in samples.windows(2) {
+        plot.connect(&mut pen, pair[0], pair[1]);
     }
     pen.finish()
+}
+
+/// The outlines of the area between a function and the x axis from one x to another.
+pub fn area(
+    subject: &Subject,
+    window: &Window,
+    (width, height): (f64, f64),
+    from: f64,
+    to: f64,
+) -> Vec<Vec<Point>> {
+    let plot = Plot {
+        subject,
+        window,
+        width,
+        height,
+    };
+    let edge = |x: f64| (window.x.fraction(x) * width).clamp(0.0, width);
+    let (left, right) = (edge(from.min(to)), edge(from.max(to)));
+    let inside = |y: f64| y.clamp(-MARGIN, height + MARGIN);
+    let axis = inside(window.down(0.0) * height);
+    let distance = width / subject.columns as f64;
+    let first = (left / distance).floor() as usize + 1;
+    let columns = (first..(right / distance).ceil() as usize).map(|i| i as f64 * distance);
+    let samples: Vec<Sample> = std::iter::once(left)
+        .chain(columns)
+        .chain([right])
+        .map(|x| plot.sample(x))
+        .collect();
+    samples
+        .split(|sample| sample.y.is_none())
+        .filter(|samples| samples.len() > 1)
+        .map(|samples| {
+            let points = samples.iter().filter_map(|sample| {
+                let y = inside(sample.y?);
+                Some(Point { x: sample.x, y })
+            });
+            let line = simplify(&points.collect::<Vec<_>>());
+            let ground = |sample: &Sample| Point {
+                x: sample.x,
+                y: axis,
+            };
+            let mut outline = vec![ground(&samples[0])];
+            outline.extend(line);
+            outline.push(ground(&samples[samples.len() - 1]));
+            outline
+        })
+        .collect()
 }
 
 /// A sampled column. `y` is `None` where the function is undefined.
@@ -57,7 +115,7 @@ struct Sample {
 }
 
 struct Plot<'a> {
-    f: Function<'a>,
+    subject: &'a Subject<'a>,
     window: &'a Window,
     width: f64,
     height: f64,
@@ -65,7 +123,7 @@ struct Plot<'a> {
 
 impl Plot<'_> {
     fn sample(&self, x: f64) -> Sample {
-        let y = (self.f)(self.window.x.at(x / self.width))
+        let y = (self.subject.value)(self.window.x.at(x / self.width))
             .map(|value| (self.window.down(value) * self.height).clamp(-FAR, FAR));
         Sample { x, y }
     }
@@ -93,6 +151,9 @@ impl Plot<'_> {
     /// `outside`.
     fn edge(&self, mut inside: Sample, mut outside: Sample) -> Sample {
         for _ in 0..MAX_HALVINGS {
+            if !(self.subject.may_refine)() {
+                break;
+            }
             let middle = self.sample(inside.x.midpoint(outside.x));
             if middle.y.is_some() {
                 inside = middle;
@@ -118,6 +179,9 @@ impl Plot<'_> {
         }
         // The change of a continuous function shrinks with the interval.
         for _ in 0..MAX_HALVINGS {
+            if !(self.subject.may_refine)() {
+                return None;
+            }
             let middle = self.sample(a.x.midpoint(b.x));
             let Some(value) = middle.y else {
                 return Some((self.edge(a, middle), self.edge(b, middle)));
@@ -226,9 +290,18 @@ fn simplify(points: &[Point]) -> Vec<Point> {
 mod tests {
     use super::*;
     use crate::math::window::Span;
-    use oxicalc_core::{AngleUnit, FloatDomain, Settings, parse};
+    use oxicalc_core::{AngleUnit, Effort, FloatDomain, Scope, Settings, parse};
 
     const SIZE: f64 = 400.0;
+
+    /// One sample per pixel, and as many between them as it takes.
+    fn subject<'a>(value: Function<'a>) -> Subject<'a> {
+        Subject {
+            value,
+            columns: SIZE as usize,
+            may_refine: &|| true,
+        }
+    }
 
     /// Draw `text` in the standard window on 400×400 pixels, 20 per unit.
     fn lines(text: &str) -> Vec<Vec<Point>> {
@@ -238,11 +311,15 @@ mod tests {
     fn lines_in(text: &str, window: &Window) -> Vec<Vec<Point>> {
         let expr = parse::<FloatDomain>(text, Settings::default().max_depth).unwrap();
         let f = |x: f64| {
-            expr.eval::<FloatDomain>(AngleUnit::Rad, &|_| Some(x))
-                .ok()
-                .filter(|y| y.is_finite())
+            expr.eval::<FloatDomain>(&Scope {
+                angle: AngleUnit::Rad,
+                variables: &|_| Some(x),
+                effort: &Effort::default(),
+            })
+            .ok()
+            .filter(|y| y.is_finite())
         };
-        super::lines(&f, window, SIZE, SIZE)
+        super::lines(&subject(&f), window, SIZE, SIZE)
     }
 
     /// The height at which the line passes pixel column `x`.
@@ -380,6 +457,44 @@ mod tests {
             }
             assert!(!pieces.is_empty(), "{text}");
         }
+    }
+
+    /// The area that is shaded, by the shoelace formula, in the window's units.
+    fn area_of(text: &str, from: f64, to: f64) -> f64 {
+        let expr = parse::<FloatDomain>(text, Settings::default().max_depth).unwrap();
+        let f = |x: f64| {
+            let scope = Scope {
+                angle: AngleUnit::Rad,
+                variables: &|_| Some(x),
+                effort: &Effort::default(),
+            };
+            let value = expr.eval::<FloatDomain>(&scope).ok();
+            value.filter(|y| y.is_finite())
+        };
+        let outlines = super::area(&subject(&f), &Window::default(), (SIZE, SIZE), from, to);
+        let area = |outline: &Vec<Point>| {
+            let next = outline.iter().cycle().skip(1);
+            let sum: f64 = outline
+                .iter()
+                .zip(next)
+                .map(|(a, b)| a.x * b.y - b.x * a.y)
+                .sum();
+            sum / 2.0 / 400.0
+        };
+        outlines.iter().map(area).sum()
+    }
+
+    /// 400 square pixels are one unit. What is below the axis counts negative.
+    #[test]
+    fn the_shaded_area_is_the_integral() {
+        assert_near(area_of("x", 0.0, 4.0), 8.0, 0.02);
+        assert_near(area_of("x", 4.0, 0.0), 8.0, 0.02);
+        assert_near(area_of("sin(x)", 0.0, std::f64::consts::PI), 2.0, 0.03);
+        assert_near(area_of("-2", 1.0, 3.5), -5.0, 0.02);
+        // Without a value there is nothing to shade, and nothing beyond the window.
+        assert_near(area_of("sqrt(x)", -4.0, 4.0), 16.0 / 3.0, 0.05);
+        assert_near(area_of("1", 8.0, 50.0), 2.0, 0.02);
+        assert_eq!(area_of("1", 20.0, 50.0), 0.0);
     }
 
     #[test]

@@ -1,7 +1,11 @@
 //! Numeric domains: the parser and evaluator work in any [`Domain`]. This is the
-//! float one; the exact one is in [`crate::exact`].
+//! float one; the exact and the complex one are in [`crate::exact`].
 
+use std::cmp::Ordering;
+
+use crate::calculus::{self, Calculus, Operation};
 use crate::error::CalcError;
+use crate::eval::Scope;
 use crate::function::Function;
 use crate::parser::{BinaryOp, UnaryOp};
 
@@ -14,16 +18,30 @@ pub enum AngleUnit {
 
 /// A numeric domain the engine can compute in.
 pub trait Domain {
+    /// What expression trees hold: a [`Self::Value`] that does not depend on a variable.
+    type Constant: Clone;
     type Value: Clone;
 
     /// Parse a numeric literal in the shape the tokenizer produces.
-    fn literal(text: &str) -> Option<Self::Value>;
+    fn literal(text: &str) -> Option<Self::Constant>;
 
     /// π, or `None` if the domain cannot represent it.
-    fn pi() -> Option<Self::Value>;
+    fn pi() -> Option<Self::Constant>;
 
     /// Euler's number, or `None` if the domain cannot represent it.
-    fn e() -> Option<Self::Value>;
+    fn e() -> Option<Self::Constant>;
+
+    /// The imaginary unit. In a domain without one, `i` is a variable like any other.
+    fn imaginary_unit() -> Option<Self::Constant> {
+        None
+    }
+
+    fn constant(constant: &Self::Constant) -> Self::Value;
+
+    fn integer(value: i32) -> Self::Value;
+
+    /// How `x` compares with 0; [`CalcError::NonReal`] if it is no real number.
+    fn sign(x: &Self::Value) -> Result<Ordering, CalcError>;
 
     fn unary(op: UnaryOp, x: &Self::Value) -> Result<Self::Value, CalcError>;
 
@@ -36,6 +54,12 @@ pub trait Domain {
         args: &[Self::Value],
         angle: AngleUnit,
     ) -> Result<Self::Value, CalcError>;
+
+    /// A derivative or an integral. They get the expression and not its value.
+    fn calculus(
+        calculus: &Calculus<Self::Constant>,
+        scope: &Scope<Self::Value>,
+    ) -> Result<Self::Value, CalcError>;
 }
 
 /// The `f64` backend. Overflow yields ±inf and non-real results yield NaN;
@@ -43,6 +67,7 @@ pub trait Domain {
 pub struct FloatDomain;
 
 impl Domain for FloatDomain {
+    type Constant = f64;
     type Value = f64;
 
     fn literal(text: &str) -> Option<f64> {
@@ -57,6 +82,19 @@ impl Domain for FloatDomain {
         Some(std::f64::consts::E)
     }
 
+    fn constant(constant: &f64) -> f64 {
+        *constant
+    }
+
+    fn integer(value: i32) -> f64 {
+        value.into()
+    }
+
+    fn sign(x: &f64) -> Result<Ordering, CalcError> {
+        x.partial_cmp(&0.0).ok_or(CalcError::NonReal)
+    }
+
+    #[inline]
     fn unary(op: UnaryOp, x: &f64) -> Result<f64, CalcError> {
         match op {
             UnaryOp::Neg => Ok(-x),
@@ -65,6 +103,7 @@ impl Domain for FloatDomain {
         }
     }
 
+    #[inline]
     fn binary(op: BinaryOp, a: &f64, b: &f64) -> Result<f64, CalcError> {
         let (a, b) = (*a, *b);
         match op {
@@ -74,12 +113,15 @@ impl Domain for FloatDomain {
             BinaryOp::Div if b == 0.0 => Err(CalcError::DivideByZero),
             BinaryOp::Div => Ok(a / b),
             BinaryOp::Pow if a == 0.0 && b < 0.0 => Err(CalcError::DivideByZero),
+            // `powf` calls x^0 and 1^x 1, even where x is no real number.
+            BinaryOp::Pow if a.is_nan() || b.is_nan() => Ok(f64::NAN),
             BinaryOp::Pow => Ok(a.powf(b)),
             BinaryOp::Permutations => permutations(a, b),
             BinaryOp::Combinations => combinations(a, b),
         }
     }
 
+    #[inline]
     fn call(function: Function, args: &[f64], angle: AngleUnit) -> Result<f64, CalcError> {
         function.check_arity(args.len())?;
         let x = args[0];
@@ -117,9 +159,30 @@ impl Domain for FloatDomain {
             Function::Abs => Ok(x.abs()),
             Function::Int => Ok(x.floor()),
             Function::Round => round_to(x, args.get(1).copied().unwrap_or(0.0)),
+            // `f64::min` and `f64::max` would drop a missing value and return the other.
+            Function::Min | Function::Max if x.is_nan() || args[1].is_nan() => Ok(f64::NAN),
             Function::Min => Ok(x.min(args[1])),
             Function::Max => Ok(x.max(args[1])),
             Function::NthRoot => nth_root(x, args[1]),
+            Function::Conj | Function::Real => Ok(x),
+            // Keeps the NaN of a missing real result.
+            Function::Imag => Ok(if x.is_nan() { x } else { 0.0 }),
+            Function::Arg if x < 0.0 => Ok(from_radians(std::f64::consts::PI)),
+            Function::Arg => Ok(if x.is_nan() { x } else { 0.0 }),
+        }
+    }
+
+    #[inline(never)]
+    fn calculus(calculus: &Calculus<f64>, scope: &Scope<f64>) -> Result<f64, CalcError> {
+        match &calculus.operation {
+            Operation::Derivative { order, at } => {
+                let at = at.eval::<Self>(scope)?;
+                calculus::derivative::<Self>(&calculus.function, *order, at, scope)
+            }
+            Operation::Integral { from, to } => {
+                let (from, to) = (from.eval::<Self>(scope)?, to.eval::<Self>(scope)?);
+                calculus::integral(&calculus.function, from, to, scope)
+            }
         }
     }
 }
@@ -249,6 +312,9 @@ fn combinations(n: f64, r: f64) -> Result<f64, CalcError> {
 fn nth_root(index: f64, x: f64) -> Result<f64, CalcError> {
     if index == 0.0 {
         return Err(CalcError::DomainError);
+    }
+    if index.is_nan() || x.is_nan() {
+        return Ok(f64::NAN);
     }
     if x == 0.0 && index < 0.0 {
         return Err(CalcError::DivideByZero);

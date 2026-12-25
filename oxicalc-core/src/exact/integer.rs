@@ -247,15 +247,23 @@ impl Integer {
             }) {
                 return (outside, &inside * &rest);
             }
+            let is_long = rest.to_i64().is_none();
             // One division of a long number then serves several primes.
             let residue = rest.magnitude_modulo(primes.iter().product());
             for &prime in primes.iter().filter(|&prime| residue % prime == 0) {
                 let prime = Self::from(prime as i64);
                 let mut times = 0;
-                while let Some(quotient) = rest.div_exact(&prime) {
-                    rest = quotient;
-                    times += 1;
+                let mut take_out = |power: &Self, exponent| {
+                    while let Some(quotient) = rest.div_exact(power) {
+                        rest = quotient;
+                        times += exponent;
+                    }
+                };
+                // A long number such as 3^6000 holds a prime thousands of times.
+                if is_long {
+                    take_out(&prime.pow(32), 32);
                 }
+                take_out(&prime, 1);
                 outside = &outside * &prime.pow(times / index);
                 inside = &inside * &prime.pow(times % index);
             }

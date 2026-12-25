@@ -10,7 +10,7 @@ The view is written in [Slint](https://slint.dev), a language for user interface
 | `keypad.slint` | `Tile`, the button used everywhere, and the keypad. Also the list of all commands |
 | `panel.slint` | The one component that draws every panel |
 | `constants.slint` | The searchable list |
-| `graph.slint` | Plot, table and gestures |
+| `graph.slint` | Plots in 2D and 3D, table and gestures |
 | `theme.slint` | Colours for dark and light, and sizes for touch |
 | `symbols.slint`, `scroll.slint` | Drawn symbols, the scroll bar |
 
@@ -41,7 +41,7 @@ pub trait Panel {
 
 Most have defaults. `Form` handles rows, selection and editing, and `Panels` knows which one is open and what went wrong. A row is a text, a choice, or a link such as the one to this manual.
 
-**Benefits.** Eighteen tools share one component, one set of keys and one behaviour. **Limitation.** A tool has to be a list of rows. That is why a matrix is typed as one line per row and not into a grid.
+**Benefits.** Twenty tools share one component, one set of keys and one behaviour. **Limitation.** A tool has to be a list of rows. That is why a matrix is typed as one line per row and not into a grid.
 
 ### Adding a tool
 
@@ -60,6 +60,10 @@ two. Symbols that Android's fonts lack are drawn as paths.
 The view asks for the curves; they are not sent to it. The binding depends on a revision number and the size. However many drag events arrive, Slint evaluates it once for the next frame, and not at all if nothing changed. This needs no timer and no throttling.
 
 Curves are drawn with Slint's `Path`. In measurements it was the fastest way on the default renderer in large windows, it is sharp on any screen, and it needs no other library.
+
+Surfaces in 3D are a picture, drawn by the app itself in pixels of the screen and handed over as a Slint `Image`. It is asked for in the same way. The box behind it is a `Path`, and its numbers are `Text`. A picture has at most 1.62 million pixels; a larger plot enlarges it. Two pictures take turns, so that no frame has to allocate one.
+
+`Gestures` handles mouse and fingers for both plots. In 3D one finger turns and two zoom.
 
 ## Touch
 

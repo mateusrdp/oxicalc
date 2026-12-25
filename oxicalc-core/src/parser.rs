@@ -5,6 +5,7 @@
 //! `% !`. Unary minus sits between `* /` and `nPr nCr`, so `-2^2` is −4. `√` binds
 //! tighter than `^`, as its bar would end there: `√2^2` is 2 and `√4!` is √24.
 
+use crate::calculus::{Calculus, Operation, Order};
 use crate::domain::Domain;
 use crate::error::CalcError;
 use crate::function::Function;
@@ -55,6 +56,8 @@ pub enum Expr<V> {
         function: Function,
         args: Vec<Expr<V>>,
     },
+    /// Boxed to keep the others small.
+    Calculus(Box<Calculus<V>>),
 }
 
 impl<V> Expr<V> {
@@ -73,6 +76,18 @@ impl<V> Expr<V> {
         }
     }
 
+    /// A variable that is not from the input.
+    pub fn variable(name: &str) -> Self {
+        Self::Variable {
+            name: name.to_string(),
+            position: 0,
+        }
+    }
+
+    pub fn calculus(body: Self, variable: &str, operation: Operation<V>) -> Self {
+        Self::Calculus(Box::new(Calculus::new(body, variable, operation)))
+    }
+
     /// Replace every variable that `value` knows by its value, so evaluating
     /// the tree many times does not look the name up again.
     pub fn bind(&mut self, value: &dyn Fn(&str) -> Option<V>) {
@@ -89,6 +104,7 @@ impl<V> Expr<V> {
                 rhs.bind(value);
             }
             Self::Call { args, .. } => args.iter_mut().for_each(|arg| arg.bind(value)),
+            Self::Calculus(calculus) => calculus.bind(value),
         }
     }
 
@@ -107,7 +123,34 @@ impl<V> Expr<V> {
                 rhs.check_variables(known)
             }
             Self::Call { args, .. } => args.iter().try_for_each(|arg| arg.check_variables(known)),
+            Self::Calculus(calculus) => calculus.check_variables(known),
         }
+    }
+
+    /// The same tree with other values.
+    pub(crate) fn try_map<W>(
+        &self,
+        convert: &dyn Fn(&V) -> Result<W, CalcError>,
+    ) -> Result<Expr<W>, CalcError> {
+        Ok(match self {
+            Self::Value(value) => Expr::Value(convert(value)?),
+            Self::Variable { name, position } => Expr::Variable {
+                name: name.clone(),
+                position: *position,
+            },
+            Self::Unary { op, operand } => Expr::unary(*op, operand.try_map(convert)?),
+            Self::Binary { op, lhs, rhs } => {
+                Expr::binary(*op, lhs.try_map(convert)?, rhs.try_map(convert)?)
+            }
+            Self::Call { function, args } => Expr::Call {
+                function: *function,
+                args: args
+                    .iter()
+                    .map(|arg| arg.try_map(convert))
+                    .collect::<Result<_, _>>()?,
+            },
+            Self::Calculus(calculus) => Expr::Calculus(Box::new(calculus.try_map(convert)?)),
+        })
     }
 }
 
@@ -117,6 +160,17 @@ pub const DEFAULT_MAX_DEPTH: usize = 256;
 /// Largest nesting limit honoured. Parsing and evaluation recurse, so an
 /// unbounded limit would let a long input overflow the stack.
 pub const MAX_DEPTH_LIMIT: usize = 512;
+
+/// Highest tree accepted. Flat chains such as `1+1+1` are no nesting to a reader, but
+/// evaluating them recurses all the same. This is enough for the longest input line.
+const MAX_HEIGHT: usize = 1024;
+
+/// Highest function in a derivative or an integral, whose values are larger. Only a chain
+/// of postfix operators could get there within an input line.
+const MAX_FUNCTION_HEIGHT: usize = MAX_HEIGHT / 2;
+
+/// Levels of a tree that take as much of the stack as one derivative or integral.
+const CALCULUS_HEIGHT: usize = 8;
 
 /// Binding power of unary minus's operand.
 const NEG_OPERAND_POWER: u8 = 2;
@@ -141,7 +195,7 @@ fn infix(token: &Token) -> Option<(BinaryOp, u8, u8)> {
 
 /// Parse `input` in domain `D`. Parentheses left open at the end of the input
 /// are closed implicitly, as on the TI-84.
-pub fn parse<D: Domain>(input: &str, max_depth: usize) -> Result<Expr<D::Value>, CalcError> {
+pub fn parse<D: Domain>(input: &str, max_depth: usize) -> Result<Expr<D::Constant>, CalcError> {
     let tokens = tokenize(input)?;
     if tokens.is_empty() {
         return Err(CalcError::EmptyExpression);
@@ -150,6 +204,7 @@ pub fn parse<D: Domain>(input: &str, max_depth: usize) -> Result<Expr<D::Value>,
         tokens: &tokens,
         next: 0,
         depth: 0,
+        height: 0,
         max_depth: max_depth.min(MAX_DEPTH_LIMIT),
         domain: std::marker::PhantomData,
     };
@@ -164,6 +219,8 @@ struct Parser<'a, D> {
     tokens: &'a [Spanned],
     next: usize,
     depth: usize,
+    /// The height of the tree that was parsed last.
+    height: usize,
     max_depth: usize,
     domain: std::marker::PhantomData<D>,
 }
@@ -202,13 +259,14 @@ impl<'a, D: Domain> Parser<'a, D> {
 
     /// Parse operators binding at least as tightly as `min_power`. All
     /// recursion passes through here, so one check bounds the depth.
-    fn expression(&mut self, min_power: u8) -> Result<Expr<D::Value>, CalcError> {
+    fn expression(&mut self, min_power: u8) -> Result<Expr<D::Constant>, CalcError> {
         if self.depth >= self.max_depth {
             return Err(CalcError::ExpressionTooDeep {
                 max_depth: self.max_depth,
             });
         }
         self.depth += 1;
+        self.height = 0;
         let mut lhs = self.operand()?;
         while let Some(token) = self.peek() {
             // Nothing binds tighter than the postfix operators.
@@ -220,6 +278,7 @@ impl<'a, D: Domain> Parser<'a, D> {
             if let Some(op) = postfix {
                 self.next += 1;
                 lhs = Expr::unary(op, lhs);
+                self.grow(self.height)?;
                 continue;
             }
             let explicit = infix(token);
@@ -232,10 +291,23 @@ impl<'a, D: Domain> Parser<'a, D> {
                 break;
             }
             self.next += usize::from(explicit.is_some());
+            let height = self.height;
             lhs = Expr::binary(op, lhs, self.expression(right_power)?);
+            self.grow(height)?;
         }
         self.depth -= 1;
         Ok(lhs)
+    }
+
+    /// The tree parsed last is now next to another one, below the same operation.
+    fn grow(&mut self, height: usize) -> Result<(), CalcError> {
+        self.height = self.height.max(height) + 1;
+        if self.height > MAX_HEIGHT {
+            return Err(CalcError::ExpressionTooDeep {
+                max_depth: MAX_HEIGHT,
+            });
+        }
+        Ok(())
     }
 
     /// Two adjacent operands multiply: `2π`, `2(3+4)`, `x(x+1)`. A name
@@ -254,7 +326,7 @@ impl<'a, D: Domain> Parser<'a, D> {
         }
     }
 
-    fn operand(&mut self) -> Result<Expr<D::Value>, CalcError> {
+    fn operand(&mut self) -> Result<Expr<D::Constant>, CalcError> {
         let Some((token, position)) = self.tokens.get(self.next) else {
             return Err(CalcError::UnexpectedEnd);
         };
@@ -264,12 +336,7 @@ impl<'a, D: Domain> Parser<'a, D> {
         match token {
             Token::Number(text) => {
                 self.next += 1;
-                D::literal(text)
-                    .map(Expr::Value)
-                    .ok_or_else(|| CalcError::InvalidNumber {
-                        text: text.clone(),
-                        position: *position,
-                    })
+                Self::number(text, *position)
             }
             Token::Ident(name) => {
                 self.next += 1;
@@ -278,13 +345,16 @@ impl<'a, D: Domain> Parser<'a, D> {
             Token::Minus => {
                 self.next += 1;
                 let operand = self.expression(NEG_OPERAND_POWER)?;
+                self.grow(0)?;
                 Ok(Expr::unary(UnaryOp::Neg, operand))
             }
             Token::Root => {
                 self.next += 1;
+                let radicand = self.expression(ROOT_OPERAND_POWER)?;
+                self.grow(0)?;
                 Ok(Expr::Call {
                     function: Function::Sqrt,
-                    args: vec![self.expression(ROOT_OPERAND_POWER)?],
+                    args: vec![radicand],
                 })
             }
             Token::LParen => {
@@ -297,17 +367,34 @@ impl<'a, D: Domain> Parser<'a, D> {
         }
     }
 
-    /// A constant, a function call, or a variable.
-    fn named(&mut self, name: &str, position: usize) -> Result<Expr<D::Value>, CalcError> {
-        let constant = |value: Option<D::Value>, name| {
-            value
-                .map(Expr::Value)
-                .ok_or(CalcError::UnsupportedConstant { name })
+    // The next two are functions of their own to keep the stack frames of the ones that
+    // recurse small.
+
+    fn number(text: &str, position: usize) -> Result<Expr<D::Constant>, CalcError> {
+        D::literal(text)
+            .map(Expr::Value)
+            .ok_or_else(|| CalcError::InvalidNumber {
+                text: text.to_string(),
+                position,
+            })
+    }
+
+    fn constant(name: &str) -> Option<Result<Expr<D::Constant>, CalcError>> {
+        let (value, name) = match name {
+            "pi" => (D::pi(), "pi"),
+            "e" => (D::e(), "e"),
+            // Without an imaginary unit it is a variable.
+            "i" => return D::imaginary_unit().map(|unit| Ok(Expr::Value(unit))),
+            _ => return None,
         };
-        match name {
-            "pi" => return constant(D::pi(), "pi"),
-            "e" => return constant(D::e(), "e"),
-            _ => {}
+        let value = value.map(Expr::Value);
+        Some(value.ok_or(CalcError::UnsupportedConstant { name }))
+    }
+
+    /// A constant, a function call, or a variable.
+    fn named(&mut self, name: &str, position: usize) -> Result<Expr<D::Constant>, CalcError> {
+        if let Some(constant) = Self::constant(name) {
+            return constant;
         }
         if let Some(function) = Function::from_name(name)
             && self.accept(&Token::LParen)
@@ -316,20 +403,86 @@ impl<'a, D: Domain> Parser<'a, D> {
             function.check_arity(args.len())?;
             return Ok(Expr::Call { function, args });
         }
+        if matches!(name, "deriv" | "integral") && self.accept(&Token::LParen) {
+            return self.calculus(name == "integral");
+        }
         Ok(Expr::Variable {
             name: name.to_string(),
             position,
         })
     }
 
+    /// What follows `deriv(` or `integral(`. The second argument is a name and not a
+    /// value, so every mistake here has a place in the input.
+    fn calculus(&mut self, is_integral: bool) -> Result<Expr<D::Constant>, CalcError> {
+        let body = self.expression(0)?;
+        let mut height = self.height;
+        if height > MAX_FUNCTION_HEIGHT {
+            return Err(CalcError::ExpressionTooDeep {
+                max_depth: MAX_FUNCTION_HEIGHT,
+            });
+        }
+        self.comma()?;
+        let place = self.next;
+        let name = match self.operand()? {
+            Expr::Variable { name, .. } if !name.starts_with('{') => name,
+            _ => {
+                self.next = place;
+                return Err(self.unexpected());
+            }
+        };
+        self.comma()?;
+        let first = self.expression(0)?;
+        height = height.max(self.height);
+        let operation = if is_integral {
+            self.comma()?;
+            Operation::Integral {
+                from: first,
+                to: self.expression(0)?,
+            }
+        } else {
+            Operation::Derivative {
+                order: self.order()?,
+                at: first,
+            }
+        };
+        self.close_paren()?;
+        self.grow(height + CALCULUS_HEIGHT)?;
+        Ok(Expr::calculus(body, &name, operation))
+    }
+
+    /// `, 2` for a second derivative, or nothing.
+    fn order(&mut self) -> Result<Order, CalcError> {
+        if !self.accept(&Token::Comma) {
+            return Ok(Order::First);
+        }
+        for (text, order) in [("1", Order::First), ("2", Order::Second)] {
+            if self.accept(&Token::Number(text.to_string())) {
+                return Ok(order);
+            }
+        }
+        Err(self.unexpected())
+    }
+
+    fn comma(&mut self) -> Result<(), CalcError> {
+        if self.accept(&Token::Comma) {
+            Ok(())
+        } else {
+            Err(self.unexpected())
+        }
+    }
+
     /// Comma-separated arguments up to the closing `)`.
-    fn arguments(&mut self) -> Result<Vec<Expr<D::Value>>, CalcError> {
+    fn arguments(&mut self) -> Result<Vec<Expr<D::Constant>>, CalcError> {
         let mut args = Vec::new();
         if self.accept(&Token::RParen) {
             return Ok(args);
         }
+        let mut height = 0;
         loop {
             args.push(self.expression(0)?);
+            self.grow(height)?;
+            height = self.height - 1;
             if !self.accept(&Token::Comma) {
                 self.close_paren()?;
                 return Ok(args);
@@ -353,6 +506,17 @@ mod tests {
             Expr::Call { function, args } => {
                 let args: Vec<_> = args.iter().map(show).collect();
                 format!("({function:?} {})", args.join(" "))
+            }
+            Expr::Calculus(calculus) => {
+                let (body, variable) = (show(&calculus.function.body), &calculus.function.variable);
+                match &calculus.operation {
+                    Operation::Derivative { order, at } => {
+                        format!("({order:?} {body} {variable} {})", show(at))
+                    }
+                    Operation::Integral { from, to } => {
+                        format!("(Integral {body} {variable} {} {})", show(from), show(to))
+                    }
+                }
             }
         }
     }
@@ -507,7 +671,57 @@ mod tests {
     }
 
     #[test]
+    fn derivatives_and_integrals() {
+        check(&[
+            ("deriv(x^2,x,3)", "(First (Pow x 2) x 3)"),
+            ("DERIV(x^2,X,3,1)", "(First (Pow x 2) x 3)"),
+            ("2deriv(t,t,a,2", "(Mul 2 (Second t t a))"),
+            ("integral(b,b,0,b)", "(Integral b b 0 b)"),
+            // Without a parenthesis, they are names like any other.
+            ("deriv*2", "(Mul deriv 2)"),
+        ]);
+        for (input, position) in [
+            ("deriv(x)", 7),
+            ("deriv(x,2,3)", 8),
+            ("deriv(x,e,3)", 8),
+            ("deriv(x,{c},3)", 8),
+            ("deriv(x,x+1,3)", 9),
+            ("deriv(x,x,3,3)", 12),
+            ("deriv(x,x,3,2,1)", 13),
+            ("integral(x,x,0)", 14),
+            ("integral(x,x,0,1,2)", 16),
+        ] {
+            assert_eq!(error(input).position(), Some(position), "{input}");
+        }
+        assert_eq!(error("integral(x,x,0"), CalcError::UnexpectedEnd);
+    }
+
+    #[test]
+    fn a_bound_variable_is_left_alone() {
+        let mut expr = parse::<FloatDomain>("x+deriv(a*x,x,x)+integral(a*t,t,t,a)", 256).unwrap();
+        expr.bind(&|name| ["a", "x"].contains(&name).then_some(2.0));
+        assert_eq!(
+            show(&expr),
+            "(Add (Add 2 (First (Mul 2 x) x 2)) (Integral (Mul 2 t) t t 2))"
+        );
+        let unknown = expr.check_variables(&|_| false).unwrap_err();
+        assert_eq!(
+            unknown.position(),
+            Some(32),
+            "the limit t is not the inner one"
+        );
+    }
+
+    /// The main thread of iOS has 1 MB. Without optimization, stack frames are three to
+    /// four times as large.
+    #[test]
     fn depth_is_limited() {
+        let stack = 1 << 22;
+        let thread = std::thread::Builder::new().stack_size(stack);
+        thread.spawn(check_depth).unwrap().join().unwrap();
+    }
+
+    fn check_depth() {
         let nested = |input: &str, max_depth| parse::<FloatDomain>(input, max_depth);
         let too_deep = Err(CalcError::ExpressionTooDeep { max_depth: 2 });
         for (shallow, deep) in [
@@ -516,11 +730,31 @@ mod tests {
             ("2^2", "2^2^2"),
             ("sin(1)", "sin(sin(1))"),
             ("√1", "√√1"),
+            ("deriv(1,x,1)", "deriv(1,x,(1))"),
+            ("integral(1,x,1,1)", "integral((1),x,1,1)"),
         ] {
             assert!(nested(shallow, 2).is_ok(), "{shallow}");
             assert_eq!(nested(deep, 2), too_deep, "{deep}");
         }
-        // Flat chains do not nest.
+        // Flat chains do not nest, but they have a limit too.
+        let chain = |length| nested(&format!("1{}", "+1".repeat(length)), 2);
+        assert!(chain(MAX_HEIGHT).is_ok());
+        let too_high = Err(CalcError::ExpressionTooDeep {
+            max_depth: MAX_HEIGHT,
+        });
+        assert_eq!(chain(MAX_HEIGHT + 1), too_high);
+        // Added up along the deepest path, wherever it runs.
+        let part = "+1".repeat(MAX_HEIGHT / 2);
+        for input in [
+            format!("(1{part}){part}+1"),
+            format!("max(1,2{part}){part}"),
+            format!("deriv(1,x,1{part}){part}"),
+            format!("integral(1,x,1{part},2){part}"),
+        ] {
+            assert_eq!(nested(&input, 9), too_high, "{input}");
+        }
+        assert!(nested(&format!("deriv(1{part},x,1)"), 9).is_ok());
+        assert!(nested(&format!("deriv(1{part}+1,x,1)"), 9).is_err());
         assert!(nested(&format!("1{}", "+1".repeat(500)), 2).is_ok());
         // The configured limit cannot exceed what the stack can hold.
         assert_eq!(

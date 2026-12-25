@@ -408,3 +408,71 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
   others runs in a thread of its own.
 - `Platform.open-url` returns false on Android in Slint 1.19.1; the crate `webbrowser` works there,
   because `android-activity` sets up `ndk-context`.
+
+## 2026-12-25 — complex numbers (engine, comparing, measuring)
+
+- `f64::min`, `max` and `powf(0)` swallow a NaN. A value that is NaN "for floats" has to be
+  refused before it gets there.
+- To compare with mpmath, evaluate each random expression at 300 bits and again at 53. Where
+  the two differ as much as the calculator does, the expression is ill-conditioned, not the
+  calculator wrong. That left a few dozen cases of 45 000 to look at by hand.
+- mpmath gives a value for `atan(i)`, a singularity. Do not take it as a reference there.
+- `valgrind --tool=callgrind` counts instructions exactly, where times vary by 5 %. It settles
+  whether a small slowdown is real. Build with one codegen unit and `lto`, as for a release.
+- The slowest inputs come from variables, not from what is typed: a line has room for about
+  3000 bits, a variable for 20 000. Search with a few of each kind near the limits.
+- `nalgebra::Complex` is `num_complex::Complex`: complex floats without a new dependency.
+
+## 2026-12-25 — calculus (generic types, measuring, quadrature)
+
+- A generic type that instantiates itself around itself (`Dual<D>` → `Dual<Dual<D>>`) does not
+  compile. Let the outer one hand the work down to `D`, so that every path gets shorter.
+- With `lto`, a benchmark that passes one closure and one constant gets both compiled into the
+  function it measures. That made v0.11 look 25 % faster than any graph was. Hide them with
+  `black_box`, the reference to the closure included.
+- Cloud machines switch between two clock speeds about 20 % apart. Lines whose code did not change
+  jump by the same amount. Count instructions with callgrind before believing a slowdown.
+- `sub …,%rsp` in `objdump -d` shows the stack frame of a recursive function. A rare branch that
+  builds a `Vec` cost every level 180 bytes; `#[inline(never)]` on it made all of them faster.
+- Debug builds need three to four times the stack of release builds. Tests of deep recursion run in
+  a thread with 4 MB, which stands for the 1 MB of an iOS main thread.
+- mpmath's `quad` returns wrong values with small error estimates across kinks, jumps and poles. As a
+  reference, compute twice with different subdivisions and believe it only where both agree.
+- Adaptive quadrature can converge to a wrong value without noticing: jumps between the last point
+  and the end of a part, and poles where neighbouring floats give the same x.
+- In Slint, an element whose child has `width: 100%` gets no preferred size from it. The text was
+  there for tests that read the property and invisible on the screen: look for it with
+  `ElementHandle` and check its size.
+- UI tests find elements behind an open panel as well. Search by role where a label is not unique.
+
+## 2026-12-25 — 3D plots (pictures in Slint, rasterizing, measuring frames)
+
+- To time whole frames, copy `i-slint-backend-winit`, make its frame throttle use
+  `WinitBasedFrameThrottle`, and put the copy under `[patch.crates-io]` of a throwaway crate. On X11
+  the original limits frames to 60 Hz with a timer. Ask for the next frame in the
+  `RedrawRequested` event (feature `unstable-winit-030`).
+- `SharedPixelBuffer::make_mut_bytes` copies if somebody else holds the buffer, and the window holds
+  the last picture. Two buffers in turns avoid that, and the page faults of a new one.
+- Properties read in a Rust callback behind a Slint binding are tracked like in Slint:
+  `window().scale_factor()` and `global::<Theme>().invoke_…()` make the picture follow both.
+- The lines on a surface need no drawing of their own. Interpolate the place on the surface per
+  pixel and divide the distance to the next line by its gradient: smooth, and without fighting
+  between line and surface in the depth buffer.
+- Cutting triangles at the top of a plot makes the opening around a pole jagged, because the function
+  is not straight between two corners. Look for the edge on the function.
+- Check a renderer against rays through some of its pixels. It is slow but shares no code with it
+  except the projection.
+- Making the sampler of curves generic cost 10 instructions per value. `#[inline]`, and a `match`
+  on the result instead of `==` and `.ok()`, took them back.
+- A release build of the tests needs 3.5 GB and six minutes with debug information, two without.
+- `click("5")` in UI tests can hit a number on the plot. Search among the buttons (`click_keys`).
+
+## 2026-12-26 — finding points and ranges of curves, stacked pull requests
+
+- Quantiles cannot tell a pole from a steep end or a narrow spike. Look closer next to the greatest
+  sample instead: a pole goes on growing with every halving of the distance, the others stop.
+- Around an extreme, a float function has the same value over 10⁻⁸ of its width. To choose between two
+  candidates for the place, compare slopes.
+- Test expectations of transcendental places come from mpmath, not from reading them off a plot.
+- Pull requests that are stacked on another branch get no CI. Open them against `develop`, wait for the
+  checks, then change the base. GitHub moves the next one to `develop` when a merged branch is deleted.

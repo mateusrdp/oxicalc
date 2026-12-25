@@ -386,6 +386,48 @@ fn golden_table_v2() -> Vec<(&'static str, AngleUnit, Golden, &'static str)> {
             "item 5: NaN pass-through → ERR:NONREAL ANS",
         ),
         (
+            "max(sqrt(-4),1)",
+            AngleUnit::Rad,
+            Golden::NaN,
+            "item 5: a missing real value is not dropped",
+        ),
+        (
+            "max(1,sqrt(-4))",
+            AngleUnit::Rad,
+            Golden::NaN,
+            "item 5: a missing real value is not dropped",
+        ),
+        (
+            "min(sqrt(-4),1)",
+            AngleUnit::Rad,
+            Golden::NaN,
+            "item 5: a missing real value is not dropped",
+        ),
+        (
+            "min(1,sqrt(-4))",
+            AngleUnit::Rad,
+            Golden::NaN,
+            "item 5: a missing real value is not dropped",
+        ),
+        (
+            "sqrt(-4)^0",
+            AngleUnit::Rad,
+            Golden::NaN,
+            "item 5: a missing real value is not dropped",
+        ),
+        (
+            "1^sqrt(-4)",
+            AngleUnit::Rad,
+            Golden::NaN,
+            "item 5: a missing real value is not dropped",
+        ),
+        (
+            "nthroot(sqrt(-4),1)",
+            AngleUnit::Rad,
+            Golden::NaN,
+            "item 5: a missing real value is not dropped",
+        ),
+        (
             "ln(-1)",
             AngleUnit::Rad,
             Golden::Err(CalcError::DomainError),

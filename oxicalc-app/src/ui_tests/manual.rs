@@ -265,6 +265,35 @@ fn scientific_calculator() {
         calc.line("nthroot(3,500)", "7.93700526");
         calc.picture("sci-roots");
 
+        let calc = open(complex_config(ComplexResults::Polar));
+        calc.line("40+2π*50*0.15i", "61.81149562∠49.6745249°");
+        calc.line("230/ans", "3.720990695∠-49.6745249°");
+        calc.line("cos(arg(ans))", "0.6471288164");
+        calc.picture("sci-complex");
+        let calc = open(complex_config(ComplexResults::Rectangular));
+        calc.line("(1+i)^2", "2i");
+        calc.line("sqrt(3+4i)", "2+i");
+        calc.line("(-8)^(1/3)", "1+1.732050808i");
+        calc.line("nthroot(3,-8)", "-2");
+        calc.control("p");
+        calc.fill(&[Type("1, 4, 13")]);
+        calc.submit("x₁ = -2+3i\nx₂ = -2-3i\nIrreducible over the rationals");
+        calc.picture("sci-poly-complex");
+
+        let calc = calculator();
+        calc.line("deriv(4+18exp(-0.05x),x,0)", "-0.9");
+        calc.line("deriv(4+18exp(-0.05x),x,30)", "-0.2008171441");
+        calc.line("integral(40exp(-x/20)+5,x,0,60)", "1060.170345");
+        calc.picture("sci-calculus");
+        let calc = open(exact(Topic::Calculate));
+        calc.line("deriv(x^3/3,x,2/3)", "4/9");
+        calc.line("deriv(x^3/3,x,2/3,2)", "4/3");
+        calc.line("deriv(x*abs(x),x,0)", "ERR: NO DERIVATIVE");
+        calc.press(Key::Escape);
+        // What the manual warns of.
+        calc.line("integral(e^(-(x-300)^2),x,0,5000)", "0");
+        calc.line("integral(e^(-(x-300)^2),x,290,310)", "1.772453851");
+
         let calc = calculator();
         calc.line("49nCr6", "13983816");
         calc.line("8nPr3", "336");
@@ -628,8 +657,46 @@ fn graphs() {
             &[Type("2.1+1.4sin(2π(x-3)/12.4)"), Type("1.5")],
             ["0", "24", "0", "4"],
         );
-        calc.trace_to("x = 14.6   y = 1.547901803");
+        // By hand: 3 + 12.4·(π + asin(3/7))/2π and 3 + 12.4·(2π − asin(3/7))/2π.
+        for (place, what) in [
+            ("x = 2.125905623   y = 1.5", "meets Y2"),
+            ("x = 6.1   y = 3.5", "maximum"),
+            ("x = 10.07409438   y = 1.5", "meets Y2"),
+            ("x = 12.3   y = 0.7", "minimum"),
+            ("x = 14.52590562   y = 1.5", "meets Y2"),
+        ] {
+            calc.keys("p");
+            assert_eq!(calc.readout().1, place);
+            assert_eq!(calc.note().lines().next(), Some(what));
+        }
         calc.picture("graph-tide");
+
+        let calc = plot(radians, &[Type("15sin(πx/60)^2")], ["0", "60", "0", "20"]);
+        calc.keys("t");
+        let move_to = |key: Key, x: &str| {
+            let there = || calc.readout().1.starts_with(&format!("x = {x} "));
+            while !there() {
+                calc.press(key);
+            }
+        };
+        move_to(Key::LeftArrow, "0");
+        calc.keys("a");
+        move_to(Key::RightArrow, "15");
+        // By hand: 15·(x/2 − 15/π·sin(πx/30)) at 15, and 15π/60.
+        assert_eq!(
+            calc.ui.get_graph_note(),
+            "dy/dx = 0.7853981634\narea 0 … 15 = 40.88027561"
+        );
+        calc.picture("graph-area");
+        move_to(Key::RightArrow, "60");
+        assert!(calc.ui.get_graph_note().ends_with("area 0 … 60 = 450"));
+
+        let calc = open(degrees);
+        calc.control("y");
+        calc.fill(&[Type("1/(x-2)"), Type("x^2")]);
+        calc.press(Key::Return);
+        calc.keys("f");
+        assert_eq!(calc.readout().1, "y: -10 … 105");
 
         let calc = open(degrees);
         calc.control("y");
@@ -649,6 +716,71 @@ fn graphs() {
         calc.keys("+");
         calc.press(Key::RightArrow);
         calc.picture("graph-zoomed");
+    });
+}
+
+/// Type functions from Z1 on and set the space.
+fn surfaces(config: Config, functions: &[Fill], space: [&'static str; 6]) -> Calculator {
+    let calc = open(config);
+    calc.keys("3");
+    calc.control("y");
+    calc.fill(functions);
+    calc.press(Key::Return);
+    calc.control("w");
+    calc.fill(&space.map(Type));
+    calc.press(Key::Return);
+    assert!(!calc.ui.get_panel_open(), "{}", calc.ui.get_panel_error());
+    calc
+}
+
+#[test]
+fn graphs_in_3d() {
+    chapter(|| {
+        let mut radians = topic_config(Topic::Graph);
+        radians.angle_unit = AngleUnit::Rad;
+        let press = |calc: &Calculator, key: Key, times: usize| {
+            for _ in 0..times {
+                calc.press(key);
+            }
+        };
+
+        let calc = open(radians);
+        calc.keys("3");
+        calc.control("y");
+        calc.fill(&[Type("10sin(sqrt(x^2+y^2))/sqrt(x^2+y^2)")]);
+        calc.picture("space-functions");
+        calc.press(Key::Return);
+        calc.picture("space-ripple");
+
+        let calc = surfaces(
+            radians,
+            &[Type("x*y+64/x+64/y")],
+            ["1", "10", "1", "10", "0", "150"],
+        );
+        calc.keys("t");
+        press(&calc, Key::LeftArrow, 30);
+        press(&calc, Key::DownArrow, 30);
+        // By hand: 16 + 16 + 16, and 4 − 64/4².
+        assert_eq!(calc.readout().1, "x = 4   y = 4");
+        assert_eq!(calc.note(), "z = 48\ndz/dx = 0\ndz/dy = 0");
+        calc.picture("space-aquarium");
+
+        let calc = surfaces(
+            radians,
+            &[Type("45x+0.1y"), Type("0.55y")],
+            ["1", "7", "0", "700", "0", "400"],
+        );
+        calc.keys("t");
+        press(&calc, Key::LeftArrow, 20);
+        press(&calc, Key::DownArrow, 10);
+        assert_eq!(calc.readout().1, "x = 3   y = 300");
+        assert!(calc.note().starts_with("z = 165\n"), "{}", calc.note());
+        calc.keys("n");
+        assert!(calc.note().starts_with("z = 165\n"), "{}", calc.note());
+        calc.picture("space-cars");
+        calc.press(Key::Escape);
+        press(&calc, Key::UpArrow, 12);
+        calc.picture("space-cars-below");
     });
 }
 

@@ -7,7 +7,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use oxicalc_core::{BinaryOp, Domain as _, ExactDomain, Number};
+use oxicalc_core::{BinaryOp, ComplexDomain, Domain as _, Effort, Number};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 
@@ -15,15 +15,19 @@ use crate::card::{Card, Content};
 use crate::config::{ColorTheme, Cycle, KeypadLayout, Mode, Topic};
 use crate::constants;
 use crate::format::err_message;
-use crate::graph::NAMES;
+use crate::graph::{NAMES, View};
 use crate::keypad::{Keypad, graph_key};
+use crate::math::frame::Label;
 use crate::model::Model;
 use crate::panels::{Outcome, PanelKind, Panels};
 use crate::picker::{Picker, Row};
+use crate::picture::Pictures;
 use crate::plot::GridLine;
+use crate::space::SpacePlot;
+use crate::variables::Variables;
 use crate::{
-    AppWindow, Command, ConstantRow, FormRow, GraphScene, HistoryItem, PlotLine, TableColumn,
-    Theme, ThemeChoice, Tick,
+    AppWindow, Command, ConstantRow, FormRow, GraphScene, HistoryItem, PlotLine, SpaceLabel,
+    SpaceScene, TableColumn, Theme, ThemeChoice, Tick,
 };
 
 /// What the next letter key is for.
@@ -44,10 +48,17 @@ const PICKER_PAGE: isize = 8;
 enum KeypadView {
     Basic,
     Finance,
-    Scientific(Topic, KeypadLayout),
+    Scientific {
+        topic: Topic,
+        layout: KeypadLayout,
+        complex: bool,
+    },
     Panel(&'static str, Mode),
-    Functions(&'static str, KeypadLayout),
-    Graph { table_open: bool },
+    Functions(&'static str, KeypadLayout, &'static [&'static str]),
+    Graph {
+        table_open: bool,
+    },
+    Space,
     Letters(Prompt),
     Search,
 }
@@ -66,6 +77,8 @@ pub struct App {
     form_rows: Rc<VecModel<FormRow>>,
     column_rows: Rc<VecModel<SharedString>>,
     constant_rows: Rc<VecModel<ConstantRow>>,
+    /// Of the surfaces.
+    pictures: Pictures,
 }
 
 impl App {
@@ -83,6 +96,7 @@ impl App {
             form_rows: Rc::default(),
             column_rows: Rc::default(),
             constant_rows: Rc::default(),
+            pictures: Pictures::default(),
         }));
         ui.set_history(app.borrow().history_rows.clone().into());
         ui.set_panel_rows(app.borrow().form_rows.clone().into());
@@ -95,6 +109,7 @@ impl App {
 
     /// Carry out a command other than entering text.
     fn run(&mut self, ui: &AppWindow, command: Command, text: &str) {
+        self.model.effort = Effort::default();
         if self.run_in_picker(command) {
             return;
         }
@@ -108,10 +123,14 @@ impl App {
                 self.prompt = None;
                 self.picker = Some(Picker::new(self.model.config.mode));
             }
+            Command::GraphFunctions if self.in_space() => self.open(PanelKind::Surfaces),
             Command::GraphFunctions => self.open(PanelKind::Functions),
+            Command::GraphWindow if self.in_space() => self.open(PanelKind::Space),
             Command::GraphWindow => self.open(PanelKind::Window),
+            // There is no table of a function of two variables.
+            Command::TableSetup if self.in_space() => {}
             Command::TableSetup => self.open(PanelKind::TableSetup),
-            _ if self.graphing() => self.model.plot.run(command, &mut self.model.graph),
+            _ if self.graphing() => self.model.run_graph(command),
             Command::Enter if panel_open => self.submit_panel(),
             Command::Enter => {
                 self.evaluate(ui);
@@ -171,10 +190,16 @@ impl App {
             // Only graph mode has these.
             Command::Table
             | Command::Trace
+            | Command::Area
+            | Command::NextPoint
+            | Command::NextSurface
+            | Command::Plane
+            | Command::Space
             | Command::ZoomIn
             | Command::ZoomOut
             | Command::ZoomReset
             | Command::ZoomStandard
+            | Command::ZoomFit
             | Command::PageUp
             | Command::PageDown
             | Command::Left
@@ -211,6 +236,11 @@ impl App {
         self.model.config.mode == Mode::Scientific && self.model.config.topic == Topic::Graph
     }
 
+    /// The graph topic shows 3D.
+    fn in_space(&self) -> bool {
+        self.model.graph.view == View::Space
+    }
+
     /// The plot or its table has the keyboard.
     fn graphing(&self) -> bool {
         self.on_graph() && self.panels.current().is_none()
@@ -231,7 +261,8 @@ impl App {
         };
         let zero = Number::Exact(0.into());
         let memory = self.memory().unwrap_or(&zero);
-        if let Ok(sum) = ExactDomain::binary(operation, memory, value)
+        // Real numbers have real sums, so this suits every setting.
+        if let Ok(sum) = ComplexDomain::binary(operation, memory, value)
             && sum.is_finite()
         {
             self.model.variables.update(|variables| {
@@ -307,7 +338,7 @@ impl App {
     }
 
     fn store(&mut self, name: &str) {
-        let Some(name) = crate::variables::Variables::key(name) else {
+        let Some(name) = Variables::key(name).filter(|_| self.model.is_variable(name)) else {
             return;
         };
         self.prompt = None;
@@ -328,7 +359,11 @@ impl App {
 
     fn change_config(&mut self, change: impl FnOnce(&mut crate::config::Config)) {
         self.model.config.update(change);
-        // The visible result follows the new notation.
+        self.rewrite_result();
+    }
+
+    /// Make the visible result follow a change of notation.
+    fn rewrite_result(&mut self) {
         if let Some(value) = &self.model.ans
             && !self.result.1
             && !self.result.0.is_empty()
@@ -379,8 +414,8 @@ impl App {
         ui.set_result(self.result.0.as_str().into());
         ui.set_result_is_error(self.result.1);
         ui.set_has_ans(self.model.ans.is_some());
-        let (notation, number_format) = config.display();
-        self.card.set_display(notation, number_format);
+        let style = config.display();
+        self.card.set_style(style);
         ui.set_card(self.card.text().into());
         sync(
             &self.column_rows,
@@ -394,7 +429,7 @@ impl App {
             }
             .into(),
         );
-        self.model.history.set_display(notation, number_format);
+        self.model.history.set_style(style);
         sync(
             &self.history_rows,
             self.model
@@ -422,14 +457,22 @@ impl App {
             return;
         }
         self.model.update_plot();
-        let plot = &self.model.plot;
-        let readout = plot.readout(&self.model.graph, &|v| self.model.format(v));
+        let (plot, space) = (&self.model.plot, &self.model.space);
+        let (graph, format) = (&self.model.graph, |value| self.model.format(value));
+        let in_space = self.in_space();
+        let (readout, revision) = if in_space {
+            (space.readout(graph, &format), space.revision())
+        } else {
+            (plot.readout(graph, &format), plot.revision())
+        };
+        ui.set_in_space(in_space);
         ui.set_graph_title(readout.title.into());
         ui.set_graph_detail(readout.detail.into());
         ui.set_graph_slot(readout.slot.map_or(-1, |slot| slot as i32));
         ui.set_graph_is_error(readout.is_error);
-        ui.set_table_open(plot.table_open());
-        ui.set_graph_revision(plot.revision());
+        ui.set_graph_note(readout.note.into());
+        ui.set_table_open(plot.table_open() && !in_space);
+        ui.set_graph_revision(revision);
     }
 
     /// What the plot looks like at this size, in logical pixels.
@@ -448,15 +491,15 @@ impl App {
         };
         let view = plot.view();
         let (cursor_x, cursor_y) = plot.marker().unwrap_or((-1.0, -1.0));
+        let drawing = plot.draw(width, height);
+        let line = |(slot, commands): (usize, String)| PlotLine {
+            slot: slot as i32,
+            commands: commands.into(),
+        };
         GraphScene {
-            lines: list(
-                plot.paths(width, height)
-                    .into_iter()
-                    .map(|(slot, commands)| PlotLine {
-                        slot: slot as i32,
-                        commands: commands.into(),
-                    }),
-            ),
+            lines: list(drawing.lines.into_iter().map(line)),
+            areas: list(drawing.area.into_iter().map(line)),
+            warning: drawing.warning.into(),
             columns: ticks(plot.grid_columns(width)),
             rows: ticks(plot.grid_rows(height)),
             // Without an axis in view, its labels stay at the nearest edge.
@@ -464,6 +507,46 @@ impl App {
             axis_y: view.down(0.0).clamp(0.0, 1.0) as f32,
             cursor_x: cursor_x as f32,
             cursor_y: cursor_y as f32,
+        }
+    }
+
+    /// What the plot in 3D looks like at this size, in logical pixels.
+    fn space_scene(&self, ui: &AppWindow, width: f32, height: f32) -> SpaceScene {
+        if width < 1.0 || height < 1.0 {
+            return SpaceScene::default();
+        }
+        let space = &self.model.space;
+        let (width, height) = (f64::from(width), f64::from(height));
+        // Reading these here makes the picture follow the screen and the theme.
+        let scale = f64::from(ui.window().scale_factor());
+        let theme = ui.global::<Theme>();
+        let color = |slot: usize| {
+            let color = theme.invoke_curve(slot as i32);
+            [color.red(), color.green(), color.blue()]
+        };
+        let (columns, rows, scale) = SpacePlot::picture_size(width, height, scale);
+        let picture = self.pictures.next(columns, rows, |pixels| {
+            space.draw(columns, scale, color, pixels);
+        });
+        let scenery = space.scenery(width, height);
+        let labels = |labels: Vec<Label>| {
+            list(labels.into_iter().map(|label| SpaceLabel {
+                x: label.x,
+                y: label.y,
+                text: label.text.into(),
+            }))
+        };
+        let marker = scenery.marker;
+        SpaceScene {
+            picture,
+            grid: scenery.grid.into(),
+            numbers: labels(scenery.numbers),
+            names: labels(scenery.names),
+            has_cursor: marker.is_some(),
+            cursor_x: marker.map_or(0.0, |marker| marker.x),
+            cursor_y: marker.map_or(0.0, |marker| marker.y),
+            cursor_hidden: marker.is_some_and(|marker| marker.is_hidden),
+            warning: scenery.warning.into(),
         }
     }
 
@@ -530,17 +613,22 @@ impl App {
         let view = match (self.prompt, self.panels.current()) {
             _ if self.picker.is_some() => KeypadView::Search,
             (Some(prompt), _) => KeypadView::Letters(prompt),
-            (None, Some(panel)) if panel.takes_functions() => {
-                KeypadView::Functions(panel.action(), config.keypad_layout)
+            (None, Some(panel)) if !panel.variables().is_empty() => {
+                KeypadView::Functions(panel.action(), config.keypad_layout, panel.variables())
             }
             (None, Some(panel)) => KeypadView::Panel(panel.action(), config.mode),
             (None, None) => match config.mode {
                 Mode::Basic => KeypadView::Basic,
                 Mode::Finance => KeypadView::Finance,
-                Mode::Scientific if config.topic == Topic::Graph => KeypadView::Graph {
+                Mode::Scientific if self.on_graph() && self.in_space() => KeypadView::Space,
+                Mode::Scientific if self.on_graph() => KeypadView::Graph {
                     table_open: self.model.plot.table_open(),
                 },
-                Mode::Scientific => KeypadView::Scientific(config.topic, config.keypad_layout),
+                Mode::Scientific => KeypadView::Scientific {
+                    topic: config.topic,
+                    layout: config.keypad_layout,
+                    complex: config.is_complex(),
+                },
             },
         };
         if self.shown_keypad == Some(view) {
@@ -550,13 +638,24 @@ impl App {
         let keypad = match view {
             KeypadView::Basic => Keypad::basic(),
             KeypadView::Finance => Keypad::finance(),
-            KeypadView::Scientific(topic, layout) => Keypad::scientific(topic, layout),
+            KeypadView::Scientific {
+                topic,
+                layout,
+                complex,
+            } => Keypad::scientific(topic, layout, complex),
             KeypadView::Panel(action, mode) => Keypad::panel(action, mode),
-            KeypadView::Functions(action, layout) => Keypad::functions(action, layout),
+            KeypadView::Functions(action, layout, variables) => {
+                Keypad::functions(action, layout, variables)
+            }
             KeypadView::Search => Keypad::search(),
             KeypadView::Graph { table_open } => Keypad::graph(table_open),
-            KeypadView::Letters(Prompt::Store) => Keypad::letters(None),
-            KeypadView::Letters(Prompt::Recall) => Keypad::letters(Some(&self.model.variables)),
+            KeypadView::Space => Keypad::space(),
+            KeypadView::Letters(Prompt::Store) => {
+                Keypad::letters(&|name| self.model.is_variable(name))
+            }
+            KeypadView::Letters(Prompt::Recall) => {
+                Keypad::letters(&|name| self.model.variable(name).is_some())
+            }
         };
         ui.set_key_rows(keypad.rows);
         ui.set_keys(Rc::new(VecModel::from(keypad.keys)).into());
@@ -696,7 +795,7 @@ fn handle(ui: &AppWindow, app: &RefCell<App>, command: Command, text: SharedStri
             };
         }
         Command::Letter if app.borrow().prompt == Some(Prompt::Recall) => {
-            if app.borrow().model.variables.get(&text).is_none() {
+            if app.borrow().model.variable(&text).is_none() {
                 return;
             }
             app.borrow_mut().prompt = None;
@@ -811,10 +910,12 @@ fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     }));
     ui.on_panel_cycle(on!(app, row: i32, delta: i32 => {
         app.panels.cycle(row as usize, delta as isize, &mut app.model);
+        // SETUP can have changed how it is written.
+        app.rewrite_result();
     }));
     ui.on_graph_key(on!(app, text: SharedString => {
         if let Some(command) = graph_key(&text) {
-            app.model.plot.run(command, &mut app.model.graph);
+            app.model.run_graph(command);
         }
     }));
     // These can arrive faster than frames, so they update nothing else.
@@ -827,12 +928,31 @@ fn connect(ui: &AppWindow, app: &Rc<RefCell<App>>) {
     ui.on_graph_tap(on!(app, right: f32, down: f32 => {
         app.model.plot.trace_at(right.into(), down.into());
     }; show_graph));
+    ui.on_space_turn(on!(app, right: f32, down: f32 => {
+        app.model.space.turn(right.into(), down.into());
+    }; show_graph));
+    ui.on_space_zoom(on!(app, factor: f32 => {
+        app.model.space.zoom(factor.into());
+    }; show_graph));
+    ui.on_space_tap(on!(app, x: f32, y: f32, width: f32, height: f32 => {
+        let size = (width.into(), height.into());
+        app.model.space.trace_at((x.into(), y.into()), size);
+    }; show_graph));
     ui.on_table_scroll(on!(app, rows: i32, columns: i32 => {
         app.model.plot.scroll_table(rows.into(), columns as isize);
     }; show_graph));
     ui.on_graph_scene({
         let app = app.clone();
         move |_revision, width, height| app.borrow().graph_scene(width, height)
+    });
+    ui.on_space_scene({
+        let (weak, app) = (ui.as_weak(), app.clone());
+        move |_revision, width, height| {
+            let ui = weak.upgrade();
+            ui.map_or_else(SpaceScene::default, |ui| {
+                app.borrow().space_scene(&ui, width, height)
+            })
+        }
     });
     ui.on_graph_table({
         let app = app.clone();

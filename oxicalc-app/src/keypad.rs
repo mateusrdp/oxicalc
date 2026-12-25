@@ -3,7 +3,6 @@
 use slint::platform::Key as NamedKey;
 
 use crate::config::{KeypadLayout, Mode, Topic};
-use crate::variables::Variables;
 use crate::{Command, KeyRole, KeySpec};
 
 /// A key one share wide.
@@ -97,9 +96,26 @@ const GRAPH: &[&[Key]] = &[
         tool("WINDOW", Command::GraphWindow),
         tool("TBLSET", Command::TableSetup),
         tool("TABLE", Command::Table),
+        tool("3D", Command::Space),
     ],
     &[
         tool("TRACE", Command::Trace),
+        tool("AREA", Command::Area),
+        tool("POINT", Command::NextPoint),
+        action("ZOOM +", Command::ZoomIn, KeyRole::Function),
+        action("ZOOM −", Command::ZoomOut, KeyRole::Function),
+        action("RESET", Command::ZoomReset, KeyRole::Function),
+    ],
+];
+const SPACE: &[&[Key]] = &[
+    &[
+        tool("Z=", Command::GraphFunctions),
+        tool("WINDOW", Command::GraphWindow),
+        tool("2D", Command::Plane),
+    ],
+    &[
+        tool("TRACE", Command::Trace),
+        tool("NEXT", Command::NextSurface),
         action("ZOOM +", Command::ZoomIn, KeyRole::Function),
         action("ZOOM −", Command::ZoomOut, KeyRole::Function),
         action("RESET", Command::ZoomReset, KeyRole::Function),
@@ -112,6 +128,7 @@ const SCIENTIFIC: &[Key] = &[
     typed("ln", "ln("),
     typed("log", "log("),
     typed("exp", "exp("),
+    typed("deriv", "deriv("),
 ];
 const FULL: &[&[Key]] = &[
     SCIENTIFIC,
@@ -122,6 +139,7 @@ const FULL: &[&[Key]] = &[
         typed("10^", "10^("),
         typed("ⁿ√", "nthroot("),
         operator("!", "!"),
+        typed("integral", "integral("),
     ],
     &[
         operator("nPr", "nPr"),
@@ -132,6 +150,14 @@ const FULL: &[&[Key]] = &[
         typed("π", "π"),
     ],
 ];
+/// What the rows of `FULL` gain when results can be complex. Three rows of up to eight
+/// keys still suit a finger on the smallest phone, and a fourth row would not. That is one
+/// place too few, so 10ˣ, which three other keys type, makes room.
+const COMPLEX: &[&[Key]] = &[
+    &[typed("i", "i")],
+    &[typed("arg", "arg("), typed("conj", "conj(")],
+    &[typed("real", "real("), typed("imag", "imag(")],
+];
 const EXTRA_SCIENTIFIC: &[Key] = &[
     operator("!", "!"),
     operator("nPr", "nPr"),
@@ -139,6 +165,7 @@ const EXTRA_SCIENTIFIC: &[Key] = &[
     typed("ⁿ√", "nthroot("),
     typed("abs", "abs("),
     typed("round", "round("),
+    typed("integral", "integral("),
 ];
 
 /// What a key shows. Its label is its name, which is a word where the symbol does
@@ -157,6 +184,9 @@ fn symbol(label: &'static str) -> &'static str {
         "abs" => "|x|",
         "round" => "≈",
         "exp" => "eˣ",
+        "conj" => "z*",
+        "real" => "Re",
+        "imag" => "Im",
         "10^" => "10ˣ",
         "EE" => "E",
         "LIST" => "{ }",
@@ -176,6 +206,12 @@ fn symbol(label: &'static str) -> &'static str {
         "TABLE" => "▦",
         "PLOT" => "∿",
         "TRACE" => "⌖",
+        "AREA" => "∫",
+        "NEXT" => "Z▶",
+        "POINT" => "◇",
+        "ZOOM FIT" => "↕",
+        "deriv" => "d/dx",
+        "integral" => "∫",
         "ZOOM +" => "+",
         "ZOOM −" => "−",
         "RESET" => "1:1",
@@ -248,23 +284,32 @@ impl Keypad {
 
     /// The input line's keypad in scientific mode. Its calculator always has
     /// every function; next to the other topics' tools, `layout` decides.
-    pub fn scientific(topic: Topic, layout: KeypadLayout) -> Self {
+    pub fn scientific(topic: Topic, layout: KeypadLayout, complex: bool) -> Self {
         let mut rows = match topic {
             Topic::Stat => vec![specs(STAT)],
             Topic::Matrix => vec![specs(MATRIX)],
             Topic::Calculate | Topic::Graph => vec![],
         };
         if topic == Topic::Calculate || layout == KeypadLayout::Full {
+            let functions = rows.len();
             rows.extend(FULL.iter().map(|row| specs(row)));
+            if complex {
+                for (row, keys) in rows[functions..].iter_mut().zip(COMPLEX) {
+                    row.retain(|key| key.label != "10^");
+                    row.extend(specs(keys));
+                }
+            }
         }
         rows.extend(core());
         rows.push(vec![
             spec(&STORE),
             spec(&RECALL),
             spec(&EXACT),
-            wide(&tool("SOLVER", Command::Solver), 1.2),
-            wide(&tool("POLY", Command::Poly), 1.1),
-            enter("ENTER"),
+            spec(&typed("x", "x")),
+            spec(&tool("SOLVER", Command::Solver)),
+            spec(&tool("POLY", Command::Poly)),
+            // Narrower than elsewhere: all other keys keep the width of a finger.
+            named("ENTER", NamedKey::Return, KeyRole::Primary, 1.9),
         ]);
         Self::new(rows)
     }
@@ -277,13 +322,14 @@ impl Keypad {
             rows[0][3].label = "PLOT".into();
             rows[0][3].symbol = symbol("PLOT").into();
         }
-        rows.push(vec![
-            arrow("◀", NamedKey::LeftArrow),
-            arrow("▲", NamedKey::UpArrow),
-            arrow("▼", NamedKey::DownArrow),
-            arrow("▶", NamedKey::RightArrow),
-            spec(&action("STD", Command::ZoomStandard, KeyRole::Function)),
-        ]);
+        rows.push(graph_arrows());
+        Self::new(rows)
+    }
+
+    /// The same in 3D, which has no table and no area.
+    pub fn space() -> Self {
+        let mut rows: Vec<_> = SPACE.iter().map(|row| specs(row)).collect();
+        rows.push(graph_arrows());
         Self::new(rows)
     }
 
@@ -312,32 +358,35 @@ impl Keypad {
         Self::new(rows)
     }
 
-    /// The keypad for a panel whose rows are functions of x.
-    pub fn functions(action: &'static str, layout: KeypadLayout) -> Self {
+    /// The keypad for a panel whose rows are functions of these variables.
+    pub fn functions(
+        action: &'static str,
+        layout: KeypadLayout,
+        variables: &[&'static str],
+    ) -> Self {
         let mut rows: Vec<_> = match layout {
             KeypadLayout::Full => FULL.iter().map(|row| specs(row)).collect(),
             KeypadLayout::Compact => vec![specs(SCIENTIFIC), specs(EXTRA_SCIENTIFIC)],
         };
         rows.extend(core());
-        rows.push(vec![
+        let mut last = vec![
             arrow("▲", NamedKey::UpArrow),
             arrow("▼", NamedKey::DownArrow),
-            spec(&typed("x", "x")),
-            spec(&RECALL),
-            enter(action),
-        ]);
+        ];
+        last.extend(variables.iter().map(|name| spec(&typed(name, name))));
+        last.extend([spec(&RECALL), enter(action)]);
+        rows.push(last);
         Self::new(rows)
     }
 
-    /// Letters for choosing a variable. For recall, unset ones are disabled.
-    pub fn letters(recall: Option<&Variables>) -> Self {
+    /// Letters for choosing a variable. Those that are not `available` are disabled.
+    pub fn letters(available: &dyn Fn(&str) -> bool) -> Self {
         let cancel = named("CANCEL", NamedKey::Escape, KeyRole::Edit, 4.0);
         Self::alphabet('a', vec![cancel], |letter| {
-            let unset = recall.is_some_and(|variables| variables.get(letter).is_none());
-            let role = if unset {
-                KeyRole::Disabled
-            } else {
+            let role = if available(letter) {
                 KeyRole::Digit
+            } else {
+                KeyRole::Disabled
             };
             (Command::Letter, role)
         })
@@ -473,6 +522,18 @@ fn core() -> Vec<Vec<KeySpec>> {
     ]
 }
 
+/// The last row of both graph keypads.
+fn graph_arrows() -> Vec<KeySpec> {
+    vec![
+        arrow("◀", NamedKey::LeftArrow),
+        arrow("▲", NamedKey::UpArrow),
+        arrow("▼", NamedKey::DownArrow),
+        arrow("▶", NamedKey::RightArrow),
+        spec(&action("ZOOM FIT", Command::ZoomFit, KeyRole::Function)),
+        spec(&action("STD", Command::ZoomStandard, KeyRole::Function)),
+    ]
+}
+
 fn arrow(label: &'static str, name: NamedKey) -> KeySpec {
     named(label, name, KeyRole::Navigation, 1.0)
 }
@@ -492,6 +553,12 @@ pub fn graph_key(text: &str) -> Option<Command> {
         "0" => Command::ZoomReset,
         "s" => Command::ZoomStandard,
         "t" => Command::Trace,
+        "a" => Command::Area,
+        "p" => Command::NextPoint,
+        "f" => Command::ZoomFit,
+        "n" => Command::NextSurface,
+        "2" => Command::Plane,
+        "3" => Command::Space,
         _ if is(NamedKey::LeftArrow) => Command::Left,
         _ if is(NamedKey::RightArrow) => Command::Right,
         _ if is(NamedKey::PageUp) => Command::PageUp,
@@ -532,16 +599,18 @@ mod tests {
             Keypad::finance(),
             Keypad::panel("SOLVE", Mode::Finance),
             Keypad::panel("SOLVE", Mode::Scientific),
-            Keypad::functions("PLOT", KeypadLayout::Compact),
-            Keypad::functions("PLOT", KeypadLayout::Full),
+            Keypad::functions("PLOT", KeypadLayout::Compact, &["x"]),
+            Keypad::functions("PLOT", KeypadLayout::Full, &["x", "y"]),
             Keypad::graph(false),
+            Keypad::space(),
             Keypad::search(),
-            Keypad::letters(None),
-            Keypad::letters(Some(&Variables::default())),
+            Keypad::letters(&|_| true),
+            Keypad::letters(&|_| false),
         ];
         for &topic in Topic::ALL {
             for &layout in KeypadLayout::ALL {
-                keypads.push(Keypad::scientific(topic, layout));
+                keypads.push(Keypad::scientific(topic, layout, false));
+                keypads.push(Keypad::scientific(topic, layout, true));
             }
         }
         keypads
@@ -590,10 +659,8 @@ mod tests {
     }
 
     #[test]
-    fn recall_offers_only_stored_variables() {
-        let mut variables = Variables::default();
-        variables.set("q", 1.0.into());
-        let enabled: Vec<_> = Keypad::letters(Some(&variables))
+    fn letters_offers_only_what_is_available() {
+        let enabled: Vec<_> = Keypad::letters(&|name| name == "q")
             .keys
             .into_iter()
             .filter(|key| key.role == KeyRole::Digit)

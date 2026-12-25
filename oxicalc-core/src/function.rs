@@ -25,6 +25,12 @@ pub enum Function {
     Max,
     /// `nthroot(index, x)`.
     NthRoot,
+    /// Complex conjugate. This and the next three take real numbers in every domain.
+    Conj,
+    Real,
+    Imag,
+    /// Angle in the complex plane, in the angle unit.
+    Arg,
 }
 
 impl Function {
@@ -47,6 +53,10 @@ impl Function {
             "min" => Self::Min,
             "max" => Self::Max,
             "nthroot" => Self::NthRoot,
+            "conj" => Self::Conj,
+            "real" => Self::Real,
+            "imag" => Self::Imag,
+            "arg" => Self::Arg,
             _ => return None,
         })
     }

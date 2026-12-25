@@ -59,6 +59,10 @@ It is complete: what it calls irreducible cannot be factored over the rationals.
 **Numerically** (`poly.rs`), the derivative is solved first, down to a straight line. Between two neighbouring extremes a polynomial crosses zero at most once, so every root is found, however close together or far out they are. Repeated roots have
 about half the digits then, and the card says so.
 
+**Complex roots** are looked for if the setting allows them. A quadratic factor is solved by its formula in the complex domain, which is exact. For higher degrees, `complex_roots.rs` finds all roots at once with the method
+of Aberth and Ehrlich: Newton's method, in which the approximations push each other away so that no two end at the same root. It starts on circles whose radii are estimated from the coefficients, and stops where the value drowns in
+rounding error. Of 1500 random polynomials up to degree 30, all roots agreed with mpmath to 1 part in 10¹³. Degree 200 takes about 5 ms.
+
 ## Statistics
 
 - **Sums** (`mod.rs`) carry along what rounding loses (Neumaier). The deviation is calculated from the distances to the mean and not from Σx² − n·x̄², which loses all digits when the spread is small.
@@ -102,4 +106,19 @@ Bareiss' method keeps every intermediate value a whole number of known size. It 
 - **Simplification:** points that lie within a tenth of a pixel of the line are left out. It cannot be seen and makes drawing two to five times as fast.
 - **Window** (`window.rs`): grid lines are 1, 2 or 5 times a power of ten apart. Values such as 3·0.1 are shown as 0.3 and not 0.30000000000000004.
 
-Ten curves take 0.1 to 0.6 ms to sample. **Limitation:** a spike thinner than a pixel, with both ends at the same height, is not noticed.
+- **Slope and area** (`curve.rs`, `plot.rs`): the engine's `deriv` and `integral` around the traced function. What is shaded is sampled per column, like the curve.
+- **Limited work:** all curves together may take 24 million steps, and integrals in them have a relative error of 10⁻⁶. Every column gets the same share of two thirds of the steps, so a part that diverges cannot use up what the rest needs. The last third is for looking between the columns. A function that is too long for one sample per pixel gets fewer, but at least 16.
+- **Points of interest** (`points.rs`): 500 samples of the curve, its slope, and its distance from the others. A change of sign leads to the point by Brent's method. It counts if the function has really become small there, which it does not at a pole or a jump; an extreme counts if values nearby come close to it. If a round number is as good a root, it is taken.
+- **Fit** (`fit.rs`): the range from the least to the greatest of 400 samples. If a value is far beyond the middle nine tenths of them and the function grows more than a hundredfold next to it, it belongs to a pole, and the range ends shortly beyond the middle.
+
+Ten curves take 0.1 to 0.6 ms to sample. Integrals that never converge, in all ten of them, take under 0.1 s. **Limitation:** a spike thinner than a pixel, with both ends at the same height, is not noticed.
+
+### Surfaces
+
+- **Sampling** (`surface.rs`): the corners of 64 by 64 cells. Along the edges between them, breaks and the ends of the domain are found by bisection, as for curves, and so are the places where the surface leaves the plot. The triangles of a cell connect the points around it; where an edge is broken, they form separate pieces.
+- **Limited work:** corners share two thirds of the 24 million steps equally, and looking between them gets the rest. Here the functions themselves count as well as their integrals. One that is too long for 64 by 64 cells gets fewer, down to 4 by 4.
+- **Projection** (`camera.rs`): parallel, so that depth and everything else is linear over a triangle.
+- **Renderer** (`raster.rs`): one sample per pixel with a depth buffer. Each core draws a band of rows. The lines on a surface are not drawn afterwards but found in each pixel from its place on the surface, which makes them smooth and never hides them wrongly.
+- **Box** (`frame.rs`): grid lines on the three far sides, and numbers at the edges of its outline.
+
+One surface takes 0.3 to 1.2 ms to sample and 1 to 4 ms to draw at 1200×700 on two cores. Turning the plot only draws again. **Limitations:** what fits between the corners of a cell is not noticed, and outlines are not smoothed.

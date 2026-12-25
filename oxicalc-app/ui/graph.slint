@@ -15,6 +15,10 @@ export struct Tick {
 // Everything on the plot. Places are fractions of its size.
 export struct GraphScene {
     lines: [PlotLine],
+    // What is shaded, with the slots of the functions.
+    areas: [PlotLine],
+    // What the lines do not show.
+    warning: string,
     columns: [Tick],
     rows: [Tick],
     axis-x: float,
@@ -22,6 +26,30 @@ export struct GraphScene {
     // The trace cursor; negative when there is none.
     cursor-x: float,
     cursor-y: float,
+}
+
+// A text on the plot in 3D, by the place of its centre in pixels.
+export struct SpaceLabel {
+    x: float,
+    y: float,
+    text: string,
+}
+
+// Everything on the plot in 3D. Places are in logical pixels.
+export struct SpaceScene {
+    // The surfaces, transparent around them.
+    picture: image,
+    // The lines behind them, as SVG path commands.
+    grid: string,
+    numbers: [SpaceLabel],
+    names: [SpaceLabel],
+    has-cursor: bool,
+    cursor-x: float,
+    cursor-y: float,
+    // A surface is in front of the cursor.
+    cursor-hidden: bool,
+    // What the surfaces do not show.
+    warning: string,
 }
 
 // One column of the table, a value per line. The slot is -1 for x.
@@ -37,78 +65,63 @@ component Label inherits Text {
     font-size: 11px;
 }
 
-component PlotView inherits Rectangle {
-    in property <GraphScene> scene;
-    // Fractions of the plot's size.
+// The trace cursor.
+component Cursor inherits Rectangle {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    border-width: 2px;
+    border-color: Theme.text;
+    background: Theme.canvas;
+}
+
+// Covers a plot, with lines of text in its corner. They are on it and not above it, which would move
+// the curve away from the finger that has just tapped it.
+component Notes inherits Rectangle {
+    in property <string> note;
+    in property <string> warning;
+
+    if root.note != "" || root.warning != "": Rectangle {
+        x: parent.width - self.width - 4px;
+        y: 4px;
+        width: min(texts.preferred-width, parent.width - 8px);
+        height: texts.preferred-height;
+        border-radius: Theme.radius;
+        background: Theme.canvas.with-alpha(80%);
+
+        texts := VerticalLayout {
+            padding: 4px;
+
+            if root.note != "": Text {
+                text: root.note;
+                color: Theme.text;
+                font-family: Theme.font;
+                font-size: 15px;
+                horizontal-alignment: right;
+                overflow: elide;
+            }
+
+            if root.warning != "": Text {
+                text: root.warning;
+                color: Theme.error;
+                font-family: Theme.font;
+                font-size: 15px;
+                horizontal-alignment: right;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// What mouse and fingers do on a plot. Places are fractions of its size.
+component Gestures inherits Rectangle {
+    // One finger, or the mouse with its button held.
     callback drag(float, float);
+    // The point between two fingers.
+    callback pan(float, float);
+    // Around a point, by a factor.
     callback zoom(float, float, float);
     callback tap(float, float);
-
-    accessible-role: image;
-    accessible-label: "Plot";
-    background: transparent;
-    border-radius: Theme.radius;
-    clip: true;
-
-    for tick in root.scene.columns: Rectangle {
-        x: tick.position * root.width - 0.5px;
-        width: 1px;
-        background: Theme.hover.with-alpha(60%);
-    }
-
-    for tick in root.scene.rows: Rectangle {
-        y: tick.position * root.height - 0.5px;
-        height: 1px;
-        background: Theme.hover.with-alpha(60%);
-    }
-
-    // An axis at the very edge stands for one that is out of view.
-    if root.scene.axis-x > 0 && root.scene.axis-x < 1: Rectangle {
-        x: root.scene.axis-x * root.width - 0.5px;
-        width: 1px;
-        background: Theme.muted;
-    }
-
-    if root.scene.axis-y > 0 && root.scene.axis-y < 1: Rectangle {
-        y: root.scene.axis-y * root.height - 0.5px;
-        height: 1px;
-        background: Theme.muted;
-    }
-
-    for line in root.scene.lines: Path {
-        width: 100%;
-        height: 100%;
-        // Without a view box the lines would be stretched to fill the plot.
-        viewbox-width: root.width / 1px;
-        viewbox-height: root.height / 1px;
-        commands: line.commands;
-        stroke: Theme.curve(line.slot);
-        stroke-width: 2px;
-    }
-
-    for tick in root.scene.columns: Label {
-        x: tick.position * root.width - self.width / 2;
-        y: min(root.scene.axis-y * root.height + 2px, root.height - self.height - 2px);
-        // The origin is labelled once, by the rows.
-        text: tick.label == "0" ? "" : tick.label;
-    }
-
-    for tick in root.scene.rows: Label {
-        x: max(root.scene.axis-x * root.width - self.width - 4px, 4px);
-        y: tick.position * root.height + (tick.label == "0" ? 2px : -self.height / 2);
-        text: tick.label;
-    }
-
-    if root.scene.cursor-x >= 0: Rectangle {
-        x: root.scene.cursor-x * root.width - self.width / 2;
-        y: root.scene.cursor-y * root.height - self.height / 2;
-        width: 12px;
-        height: 12px;
-        border-radius: 6px;
-        border-width: 2px;
-        border-color: Theme.text;
-        background: Theme.canvas;
-    }
 
     pinch := ScaleRotateGestureHandler {
         // Two fingers were down and the last one has not been lifted yet.
@@ -126,7 +139,7 @@ component PlotView inherits Rectangle {
         }
         updated => {
             // The point between the fingers stays between them.
-            root.drag((self.center.x - self.last-x) / root.width, (self.center.y - self.last-y) / root.height);
+            root.pan((self.center.x - self.last-x) / root.width, (self.center.y - self.last-y) / root.height);
             root.zoom(self.center.x / root.width, self.center.y / root.height, self.last-scale / self.scale);
             self.last-scale = self.scale;
             self.last-x = self.center.x;
@@ -173,6 +186,169 @@ component PlotView inherits Rectangle {
                 return accept;
             }
         }
+    }
+}
+
+component PlotView inherits Rectangle {
+    in property <GraphScene> scene;
+    in property <string> note;
+    // Fractions of the plot's size.
+    callback drag(float, float);
+    callback zoom(float, float, float);
+    callback tap(float, float);
+
+    accessible-role: image;
+    accessible-label: "Plot";
+    background: transparent;
+    border-radius: Theme.radius;
+    clip: true;
+
+    for tick in root.scene.columns: Rectangle {
+        x: tick.position * root.width - 0.5px;
+        width: 1px;
+        background: Theme.hover.with-alpha(60%);
+    }
+
+    for tick in root.scene.rows: Rectangle {
+        y: tick.position * root.height - 0.5px;
+        height: 1px;
+        background: Theme.hover.with-alpha(60%);
+    }
+
+    // An axis at the very edge stands for one that is out of view.
+    if root.scene.axis-x > 0 && root.scene.axis-x < 1: Rectangle {
+        x: root.scene.axis-x * root.width - 0.5px;
+        width: 1px;
+        background: Theme.muted;
+    }
+
+    if root.scene.axis-y > 0 && root.scene.axis-y < 1: Rectangle {
+        y: root.scene.axis-y * root.height - 0.5px;
+        height: 1px;
+        background: Theme.muted;
+    }
+
+    for area in root.scene.areas: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: area.commands;
+        fill: Theme.curve(area.slot).with-alpha(30%);
+    }
+
+    for line in root.scene.lines: Path {
+        width: 100%;
+        height: 100%;
+        // Without a view box the lines would be stretched to fill the plot.
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: line.commands;
+        stroke: Theme.curve(line.slot);
+        stroke-width: 2px;
+    }
+
+    for tick in root.scene.columns: Label {
+        x: tick.position * root.width - self.width / 2;
+        y: min(root.scene.axis-y * root.height + 2px, root.height - self.height - 2px);
+        // The origin is labelled once, by the rows.
+        text: tick.label == "0" ? "" : tick.label;
+    }
+
+    for tick in root.scene.rows: Label {
+        x: max(root.scene.axis-x * root.width - self.width - 4px, 4px);
+        y: tick.position * root.height + (tick.label == "0" ? 2px : -self.height / 2);
+        text: tick.label;
+    }
+
+    if root.scene.cursor-x >= 0: Cursor {
+        x: root.scene.cursor-x * root.width - self.width / 2;
+        y: root.scene.cursor-y * root.height - self.height / 2;
+    }
+
+    Notes {
+        width: 100%;
+        height: 100%;
+        note: root.note;
+        warning: root.scene.warning;
+    }
+
+    Gestures {
+        width: 100%;
+        height: 100%;
+        drag(right, down) => { root.drag(right, down); }
+        pan(right, down) => { root.drag(right, down); }
+        zoom(right, down, factor) => { root.zoom(right, down, factor); }
+        tap(right, down) => { root.tap(right, down); }
+    }
+}
+
+component SpaceView inherits Rectangle {
+    in property <SpaceScene> scene;
+    in property <string> note;
+    // In fractions of the plot's size.
+    callback turn(float, float);
+    callback zoom(float);
+    // In logical pixels.
+    callback tap(float, float);
+
+    accessible-role: image;
+    accessible-label: "Plot";
+    clip: true;
+
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        commands: root.scene.grid;
+        stroke: Theme.hover;
+        stroke-width: 1px;
+    }
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.scene.picture;
+        image-fit: fill;
+    }
+
+    for number in root.scene.numbers: Label {
+        x: number.x * 1px - self.width / 2;
+        y: number.y * 1px - self.height / 2;
+        text: number.text;
+    }
+
+    for name in root.scene.names: Label {
+        x: name.x * 1px - self.width / 2;
+        y: name.y * 1px - self.height / 2;
+        text: name.text;
+        color: Theme.text;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    if root.scene.has-cursor: Cursor {
+        x: root.scene.cursor-x * 1px - self.width / 2;
+        y: root.scene.cursor-y * 1px - self.height / 2;
+        // It shows through what hides it.
+        opacity: root.scene.cursor-hidden ? 0.4 : 1;
+    }
+
+    Notes {
+        width: 100%;
+        height: 100%;
+        note: root.note;
+        warning: root.scene.warning;
+    }
+
+    // Two fingers only zoom: the plot stays in the middle.
+    Gestures {
+        width: 100%;
+        height: 100%;
+        drag(right, down) => { root.turn(right, down); }
+        zoom(right, down, factor) => { root.zoom(factor); }
+        tap(right, down) => { root.tap(right * root.width / 1px, down * root.height / 1px); }
     }
 }
 
@@ -267,16 +443,23 @@ component TableView inherits Rectangle {
 export component GraphView inherits Rectangle {
     in property <string> title;
     in property <string> detail;
+    // Lines of text on the plot.
+    in property <string> note;
     // The function the title is about, or -1.
     in property <int> slot: -1;
     in property <bool> is-error;
     in property <bool> table-open;
+    in property <bool> in-space;
     in property <int> revision;
     pure callback scene(int, float, float) -> GraphScene;
+    pure callback space-scene(int, float, float) -> SpaceScene;
     pure callback table(int, int) -> [TableColumn];
     callback drag(float, float);
     callback zoom(float, float, float);
     callback tap(float, float);
+    callback space-turn(float, float);
+    callback space-zoom(float);
+    callback space-tap(float, float, float, float);
     callback scroll(int, int);
 
     background: Theme.canvas;
@@ -303,9 +486,20 @@ export component GraphView inherits Rectangle {
         Rectangle {
             vertical-stretch: 1;
 
-            if !root.table-open: PlotView {
+            if root.in-space: SpaceView {
                 width: 100%;
                 height: 100%;
+                note: root.note;
+                scene: root.space-scene(root.revision, self.width / 1px, self.height / 1px);
+                turn(right, down) => { root.space-turn(right, down); }
+                zoom(factor) => { root.space-zoom(factor); }
+                tap(x, y) => { root.space-tap(x, y, self.width / 1px, self.height / 1px); }
+            }
+
+            if !root.in-space && !root.table-open: PlotView {
+                width: 100%;
+                height: 100%;
+                note: root.note;
                 scene: root.scene(root.revision, self.width / 1px, self.height / 1px);
                 drag(right, down) => { root.drag(right, down); }
                 zoom(right, down, factor) => { root.zoom(right, down, factor); }

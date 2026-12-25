@@ -3,9 +3,9 @@ import { Command, Keypad, KeyRole, KeySpec, Tile } from "keypad.slint";
 import { FormRow, PanelView } from "panel.slint";
 import { ConstantRow, ConstantsBox, ConstantsList } from "constants.slint";
 import { ScrollBar } from "scroll.slint";
-import { GraphScene, GraphView, PlotLine, TableColumn, Tick } from "graph.slint";
+import { GraphScene, GraphView, PlotLine, SpaceLabel, SpaceScene, TableColumn, Tick } from "graph.slint";
 
-export { Command, ConstantRow, FormRow, GraphScene, PlotLine, TableColumn, Tick, KeyRole, KeySpec, Theme, ThemeChoice }
+export { Command, ConstantRow, FormRow, GraphScene, PlotLine, SpaceLabel, SpaceScene, TableColumn, Tick, KeyRole, KeySpec, Theme, ThemeChoice }
 
 export struct HistoryItem {
     expression: string,
@@ -262,9 +262,11 @@ export component AppWindow inherits Window {
     // number that changes whenever the plot or the table must be drawn again.
     in property <string> graph-title;
     in property <string> graph-detail;
+    in property <string> graph-note;
     in property <int> graph-slot;
     in property <bool> graph-is-error;
     in property <bool> table-open;
+    in property <bool> in-space;
     in property <int> graph-revision;
     in property <bool> graphing;
 
@@ -292,11 +294,17 @@ export component AppWindow inherits Window {
     callback graph-drag(float, float);
     callback graph-zoom(float, float, float);
     callback graph-tap(float, float);
+    // The same in 3D: a turn in fractions of the plot's size, a factor, and a place in a
+    // plot of a certain size.
+    callback space-turn(float, float);
+    callback space-zoom(float);
+    callback space-tap(float, float, float, float);
     // By whole rows and columns.
     callback table-scroll(int, int);
     // What to draw, asked for when it is drawn. The first argument is the
     // revision, which makes the result out of date when it changes.
     pure callback graph-scene(int, float, float) -> GraphScene;
+    pure callback space-scene(int, float, float) -> SpaceScene;
     pure callback graph-table(int, int) -> [TableColumn];
 
     // The part of the window that no system bar, camera or rounded corner covers.
@@ -611,15 +619,21 @@ export component AppWindow inherits Window {
                         height: parent.height - 2 * canvas.margin;
                         title: root.graph-title;
                         detail: root.graph-detail;
+                        note: root.graph-note;
                         slot: root.graph-slot;
                         is-error: root.graph-is-error;
                         table-open: root.table-open;
+                        in-space: root.in-space;
                         revision: root.graph-revision;
                         scene(revision, width, height) => { return root.graph-scene(revision, width, height); }
+                        space-scene(revision, width, height) => { return root.space-scene(revision, width, height); }
                         table(revision, rows) => { return root.graph-table(revision, rows); }
                         drag(right, down) => { root.graph-drag(right, down); }
                         zoom(right, down, factor) => { root.graph-zoom(right, down, factor); }
                         tap(right, down) => { root.graph-tap(right, down); }
+                        space-turn(right, down) => { root.space-turn(right, down); }
+                        space-zoom(factor) => { root.space-zoom(factor); }
+                        space-tap(x, y, width, height) => { root.space-tap(x, y, width, height); }
                         scroll(rows, columns) => { root.table-scroll(rows, columns); }
                     }
 

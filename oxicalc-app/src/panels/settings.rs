@@ -1,6 +1,6 @@
 use super::{Outcome, Panel, has_form, labelled};
 use crate::config::{
-    AngleUnit, ColorTheme, Cycle, KeypadLayout, Mode, Notation, NumberFormat, Topic,
+    AngleUnit, ColorTheme, ComplexResults, Cycle, KeypadLayout, Mode, Notation, NumberFormat, Topic,
 };
 use crate::form::{Field, Form};
 use crate::model::Model;
@@ -51,6 +51,7 @@ impl Panel for Settings {
             choice("Angle", config.angle_unit),
             choice("Numbers", config.number_format),
             choice("Notation", config.notation),
+            choice("Complex results", config.complex_results),
             choice("Keypad", config.keypad_layout),
             choice("Theme", config.theme),
             Field::number("Max input length", &config.max_input_length().to_string()),
@@ -67,8 +68,9 @@ impl Panel for Settings {
             config.angle_unit = AngleUnit::ALL[form.chosen(2)];
             config.number_format = NumberFormat::ALL[form.chosen(3)];
             config.notation = Notation::ALL[form.chosen(4)];
-            config.keypad_layout = KeypadLayout::ALL[form.chosen(5)];
-            config.theme = ColorTheme::ALL[form.chosen(6)];
+            config.complex_results = ComplexResults::ALL[form.chosen(5)];
+            config.keypad_layout = KeypadLayout::ALL[form.chosen(6)];
+            config.theme = ColorTheme::ALL[form.chosen(7)];
         });
     }
 
@@ -80,7 +82,7 @@ impl Panel for Settings {
                 whole.map_err(|_| "ERR: WHOLE NUMBER NEEDED".into()),
             )
         };
-        let (length, depth) = (limit(7)?, limit(8)?);
+        let (length, depth) = (limit(8)?, limit(9)?);
         model
             .config
             .update(|config| config.set_limits(length, depth));

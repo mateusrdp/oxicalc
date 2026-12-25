@@ -61,7 +61,7 @@ impl Panel for Solver {
         if !(low..=high).contains(&guess) {
             return Err("ERR: GUESS OUTSIDE THE LIMITS".into());
         }
-        let root = solve_equation(&equation, settings.angle, guess, (low, high))
+        let root = solve_equation(&equation, settings.angle, guess, (low, high), &model.effort)
             .ok_or_else(|| MathError::NoSolution.to_string())?;
         Ok(Outcome::Result {
             card: format!(

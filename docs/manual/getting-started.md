@@ -107,7 +107,7 @@ display. All of them work alike:
 
 Open it with the sliders button or **Ctrl+M**.
 
-<img width="300" src="images/setup.png" alt="The Setup panel with its ten rows: mode, scientific topic, angle, numbers, notation, keypad, theme, two limits and the link to the manual">
+<img width="300" src="images/setup.png" alt="The Setup panel with its rows: mode, scientific topic, angle, numbers, notation, complex results, keypad, theme, two limits and the link to the manual">
 
 | Row | Choices | Meaning |
 |---|---|---|
@@ -116,6 +116,7 @@ Open it with the sliders button or **Ctrl+M**.
 | Angle | DEG, RAD | Whether angles are in degrees or radians, in every mode |
 | Numbers | DECIMAL, FRACTION | How Scientific mode writes exact results: `0.8333333333` or `5/6` |
 | Notation | NORMAL, SCI, ENG | How Scientific mode writes decimals: `12345.67`, `1.234567E4` or `12.34567E3` |
+| Complex results | OFF, a+bi, r∠θ | Whether results may be [complex numbers](scientific-calculator.md#complex-numbers), and how they are written, in every mode |
 | Keypad | COMPACT, FULL | Whether the function keys also appear in the topics other than the calculator |
 | Theme | SYSTEM, DARK, LIGHT | SYSTEM follows your desktop |
 | Max input length | 1 to 1024 | Longest line, in characters |
@@ -139,7 +140,7 @@ Choices take effect at once. The two limits take effect with **Enter** or **✓*
 
 ## What is saved, and where
 
-Settings, variables, the memory, lists, matrices, graph functions, the graph window and the table setup
+Settings, variables, the memory, lists, matrices, graph functions, the graph windows and the table setup
 are saved at once and are there the next time. The history, `ans` and what you typed into panels are not.
 
 | System | Folder |
@@ -168,7 +169,7 @@ caret moves there.
 | `ERR: UNDEFINED` | A name that is not known, or a variable without a value |
 | `ERR: DIVIDE BY 0` | A divisor that works out as 0 |
 | `ERR: DOMAIN` | A value the function does not take, such as `ln(0)`, `2.5!` or `tan(90)` |
-| `ERR: NONREAL ANS` | The result would be a complex number, such as `sqrt(-4)` |
+| `ERR: NONREAL ANS` | The result would be a complex number, such as `sqrt(-4)`. Setup can [allow them](scientific-calculator.md#complex-numbers) |
 | `ERR: OVERFLOW` | The result is too large |
 | `ERR: ARGUMENT` | A function with too many or too few values, such as `log(8,2)` |
 

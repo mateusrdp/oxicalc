@@ -30,6 +30,14 @@ pub enum CalcError {
     DivideByZero,
     /// An operand outside the function's domain, e.g. `ln(0)` or `2.5!`.
     DomainError,
+    /// A complex number where the domain only has real ones.
+    NonReal,
+    /// The function has a value there, but no slope: a kink, a jump or a vertical tangent.
+    NoDerivative,
+    /// The derivative of a derivative or of an integral.
+    NestedDerivative,
+    /// An integral that is infinite, or needs more work than is allowed.
+    NoConvergence,
     /// The numeric domain cannot represent this constant.
     UnsupportedConstant { name: &'static str },
     /// Nesting exceeded the configured limit.
@@ -37,6 +45,15 @@ pub enum CalcError {
 }
 
 impl CalcError {
+    /// Whether the error is about the numbers at one place, so that a function can still
+    /// have values next to it.
+    pub(crate) fn is_local(&self) -> bool {
+        matches!(
+            self,
+            Self::DivideByZero | Self::DomainError | Self::NonReal | Self::NoDerivative
+        )
+    }
+
     /// Where in the input the error was detected, when it is tied to a place.
     pub fn position(&self) -> Option<usize> {
         match self {
@@ -76,6 +93,10 @@ impl fmt::Display for CalcError {
             ),
             Self::DivideByZero => write!(f, "divide by zero"),
             Self::DomainError => write!(f, "domain error"),
+            Self::NonReal => write!(f, "not a real number"),
+            Self::NoDerivative => write!(f, "no derivative"),
+            Self::NestedDerivative => write!(f, "derivative of a derivative or an integral"),
+            Self::NoConvergence => write!(f, "integral does not converge"),
             Self::UnsupportedConstant { name } => write!(f, "unsupported constant '{name}'"),
             Self::ExpressionTooDeep { max_depth } => {
                 write!(f, "expression nested deeper than {max_depth} levels")

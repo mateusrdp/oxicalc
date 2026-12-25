@@ -135,6 +135,14 @@ adb shell input keyevent ENTER
 adb shell cat "$state/config.toml" | grep -q 'number_format = "frac"' || fail "Ctrl+F did not switch to exact results"
 screenshot exact
 
+# Complex results as r∠θ, chosen in Setup. They bring the most keys to a row.
+adb shell input keycombination CTRL_LEFT M
+adb shell input keyevent DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_RIGHT DPAD_RIGHT ESCAPE
+adb shell input text 1+i
+adb shell input keyevent ENTER
+adb shell cat "$state/config.toml" | grep -q 'complex_results = "polar"' || fail "Setup did not switch to r∠θ"
+screenshot complex
+
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 adb shell am wait-for-broadcast-idle >/dev/null
