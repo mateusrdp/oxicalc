@@ -587,7 +587,7 @@ export component AppWindow inherits Window {
                                 // Slint opens the system's keyboard, which would cover the
                                 // keypad, when an editable line is focused or tapped. On
                                 // touch screens the line is therefore editable only while
-                                // a key is on its way.
+                                // a key is on its way. Android's window has no input method besides.
                                 read-only: Theme.touch && !root.typing;
 
                                 edited => {

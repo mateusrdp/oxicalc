@@ -69,7 +69,7 @@ Surfaces in 3D are a picture, drawn by the app itself in pixels of the screen an
 
 `Theme.touch` is on for Android and iOS. It raises controls to 44 pixels, reduces margins, and changes two behaviours:
 
-- **The system's keyboard stays closed.** Slint opens it when an editable line gets the focus, so the line is only editable while a key arrives. The price is that text cannot be pasted.
+- **The system's keyboard stays closed.** Android lets a window do without it. For iOS, the line is only editable while a key arrives, because Slint opens the keyboard when an editable line gets the focus. The price is that text cannot be pasted.
 - **Sideways**, the keypad moves next to the display.
 
 Safe areas around cameras and system bars are respected. The back gesture closes what is open.

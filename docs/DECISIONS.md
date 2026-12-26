@@ -1517,3 +1517,13 @@ surfaces 2.6, 3.9 and 5.1 ms.
 - **Not found:** points closer together than a 500th of the window, places where curves only touch,
   and extremes of functions with `deriv` or `integral`, whose slopes are not calculated.
 - The work is limited as for drawing; what does not fit is not found.
+
+## D-103 — No input method on Android (accepted, 2026-12-26)
+
+- **The window has `ALT_FOCUSABLE_IM`**, which takes it away from input methods. Keys of an attached
+  keyboard then always arrive as key events.
+- The read-only line of D-063 was not enough. The system's keyboard opened once a key had been typed,
+  and from then on text came as edits of the line, past the key handling. What was typed into a panel
+  or for a prompt ended up in the line.
+- Scripts that need an input method cannot be typed. The calculator reads none.
+- iOS has no such switch and keeps the read-only line.

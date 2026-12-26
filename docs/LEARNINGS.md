@@ -476,3 +476,13 @@ math (v0.3 stats/finance/solver/poly onward); the v0.2 and v0.3 research docs
 - Test expectations of transcendental places come from mpmath, not from reading them off a plot.
 - Pull requests that are stacked on another branch get no CI. Open them against `develop`, wait for the
   checks, then change the base. GitHub moves the next one to `develop` when a merged branch is deleted.
+
+## 2026-12-26 — attached keyboards on Android
+
+- With an input method, Slint gets text as `UpdateComposition` and `CommitComposition` for the focused
+  `TextInput`. `capture-key-pressed` does not see them. `AndroidApp::set_window_flags` with
+  `ALT_FOCUSABLE_IM`, called before `slint::android::init`, leaves only key events.
+- A screenshot that nobody compares proves nothing: `android.sh` had shown this since v0.10. Check the
+  result in a file of the app.
+- A `Text` without `overflow: elide` has its whole text as minimum width and pushes what is next to it
+  out of the window. Android's font is wider than the one in the UI tests, so test with a longer text.
