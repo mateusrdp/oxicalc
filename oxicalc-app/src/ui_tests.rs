@@ -2326,6 +2326,25 @@ fn every_control_fits_and_suits_a_finger() {
 }
 
 #[test]
+fn a_panel_can_be_closed_whatever_its_title() {
+    for (width, height) in [(360.0, 616.0), (616.0, 336.0)] {
+        let calc = Calculator::on_phone(config(Mode::Scientific), width, height);
+        calc.control("p");
+        let assert_close_fits = || {
+            let mut buttons = buttons(&calc.ui).into_iter();
+            let close = buttons.find(|button| button.accessible_label().unwrap() == "CLOSE");
+            let close = close.expect("a button that closes the panel");
+            let end = close.absolute_position().x + close.size().width;
+            let input_end = calc.place("Expression", 1.0, 0.0).x;
+            assert!(end <= input_end + 10.0, "{end} on {width}x{height}");
+        };
+        assert_close_fits();
+        calc.ui.set_panel_title("A TITLE THAT IS LONGER ".repeat(5).into());
+        assert_close_fits();
+    }
+}
+
+#[test]
 fn a_result_card_leaves_the_line_in_view_on_the_smallest_phone() {
     let mut stored = config(Mode::Scientific);
     stored.key_height = 48.0;

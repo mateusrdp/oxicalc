@@ -31,7 +31,7 @@ impl Panel for Poly {
     has_form!();
 
     fn title(&self) -> &'static str {
-        "POLYNOMIAL ROOTS AND FACTORS"
+        "ROOTS AND FACTORS"
     }
 
     fn hint(&self) -> &'static str {
