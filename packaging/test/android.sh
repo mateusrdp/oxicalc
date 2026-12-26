@@ -107,18 +107,28 @@ calculate() {
     grep -q variables <&4 || fail "nothing was saved"
 }
 
-memory() {
-    adb shell cat "$state/variables.toml" | tr -d '\r' | sed -n 's/^m = //p'
+variable() {
+    adb shell cat "$state/variables.toml" | tr -d '\r' | sed -n "s/^$1 = //p"
+}
+
+# Store the last result in a variable, typed on the keyboard, and compare it. An
+# error or a text that went elsewhere leaves another value there, or none.
+expect_result() {
+    adb shell input keycombination CTRL_LEFT S
+    adb shell input text "$1"
+    timeout 30 adb shell "until grep -q '^$1 = ' $state/variables.toml; do sleep 0.2; done" ||
+        fail "the result was not stored in $1"
+    [[ $(variable "$1") == "$2" ]] || fail "the result in $1 is '$(variable "$1")' instead of $2"
 }
 
 screen 360 640 basic
 calculate
 screenshot small
-[[ $(memory) == 42 ]] || fail "7 × 6 gave '$(memory)' in the memory instead of 42"
+[[ $(variable m) == 42 ]] || fail "7 × 6 gave '$(variable m)' in the memory instead of 42"
 screen 800 1280 basic
 calculate
 screenshot large
-[[ $(memory) == 84 ]] || fail "the memory is '$(memory)' instead of 84 after a restart"
+[[ $(variable m) == 84 ]] || fail "the memory is '$(variable m)' instead of 84 after a restart"
 
 # The tightest layout, upright and on its side.
 screen 360 640 scientific
@@ -129,6 +139,7 @@ screenshot scientific
 adb shell input keycombination CTRL_LEFT F
 adb shell input text pi/2+pi/3
 adb shell input keyevent ENTER
+expect_result a '"5π/6"'
 adb shell input keycombination CTRL_LEFT P
 adb shell input text 1,-1,-1,-2,2,2
 adb shell input keyevent ENTER
@@ -142,6 +153,12 @@ adb shell input text 1+i
 adb shell input keyevent ENTER
 adb shell cat "$state/config.toml" | grep -q 'complex_results = "polar"' || fail "Setup did not switch to r∠θ"
 screenshot complex
+# The system's keyboard would cover the keypad, and take the keys from the panels.
+if adb shell dumpsys input_method | grep -E 'm(Is)?Input(View)?Shown=true'; then
+    fail "the system's keyboard is open"
+fi
+# Nothing of what was typed into the panels may be left in the line before it.
+expect_result b '"1+i"'
 
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1

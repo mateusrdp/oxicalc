@@ -129,6 +129,8 @@ export component PanelView inherits Rectangle {
                 font-size: 18px;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
+                // Without it, a long title pushes the button out of the window.
+                overflow: elide;
             }
 
             Tile {
