@@ -2339,7 +2339,8 @@ fn a_panel_can_be_closed_whatever_its_title() {
             assert!(end <= input_end + 10.0, "{end} on {width}x{height}");
         };
         assert_close_fits();
-        calc.ui.set_panel_title("A TITLE THAT IS LONGER ".repeat(5).into());
+        calc.ui
+            .set_panel_title("A TITLE THAT IS LONGER ".repeat(5).into());
         assert_close_fits();
     }
 }
